@@ -19,7 +19,7 @@ from nmdc_profiler.layout_compat import install_layout_compatibility
 from nmdc_profiler.review_decisions import apply_review_decisions
 from nmdc_profiler.source_selection import set_source_selection, read_source_exclusions
 from nmdc_profiler.rules import load_rules
-from v2.recovery import create_bundle, restore_to_new_workspace, inventory, reset_workspace, undo_approval, assert_workspace_paths
+from v2.recovery import create_bundle, restore_to_new_workspace, inventory, reset_workspace, undo_approval, assert_workspace_paths, list_verified_backups
 from v2.migration_preview import preview_package
 from v2.migration import import_package
 from v2 import unchanged
@@ -1029,6 +1029,69 @@ class App:
             "managed_conflicts":result["managed_conflicts_count"],
         })
         return result
+    def history_entries(self, limit=500):
+        raw=build_history_rows(self.state)[-limit:]
+        enriched=[]
+        for row in raw:
+            item=dict(row)
+            item.setdefault("at", item.get("Timestamp") or item.get("Time") or item.get("at") or "")
+            item.setdefault("operation", item.get("Event") or item.get("event") or "EVENT")
+            item.setdefault("ref", item.get("Run ID") or item.get("Run") or item.get("run_id") or "")
+            item.setdefault("description", item.get("Summary") or item.get("Details") or item.get("operation") or "")
+            item.setdefault("status", item.get("Decision") or item.get("Status") or "RECORDED")
+            item.setdefault("snapshot_id", item.get("Run ID") or item.get("run_id") or "")
+            item.setdefault("historical_export_path", item.get("output_path") or "")
+            enriched.append(item)
+        return enriched
+    def _load_snapshot_records(self, run_id):
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", str(run_id or "")):
+            raise ValueError("Invalid snapshot run ID")
+        p=self.state/"approved"/"versions"/str(run_id)/"records.jsonl"
+        if not p.is_file():
+            raise ValueError(f"Approved snapshot not found: {run_id}")
+        rows=[]
+        for line in p.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                rows.append(json.loads(line))
+        return rows
+    def compare_snapshots(self, run_a, run_b):
+        rows_a=self._load_snapshot_records(run_a)
+        rows_b=self._load_snapshot_records(run_b)
+        docs_a={str(r.get("Global_Document_Key") or r.get("Global Document Key") or r.get("Document No.","")):r for r in rows_a}
+        docs_b={str(r.get("Global_Document_Key") or r.get("Global Document Key") or r.get("Document No.","")):r for r in rows_b}
+        keys_a=set(docs_a); keys_b=set(docs_b)
+        added=sorted(keys_b-keys_a)
+        removed=sorted(keys_a-keys_b)
+        changed=sorted(k for k in (keys_a & keys_b) if docs_a[k].get("Revision")!=docs_b[k].get("Revision") or docs_a[k].get("Event Status")!=docs_b[k].get("Event Status"))
+        return {
+            "run_a":run_a,
+            "run_b":run_b,
+            "events_a":len(rows_a),
+            "events_b":len(rows_b),
+            "events_delta":len(rows_b)-len(rows_a),
+            "documents_a":len(keys_a),
+            "documents_b":len(keys_b),
+            "added_documents":len(added),
+            "removed_documents":len(removed),
+            "changed_documents":len(changed),
+            "sample_added":added[:50],
+            "sample_removed":removed[:50],
+            "sample_changed":changed[:50],
+        }
+    def list_backups(self):
+        return list_verified_backups(self.root)
+    def rebuild_cache(self):
+        self.idle()
+        cache_dir=self.state/"cache"
+        if cache_dir.exists():
+            shutil.rmtree(cache_dir)
+        self.invalidate()
+        rebuilt_events=0
+        if (self.state/"approved"/"current.json").is_file():
+            self.prepare_views()
+            rebuilt_events=len(self.approved()["records"])
+        _append_log(self.state,{"event":"CACHE_REBUILT","at":utc_now(),"events":rebuilt_events})
+        return {"status":"rebuilt","events":rebuilt_events,"preserved":["approved snapshots","source folders","exports","settings","rules"]}
 
 def server_for(app):
     class Handler(BaseHTTPRequestHandler):
@@ -1078,7 +1141,9 @@ def server_for(app):
                     if path=="/api/config-history":return self.send(200,app.configuration_history())
                     if path=="/api/custom-fields":return self.send(200,app.custom_fields())
                     if path=="/api/project-mappings":return self.send(200,app.project_mappings())
-                    if path=="/api/history":return self.send(200,build_history_rows(app.state)[-500:])
+                    if path=="/api/history":return self.send(200,app.history_entries())
+                    if path=="/api/history/compare":return self.send(200,app.compare_snapshots(q.get("a",""),q.get("b","")))
+                    if path=="/api/backups":return self.send(200,app.list_backups())
                     if path=="/api/export-multisheet-plan":return self.send(200,app.multisheet_plan(q))
                     if path=="/api/export-multisheet":
                         data,ctype,fname=app.multisheet_export(q)
@@ -1149,6 +1214,7 @@ def server_for(app):
                     elif path=="/api/export-update":result=app.update_existing_workbook(body)
                     elif path=="/api/index-view":result=app.save_view(body)
                     elif path=="/api/backup":result=app.backup("Manual recovery snapshot")
+                    elif path=="/api/cache-rebuild":result=app.rebuild_cache()
                     elif path=="/api/restore-copy":result=app.restore_copy(body)
                     elif path=="/api/undo":result=app.undo(body)
                     elif path=="/api/reset":result=app.reset(body)
