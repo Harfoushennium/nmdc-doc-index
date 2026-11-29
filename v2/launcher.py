@@ -28,6 +28,7 @@ from v2 import custom_fields
 from v2.export_policy import preview_token, link_exceptions, date_exceptions
 from v2.flag_review import FlagReview
 from v2.native_dialogs import pick_path
+from v2 import source_roots
 from collections import Counter
 
 ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
@@ -391,6 +392,29 @@ class App:
         for scope in CORE:
             rows=self.view(scope)
             self.cache["models"][scope]=ReadModel(rows,self.view_fields(scope,rows))
+    def list_source_roots(self):
+        return source_roots.normalize_roots(self.settings,self.root)
+    def mutate_source_roots(self,body):
+        self.idle();self.require_clean_review()
+        action=str(body.get("action","")).strip().lower()
+        if action=="add":
+            value=pick_path(body,"Select NMDC source DATA folder",allow_tk=not self.native_host)
+            if not value:return {"cancelled":True,"roots":self.list_source_roots()}
+            roots=source_roots.add_source_root(self.settings,self.root,value,body.get("note",""))
+            self.save_settings()
+            return {"roots":roots,"settings":self.settings}
+        roots=source_roots.update_source_roots(self.settings,self.root,action,body.get("ids"),body.get("enabled"))
+        self.save_settings()
+        return {"roots":roots,"settings":self.settings}
+    def set_workflow_mode(self,body):
+        self.idle()
+        mode=str(body.get("mode","")).strip().lower()
+        if mode not in ("new","update"):raise ValueError("Workflow mode must be 'new' or 'update'.")
+        if mode=="update" and not self.approved()["run_id"]:
+            raise ValueError("No approved index exists yet; start a New Search or import a legacy workspace first.")
+        self.settings["workflow_mode"]=mode
+        self.save_settings()
+        return {"workflow_mode":mode,"settings":self.settings}
     def dashboard(self):
         self.idle()
         approved=self.approved()
@@ -399,7 +423,20 @@ class App:
         for field in ("Source Family","Discipline","Category"):
             counts=Counter(str(r.get(field) or "UNCLASSIFIED") for r in documents)
             groups[field]=[{"value":k,"count":v} for k,v in sorted(counts.items(),key=lambda item:(-item[1],item[0]))]
-        return {"run":approved["run_id"],"events":len(events),"documents":len(documents),"revisions":len(revisions),"groups":groups}
+        prop=self.proposal()
+        portfolio=source_roots.build_project_portfolio(documents,revisions,events)
+        wf=source_roots.workflow_progress(self.settings,self.root,approved["run_id"],prop,self.job)
+        return {
+            "run":approved["run_id"],
+            "events":len(events),
+            "documents":len(documents),
+            "revisions":len(revisions),
+            "groups":groups,
+            "portfolio":portfolio,
+            "source_roots":self.list_source_roots(),
+            "workflow":wf,
+            "proposed":{"run":prop.get("run",""),"files":len(prop.get("files",[])),"flags":len(prop.get("flags",[]))},
+        }
     def save_view(self,body):
         name=str(body.get("name","")).strip();scope=body.get("scope","events")
         if not name or len(name)>100:raise ValueError("Invalid saved view name")
@@ -805,7 +842,7 @@ def server_for(app):
         def do_GET(self):
             try:
                 u=urlsplit(self.path); path=u.path
-                if path in ("/","/app.js","/desktop_bridge.js","/style.css"):
+                if path in ("/","/app.js","/grid.js","/desktop_bridge.js","/style.css"):
                     self.auth(False); f=WEB/("index.html" if path=="/" else path[1:])
                     return self.send(200,f.read_bytes(),"text/html; charset=utf-8" if path=="/" else "text/css; charset=utf-8" if path.endswith(".css") else "application/javascript; charset=utf-8")
                 self.auth()
@@ -816,6 +853,7 @@ def server_for(app):
                         return self.send(200,{"job":app.job,"settings":app.settings,"approved_run":a["run_id"],"events":len(a["records"])})
                     if path=="/api/review":return self.send(200,app.proposal())
                     if path=="/api/dashboard":return self.send(200,app.dashboard())
+                    if path=="/api/source-roots":return self.send(200,{"roots":app.list_source_roots()})
                     if path=="/api/review-details":return self.send(200,app.file_details(q.get("run",""),q.get("source",""),max(0,int(q.get("page","0")))))
                     if path=="/api/draft-history":return self.send(200,app.draft_history())
                     if path=="/api/sources":return self.send(200,app.manifest_files())
@@ -863,6 +901,8 @@ def server_for(app):
                 with app.guard:
                     path=urlsplit(self.path).path
                     if path=="/api/select":result=app.select(body)
+                    elif path=="/api/source-roots":result=app.mutate_source_roots(body)
+                    elif path=="/api/workflow-mode":result=app.set_workflow_mode(body)
                     elif path=="/api/scan":result=app.start(body.get("full") is True)
                     elif path=="/api/cancel":result=app.cancel_job()
                     elif path=="/api/draft":result=app.draft_choices(body)
