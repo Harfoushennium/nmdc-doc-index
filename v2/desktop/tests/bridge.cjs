@@ -1,0 +1,24 @@
+const vm = require('node:vm');
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const source = fs.readFileSync(path.join(__dirname, '../../desktop_bridge.js'), 'utf8');
+(async () => {
+  const browser = {window: {}, setTimeout, clearTimeout}; vm.runInNewContext(source, browser);
+  const body = {full:true}; assert.equal(await browser.window.nmdcDesktopSelection('/api/select',body),body);
+  let listener, sent = [];
+  const native = {window:{chrome:{webview:{addEventListener:(_,fn)=>listener=fn,postMessage:m=>sent.push(m)}}},setTimeout,clearTimeout};
+  vm.runInNewContext(source,native);
+  assert.equal(await native.window.nmdcDesktopSelection('/api/approve',body),body);
+  assert.equal(sent.length,0);
+  const clear = {clear:true}; assert.equal(await native.window.nmdcDesktopSelection('/api/migration-source',clear),clear);
+  let result=native.window.nmdcDesktopSelection('/api/select',{});
+  listener({data:{id:'unrelated',selected_path:'ignored'}});
+  listener({data:{id:sent[0].id,selected_path:'D:\\DATA with spaces'}});
+  assert.equal((await result).selected_path,'D:\\DATA with spaces');
+  result=native.window.nmdcDesktopSelection('/api/restore-copy',{});
+  listener({data:{id:sent[1].id,selected_path:''}}); assert.equal((await result).selected_path,'');
+  result=native.window.nmdcDesktopSelection('/api/select',{});
+  listener({data:{id:sent[2].id,error:'selection failed'}}); await assert.rejects(result,/selection failed/);
+  console.log('Desktop dialog bridge browser passthrough, allowlist, IDs, selection, cancel and error PASS');
+})().catch(error=>{console.error(error);process.exitCode=1});

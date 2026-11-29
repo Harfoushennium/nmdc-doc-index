@@ -14,7 +14,7 @@ function button(text,fn,cls){let e=el("button",text,cls);e.addEventListener("cli
 
 function notice(text){$("notice").textContent=text||""}
 
-async function api(path,body,raw=false){let opt={headers:{Authorization:"Bearer "+token}};if(body!==undefined){opt.method="POST";opt.headers["Content-Type"]="application/json";opt.body=JSON.stringify(body)}let res=await fetch(path,opt);if(!res.ok){let d=await res.json();throw Error(d.error||"Request failed")}return raw?res.blob():res.json()}
+async function api(path,body,raw=false){body=await window.nmdcDesktopSelection(path,body);let opt={headers:{Authorization:"Bearer "+token}};if(body!==undefined){opt.method="POST";opt.headers["Content-Type"]="application/json";opt.body=JSON.stringify(body)}let res=await fetch(path,opt);if(!res.ok){let d=await res.json();throw Error(d.error||"Request failed")}return raw?res.blob():res.json()}
 
 function select(opts,value,onchange){const e=el("select");for(const [v,label] of opts){let o=el("option",label);o.value=v;e.append(o)}e.value=value;e.onchange=()=>onchange(e.value);return e}
 

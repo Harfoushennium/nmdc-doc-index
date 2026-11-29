@@ -1,0 +1,53 @@
+// Test-only entrypoint, compiled separately. Never included in the production host.
+using System;
+using System.IO;
+using System.Net;
+using System.Text;
+using System.Reflection;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.WinForms;
+namespace NMDC.Desktop
+{
+    internal static class NativeSmoke
+    {
+        [STAThread] private static void Main(string[] args)
+        {
+            if (args.Length != 2 || Directory.Exists(args[0])) throw new ArgumentException("Use a new isolated workspace and report file");
+            Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
+            var form = new MainForm(Path.GetFullPath(args[0]));
+            var timer = new Timer { Interval = 500 }; int attempts = 0; bool checking = false;
+            timer.Tick += async delegate {
+                if (checking) return;
+                checking = true;
+                try
+                {
+                    if (++attempts > 100) throw new TimeoutException("Native WebView2 did not reach Dashboard");
+                    WebView2 view = null;
+                    foreach (Control c in form.Controls) if (c is WebView2) view = (WebView2)c;
+                    if (view == null || view.CoreWebView2 == null) return;
+                    string title = await view.CoreWebView2.ExecuteScriptAsync("document.querySelector('#title')?.textContent");
+                    if (title != "\"Dashboard\"") return;
+                    string bridge = await view.CoreWebView2.ExecuteScriptAsync("typeof window.nmdcDesktopSelection");
+                    if (bridge != "\"function\"") throw new Exception("Native dialog bridge missing");
+                    timer.Stop();
+                    var address = (Uri)typeof(MainForm).GetField("engineUrl", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(form);
+                    await Task.Run(() => {
+                        var request = (HttpWebRequest)WebRequest.Create(new Uri(address, "/api/exit"));
+                        request.Proxy = null; request.Method = "POST"; request.ContentType = "application/json"; request.Timeout = 10000;
+                        request.Headers["Authorization"] = "Bearer " + address.Fragment.Substring(1);
+                        request.Headers["Origin"] = address.GetLeftPart(UriPartial.Authority);
+                        byte[] bytes = Encoding.UTF8.GetBytes("{}");request.ContentLength = bytes.Length;
+                        using (var s = request.GetRequestStream()) s.Write(bytes,0,bytes.Length);
+                        using (request.GetResponse()) { }
+                    });
+                    File.WriteAllText(args[1], "PASS: real WebView2 Dashboard, native bridge loaded, authenticated owned-engine exit. Programmatic smoke; not physical owner UAT.");
+                }
+                catch (Exception ex) { File.WriteAllText(args[1], "FAIL: " + ex.Message); Environment.ExitCode = 1; timer.Stop(); form.Dispose(); Application.Exit(); }
+                finally { checking = false; }
+            };
+            form.Shown += delegate { timer.Start(); };
+            Application.Run(form); timer.Dispose();
+        }
+    }
+}

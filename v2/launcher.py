@@ -27,6 +27,7 @@ from v2.read_model import ReadModel, apply_filters
 from v2 import custom_fields
 from v2.export_policy import preview_token, link_exceptions, date_exceptions
 from v2.flag_review import FlagReview
+from v2.native_dialogs import pick_path
 from collections import Counter
 
 ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
@@ -244,13 +245,9 @@ class App:
         return p
     def idle(self):
         if self.job["status"]=="running": raise ValueError("A processing job is active.")
-    def select(self):
+    def select(self,body=None):
         self.idle();self.require_clean_review()
-        import tkinter as tk
-        from tkinter import filedialog
-        root=tk.Tk(); root.withdraw(); root.attributes("-topmost",True)
-        try: value=filedialog.askdirectory(parent=root,title="Select NMDC DATA folder",mustexist=True)
-        finally: root.destroy()
+        value=pick_path(body,"Select NMDC DATA folder")
         if not value: return self.settings
         previous=self.settings.get("data_dir")
         if previous and Path(previous).resolve()!=Path(value).resolve() and (self.state/"approved"/"current.json").exists():
@@ -559,24 +556,16 @@ class App:
     def backup(self,reason):
         self.idle()
         return create_bundle(self.root,reason)
-    def restore_copy(self):
+    def restore_copy(self,body=None):
         self.idle()
-        import tkinter as tk
-        from tkinter import filedialog
-        root=tk.Tk();root.withdraw();root.attributes("-topmost",True)
-        try: value=filedialog.askopenfilename(parent=root,title="Select verified NMDC recovery ZIP",filetypes=[("Recovery bundle","*.zip")])
-        finally:root.destroy()
+        value=pick_path(body,"Select verified NMDC recovery ZIP",archive=True)
         if not value:return {"status":"cancelled"}
         target=self.root.parent/(self.root.name+"-restored-"+secrets.token_hex(5))
         if self.settings.get("data_dir") and target.is_relative_to(self.source()):raise ValueError("Recovery destination overlaps DATA")
         return restore_to_new_workspace(value,target)
-    def preview_legacy(self):
+    def preview_legacy(self,body=None):
         self.idle()
-        import tkinter as tk
-        from tkinter import filedialog
-        root=tk.Tk();root.withdraw();root.attributes("-topmost",True)
-        try:value=filedialog.askdirectory(parent=root,title="Select legacy package for read-only migration preview",mustexist=True)
-        finally:root.destroy()
+        value=pick_path(body,"Select legacy package for read-only migration preview")
         if not value:return {"cancelled":True}
         self.legacy_preview=preview_package(value)
         self.legacy_source_override=None
@@ -588,11 +577,7 @@ class App:
         if isinstance(body,dict) and body.get("clear"):
             self.legacy_source_override=None
             return {"source_root":"","cleared":True}
-        import tkinter as tk
-        from tkinter import filedialog
-        root=tk.Tk();root.withdraw();root.attributes("-topmost",True)
-        try:value=filedialog.askdirectory(parent=root,title="Select moved NMDC DATA folder for migrated workspace",mustexist=True)
-        finally:root.destroy()
+        value=pick_path(body,"Select moved NMDC DATA folder for migrated workspace")
         if not value:return {"cancelled":True,"source_root":str(getattr(self,"legacy_source_override","") or "")}
         selected=Path(value).resolve(strict=True)
         if not selected.is_dir():raise ValueError("Selected source root is not a folder.")
@@ -776,13 +761,9 @@ class App:
             source=self.source();project=source.parent if source.name.casefold()=="data" else source
             if overlap(root,project):raise ValueError("Select a report folder outside DATA and its project root.")
         return parent
-    def select_report_directory(self):
+    def select_report_directory(self,body=None):
         self.idle()
-        import tkinter as tk
-        from tkinter import filedialog
-        root=tk.Tk();root.withdraw();root.attributes("-topmost",True)
-        try:value=filedialog.askdirectory(parent=root,title="Select report parent outside project and workspace",mustexist=True)
-        finally:root.destroy()
+        value=pick_path(body,"Select report parent outside project and workspace")
         if value:
             self.settings["report_parent"]=str(self.report_directory(value));self.save_settings()
         return self.settings
@@ -823,9 +804,9 @@ def server_for(app):
         def do_GET(self):
             try:
                 u=urlsplit(self.path); path=u.path
-                if path in ("/","/app.js","/style.css"):
-                    self.auth(False); f=WEB/{" /":"index.html","/":"index.html","/app.js":"app.js","/style.css":"style.css"}[path]
-                    return self.send(200,f.read_bytes(),{"/":"text/html; charset=utf-8","/app.js":"application/javascript; charset=utf-8","/style.css":"text/css; charset=utf-8"}[path])
+                if path in ("/","/app.js","/desktop_bridge.js","/style.css"):
+                    self.auth(False); f=WEB/("index.html" if path=="/" else path[1:])
+                    return self.send(200,f.read_bytes(),"text/html; charset=utf-8" if path=="/" else "text/css; charset=utf-8" if path.endswith(".css") else "application/javascript; charset=utf-8")
                 self.auth()
                 q={k:v[0] for k,v in parse_qs(u.query).items()}
                 with app.guard:
@@ -880,7 +861,7 @@ def server_for(app):
                 if not isinstance(body,dict):raise ValueError("JSON object required")
                 with app.guard:
                     path=urlsplit(self.path).path
-                    if path=="/api/select":result=app.select()
+                    if path=="/api/select":result=app.select(body)
                     elif path=="/api/scan":result=app.start(body.get("full") is True)
                     elif path=="/api/cancel":result=app.cancel_job()
                     elif path=="/api/draft":result=app.draft_choices(body)
@@ -896,14 +877,14 @@ def server_for(app):
                     elif path=="/api/report":result=app.report_flags(body)
                     elif path=="/api/flag-draft":result=app.edit_flags(body,False)
                     elif path=="/api/flag-save":result=app.edit_flags(body,True)
-                    elif path=="/api/report-directory":result=app.select_report_directory()
+                    elif path=="/api/report-directory":result=app.select_report_directory(body)
                     elif path=="/api/profile":result=app.profile(body)
                     elif path=="/api/index-view":result=app.save_view(body)
                     elif path=="/api/backup":result=app.backup("Manual recovery snapshot")
-                    elif path=="/api/restore-copy":result=app.restore_copy()
+                    elif path=="/api/restore-copy":result=app.restore_copy(body)
                     elif path=="/api/undo":result=app.undo(body)
                     elif path=="/api/reset":result=app.reset(body)
-                    elif path=="/api/migration-preview":result=app.preview_legacy()
+                    elif path=="/api/migration-preview":result=app.preview_legacy(body)
                     elif path=="/api/migration-source":result=app.select_migration_source(body)
                     elif path=="/api/migration-import":result=app.migrate_legacy(body)
                     elif path=="/api/backup-policy":
