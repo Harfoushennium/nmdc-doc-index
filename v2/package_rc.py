@@ -42,10 +42,12 @@ def validate_native_build(built):
         raise ValueError("Refusing non-candidate host_kind: " + str(meta.get("host_kind")))
     if meta.get("sdk") != PINNED_WEBVIEW2_SDK or meta.get("sdk_sha256") != PINNED_WEBVIEW2_SHA256:
         raise ValueError("WebView2 SDK version or SHA-256 pin mismatch in desktop-build.json")
-    if meta.get("launch_sha256") and meta["launch_sha256"].lower() != digest(built / "Launch.exe"):
-        raise ValueError("Launch.exe SHA-256 does not match desktop-build.json")
-    if meta.get("engine_sha256") and meta["engine_sha256"].lower() != digest(built / "NMDC.Engine.exe"):
-        raise ValueError("NMDC.Engine.exe SHA-256 does not match desktop-build.json")
+    launch_pin = meta.get("launch_sha256")
+    engine_pin = meta.get("engine_sha256")
+    if not isinstance(launch_pin, str) or not launch_pin or launch_pin.lower() != digest(built / "Launch.exe"):
+        raise ValueError("Launch.exe SHA-256 missing or does not match desktop-build.json")
+    if not isinstance(engine_pin, str) or not engine_pin or engine_pin.lower() != digest(built / "NMDC.Engine.exe"):
+        raise ValueError("NMDC.Engine.exe SHA-256 missing or does not match desktop-build.json")
     for path in built.rglob("*"):
         if path.is_symlink():
             raise ValueError("Build contains a symlink: " + path.name)

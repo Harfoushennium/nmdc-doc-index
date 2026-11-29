@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 $packageRoot=[IO.Path]::GetFullPath($PSScriptRoot)
 $packagePrefix=$packageRoot.TrimEnd([IO.Path]::DirectorySeparatorChar,[IO.Path]::AltDirectorySeparatorChar)+[IO.Path]::DirectorySeparatorChar
 $manifest=Get-Content -LiteralPath (Join-Path $packageRoot 'manifest.json') -Raw | ConvertFrom-Json
-if ($manifest.desktop -and $manifest.desktop.host_kind -ne 'CANDIDATE') { throw "Refusing non-candidate host: $($manifest.desktop.host_kind)" }
+if (-not $manifest.desktop -or $manifest.desktop.host_kind -ne 'CANDIDATE') { throw "Refusing non-candidate host: $($manifest.desktop.host_kind)" }
 foreach ($entry in $manifest.files) {
     $candidate=[IO.Path]::GetFullPath((Join-Path $packageRoot $entry.path))
     if (-not $candidate.StartsWith($packagePrefix,[StringComparison]::OrdinalIgnoreCase)) { throw 'Unsafe manifest path' }

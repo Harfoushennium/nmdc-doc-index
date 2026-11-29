@@ -19,7 +19,7 @@ if (!(Test-Path -LiteralPath $sdkPackage)) {
     if ($LASTEXITCODE -ne 0) { throw 'Pinned WebView2 SDK download failed.' }
 }
 if ((Get-FileHash -LiteralPath $sdkPackage -Algorithm SHA256).Hash.ToLowerInvariant() -ne $sdkHash) { throw 'WebView2 SDK checksum mismatch.' }
-$unpacked = Join-Path $SdkCache 'unpacked'
+$unpacked = Join-Path $SdkCache ("unpacked-" + $sdkVersion)
 if (!(Test-Path -LiteralPath $unpacked)) {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::ExtractToDirectory($sdkPackage, $unpacked)

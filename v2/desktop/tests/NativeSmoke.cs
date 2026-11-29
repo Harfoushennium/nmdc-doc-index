@@ -39,6 +39,8 @@ namespace NMDC.Desktop
                     var flushMethod = typeof(MainForm).GetMethod("FlushFrontendSavesAsync", BindingFlags.NonPublic | BindingFlags.Instance);
                     string flushError = await (Task<string>)flushMethod.Invoke(form, null);
                     if (!string.IsNullOrEmpty(flushError)) throw new Exception("Flush roundtrip failed: " + flushError);
+                    // Own shutdown cleanly so EngineExited() cannot close and dispose before report write.
+                    typeof(MainForm).GetField("closing", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(form, true);
                     var address = (Uri)typeof(MainForm).GetField("engineUrl", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(form);
                     var engineProc = (Process)typeof(MainForm).GetField("engine", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(form);
                     await Task.Run(() => {
@@ -52,6 +54,8 @@ namespace NMDC.Desktop
                         if (!engineProc.WaitForExit(10000)) throw new TimeoutException("Owned engine did not exit cleanly");
                     });
                     File.WriteAllText(args[1], "PASS: real WebView2 Dashboard, dialog/Save As/flush bridges verified, flush roundtrip PASS, authenticated owned-engine exit clean. Programmatic smoke; not physical owner UAT.");
+                    typeof(MainForm).GetField("allowClose", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(form, true);
+                    form.Close();
                 }
                 catch (Exception ex) { File.WriteAllText(args[1], "FAIL: " + ex.Message); Environment.ExitCode = 1; timer.Stop(); form.Dispose(); Application.Exit(); }
                 finally { checking = false; }

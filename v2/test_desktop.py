@@ -274,11 +274,11 @@ class NativeSelectionTests(unittest.TestCase):
                 self.assertEqual(Path(cancelled["source_root"]), moved_data.resolve())
                 cleared = app.select_migration_source({"clear": True})
                 self.assertTrue(cleared["cleared"])
-                app.select_migration_source({"selected_path": str(moved_data)})
+                remapped = app.select_migration_source({"selected_path": str(moved_data)})
                 migrated = app.migrate_legacy({
                     "confirm": "MIGRATE",
                     "preview_sha256": preview["preview_sha256"],
-                    "source_root": str(moved_data),
+                    "source_root": remapped["source_root"],
                 })
                 migrated_path = Path(migrated["workspace"])
                 self.assertTrue(migrated_path.is_dir())
@@ -567,12 +567,19 @@ class NativeSelectionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "pin mismatch"):
                 validate_native_build(bad_sdk)
 
-            # Mismatched Launch.exe hash MUST be rejected.
+            # Mismatched or missing Launch.exe hash MUST be rejected.
             bad_hash = root / "bad-hash"
             make_valid_build(bad_hash)
             (bad_hash / "Launch.exe").write_bytes(b"tampered")
             with self.assertRaisesRegex(ValueError, "Launch.exe SHA-256"):
                 validate_native_build(bad_hash)
+
+            missing_hash = root / "missing-hash"
+            m = make_valid_build(missing_hash)
+            del m["launch_sha256"]
+            (missing_hash / "desktop-build.json").write_text(json.dumps(m), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Launch.exe SHA-256"):
+                validate_native_build(missing_hash)
 
             # Stray NativeSmoke file MUST be rejected.
             stray_smoke = root / "stray-smoke"

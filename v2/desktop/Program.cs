@@ -71,6 +71,20 @@ namespace NMDC.Desktop
             return "The local engine could not open the workspace. Close any other instance using this workspace and retry.";
         }
 
+        private void PostMessageSafe(object payload)
+        {
+            if (IsDisposed) return;
+            if (InvokeRequired)
+            {
+                try { BeginInvoke((Action)(() => PostMessageSafe(payload))); }
+                catch (Exception) { }
+                return;
+            }
+            if (IsDisposed || view.CoreWebView2 == null) return;
+            try { view.CoreWebView2.PostWebMessageAsJson(json.Serialize(payload)); }
+            catch (Exception) { }
+        }
+
         private async Task StartAsync()
         {
             try
@@ -139,7 +153,15 @@ namespace NMDC.Desktop
                 };
                 view.CoreWebView2.WebMessageReceived += OnMessage;
                 view.CoreWebView2.DownloadStarting += OnDownload;
-                view.CoreWebView2.ProcessFailed += delegate { loading.Text = "The embedded window stopped. Close this window and reopen the app. Your saved workspace is retained."; loading.Visible = true; loading.BringToFront(); };
+                view.CoreWebView2.ProcessFailed += delegate
+                {
+                    ready = false;
+                    if (pendingFlush != null)
+                        pendingFlush.TrySetResult("The embedded window stopped before pending saves could be confirmed.");
+                    loading.Text = "The embedded window stopped. Close this window and reopen the app. Your saved workspace is retained.";
+                    loading.Visible = true;
+                    loading.BringToFront();
+                };
                 view.CoreWebView2.NavigationCompleted += delegate(object sender, CoreWebView2NavigationCompletedEventArgs e)
                 {
                     if (e.IsSuccess) { ready = true; loading.Visible = false; }
@@ -149,6 +171,7 @@ namespace NMDC.Desktop
             }
             catch (Exception ex)
             {
+                closing = true;
                 if (engine != null && !engine.HasExited) { if (job != null) job.Dispose(); else engine.Kill(); }
                 MessageBox.Show(this, "Could not start NMDC Document Index.\n\n" + ex.Message +
                     "\n\nThis application requires .NET Framework 4.7.2+ and Microsoft Edge WebView2 Runtime, as does the bathymetry desktop app. No runtime is installed automatically. Keep the full extracted package together.",
@@ -167,6 +190,7 @@ namespace NMDC.Desktop
         {
             if (!ready || !ShellPolicy.IsTrustedMessageSource(e.Source, engineUrl)) return;
             string id = "";
+            bool acquiredPicker = false;
             try
             {
                 var request = json.Deserialize<Dictionary<string, object>>(e.WebMessageAsJson);
@@ -190,15 +214,16 @@ namespace NMDC.Desktop
                 string path = request.TryGetValue("path", out rawPath) ? rawPath as string : null;
                 if (request.Count != 2 || !ShellPolicy.DialogAllowed(path))
                 {
-                    view.CoreWebView2.PostWebMessageAsJson(json.Serialize(new { id = id, error = "Unsupported desktop request." }));
+                    PostMessageSafe(new { id = id, error = "Unsupported desktop request." });
                     return;
                 }
                 if (pickerOpen)
                 {
-                    view.CoreWebView2.PostWebMessageAsJson(json.Serialize(new { id = id, error = "A native selection dialog is already open. Complete or cancel it first." }));
+                    PostMessageSafe(new { id = id, error = "A native dialog is already open. Complete or cancel it first." });
                     return;
                 }
                 pickerOpen = true;
+                acquiredPicker = true;
                 string selected = "";
                 if (path == "/api/restore-copy")
                 {
@@ -228,14 +253,17 @@ namespace NMDC.Desktop
                     })
                         if (dialog.ShowDialog(this) == DialogResult.OK) selected = dialog.SelectedPath;
                 }
-                view.CoreWebView2.PostWebMessageAsJson(json.Serialize(new { id = id, selected_path = selected }));
+                PostMessageSafe(new { id = id, selected_path = selected });
             }
             catch (Exception)
             {
                 if (ShellPolicy.IsValidRequestId(id))
-                    view.CoreWebView2.PostWebMessageAsJson(json.Serialize(new { id = id, error = "The native selection could not be completed." }));
+                    PostMessageSafe(new { id = id, error = "The native selection could not be completed." });
             }
-            finally { pickerOpen = false; }
+            finally
+            {
+                if (acquiredPicker) pickerOpen = false;
+            }
         }
 
         private void OnDownload(object sender, CoreWebView2DownloadStartingEventArgs e)
@@ -249,75 +277,84 @@ namespace NMDC.Desktop
                 e.Handled = true;
                 return;
             }
-            using (e.GetDeferral())
+            if (pickerOpen)
             {
-                string ext = Path.GetExtension(suggestedName).TrimStart('.');
-                using (var dialog = new SaveFileDialog
+                e.Cancel = true;
+                e.Handled = true;
+                NotifyDownload("failed", uri, suggestedName, "Another dialog is already open. Complete or cancel it first.");
+                return;
+            }
+            pickerOpen = true;
+            try
+            {
+                using (e.GetDeferral())
                 {
-                    Title = "Save NMDC export",
-                    FileName = suggestedName,
-                    Filter = ShellPolicy.ExportFilterForExtension(suggestedName),
-                    DefaultExt = ext,
-                    AddExtension = true,
-                    OverwritePrompt = true,
-                    ValidateNames = true,
-                    RestoreDirectory = true
-                })
-                {
-                    if (dialog.ShowDialog(this) != DialogResult.OK)
+                    string ext = Path.GetExtension(suggestedName).TrimStart('.');
+                    using (var dialog = new SaveFileDialog
                     {
-                        e.Cancel = true;
+                        Title = "Save NMDC export",
+                        FileName = suggestedName,
+                        Filter = ShellPolicy.ExportFilterForExtension(suggestedName),
+                        DefaultExt = ext,
+                        AddExtension = true,
+                        OverwritePrompt = true,
+                        ValidateNames = true,
+                        RestoreDirectory = true
+                    })
+                    {
+                        if (dialog.ShowDialog(this) != DialogResult.OK)
+                        {
+                            e.Cancel = true;
+                            e.Handled = true;
+                            NotifyDownload("cancelled", uri, suggestedName, "");
+                            return;
+                        }
+                        string targetPath = dialog.FileName;
+                        bool existedBefore = File.Exists(targetPath);
+                        e.ResultFilePath = targetPath;
                         e.Handled = true;
-                        NotifyDownload("cancelled", uri, suggestedName, "");
-                        return;
-                    }
-                    string targetPath = dialog.FileName;
-                    bool existedBefore = File.Exists(targetPath);
-                    e.ResultFilePath = targetPath;
-                    e.Handled = true;
-                    var operation = e.DownloadOperation;
-                    operation.StateChanged += delegate
-                    {
-                        if (operation.State == CoreWebView2DownloadState.Completed)
+                        var operation = e.DownloadOperation;
+                        operation.StateChanged += delegate
                         {
-                            NotifyDownload("completed", uri, Path.GetFileName(targetPath), "");
-                        }
-                        else if (operation.State == CoreWebView2DownloadState.Interrupted)
-                        {
-                            if (!existedBefore)
+                            if (operation.State == CoreWebView2DownloadState.Completed)
                             {
-                                try { if (File.Exists(targetPath)) File.Delete(targetPath); }
-                                catch (Exception) { }
+                                NotifyDownload("completed", uri, Path.GetFileName(targetPath), "");
                             }
-                            string reason = operation.InterruptReason.ToString();
-                            NotifyDownload("failed", uri, Path.GetFileName(targetPath),
-                                "Export could not be written (" + reason + "). Check folder permissions and retry.");
-                        }
-                    };
+                            else if (operation.State == CoreWebView2DownloadState.Interrupted)
+                            {
+                                if (!existedBefore)
+                                {
+                                    try { if (File.Exists(targetPath)) File.Delete(targetPath); }
+                                    catch (Exception) { }
+                                }
+                                string reason = operation.InterruptReason.ToString();
+                                NotifyDownload("failed", uri, Path.GetFileName(targetPath),
+                                    "Export could not be written (" + reason + "). Check folder permissions and retry.");
+                            }
+                        };
+                    }
                 }
             }
+            finally { pickerOpen = false; }
         }
 
         private void NotifyDownload(string status, string uri, string filename, string error)
         {
-            if (IsDisposed || view.CoreWebView2 == null) return;
-            try
+            PostMessageSafe(new
             {
-                view.CoreWebView2.PostWebMessageAsJson(json.Serialize(new
-                {
-                    type = "export-download",
-                    status = status,
-                    uri = uri,
-                    filename = filename,
-                    error = error
-                }));
-            }
-            catch (Exception) { }
+                type = "export-download",
+                status = status,
+                uri = uri,
+                filename = filename,
+                error = error
+            });
         }
 
         private void EngineExited()
         {
-            if (!closing && ready && engine.ExitCode != 0)
+            // When OnClosing or StartAsync error handling owns shutdown, let it finish cleanly without racing Dispose().
+            if (closing) return;
+            if (ready && engine != null && engine.HasExited && engine.ExitCode != 0)
                 MessageBox.Show(this, "The local engine stopped unexpectedly. Reopen this workspace to recover; no new update is approved automatically.", "NMDC Document Index", MessageBoxButtons.OK, MessageBoxIcon.Error);
             allowClose = true; Close();
         }
@@ -345,7 +382,8 @@ namespace NMDC.Desktop
         private bool IsEngineJobRunning()
         {
             string raw = EngineRequest("GET", "/api/status", null);
-            var data = json.Deserialize<Dictionary<string, object>>(raw);
+            var statusJson = new JavaScriptSerializer();
+            var data = statusJson.Deserialize<Dictionary<string, object>>(raw);
             if (data == null || !data.ContainsKey("job")) return false;
             var jobObj = data["job"] as Dictionary<string, object>;
             if (jobObj == null || !jobObj.ContainsKey("status")) return false;
@@ -359,7 +397,7 @@ namespace NMDC.Desktop
             pendingFlush = new TaskCompletionSource<string>();
             try
             {
-                view.CoreWebView2.PostWebMessageAsJson(json.Serialize(new { type = "flush-saves", id = pendingFlushId }));
+                PostMessageSafe(new { type = "flush-saves", id = pendingFlushId });
                 Task completed = await Task.WhenAny(pendingFlush.Task, Task.Delay(10000));
                 if (completed != pendingFlush.Task)
                     return "Timed out waiting for pending review saves to finish.";
@@ -399,7 +437,7 @@ namespace NMDC.Desktop
                 }
 
                 // 2. Check authoritative engine status; safely cancel & wait for a running scan or refuse close.
-                bool running = await Task.Run(() => IsEngineJobRunning());
+                bool running = await Task.Run(() => !engine.HasExited && IsEngineJobRunning());
                 if (running)
                 {
                     if (MessageBox.Show(this, "A scan is currently running. Click Yes to request safe cancellation and wait for the next safe boundary before closing, or No to keep NMDC Document Index open.", "Scan in progress", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
@@ -409,14 +447,20 @@ namespace NMDC.Desktop
                     }
                     bool stopped = await Task.Run(() => {
                         try { EngineRequest("POST", "/api/cancel", "{}"); }
-                        catch (Exception) { return false; }
+                        catch (Exception)
+                        {
+                            // The scan may have completed naturally while the confirmation dialog was open.
+                            if (engine.HasExited) return true;
+                            try { if (!IsEngineJobRunning()) return true; } catch (Exception) { }
+                            return false;
+                        }
                         var deadline = DateTime.UtcNow.AddSeconds(20);
                         while (DateTime.UtcNow < deadline)
                         {
                             if (engine.HasExited || !IsEngineJobRunning()) return true;
                             System.Threading.Thread.Sleep(250);
                         }
-                        return !IsEngineJobRunning();
+                        return engine.HasExited || !IsEngineJobRunning();
                     });
                     if (!stopped)
                     {
@@ -436,7 +480,7 @@ namespace NMDC.Desktop
 
                 // 3. Request graceful engine exit and wait cleanly; never force-kill during normal operation.
                 await Task.Run(() => {
-                    EngineRequest("POST", "/api/exit", "{}");
+                    if (!engine.HasExited) EngineRequest("POST", "/api/exit", "{}");
                     if (!engine.WaitForExit(10000)) throw new TimeoutException("Engine shutdown is still in progress. Retry closing after it completes.");
                 });
                 allowClose = true; Close();

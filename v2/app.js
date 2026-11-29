@@ -7,7 +7,7 @@ let token=location.hash.slice(1)||sessionStorage.getItem("nmdc-session")||"";
 if(location.hash){sessionStorage.setItem("nmdc-session",token);history.replaceState(null,"",location.pathname)}
 
 let page="Dashboard", scope="events", query="", column="", sort="", desc=false, offset=0, sequence=0, currentStatus={}, currentReview=null, dirty=false, flagDirty=false, lastDraftError="", lastFlagError="", draftQueue=Promise.resolve(), flagQueue=Promise.resolve(), fields=[], columns=[], timer, filters={}, group="", indexColumns=[], rowRequest=0;
-window.nmdcFlushPendingSaves=async()=>{await draftQueue.catch(()=>{});await flagQueue.catch(()=>{});let error=lastDraftError||lastFlagError;return {ok:!error,dirty:!!(dirty||flagDirty),error}};
+window.nmdcFlushPendingSaves=async()=>{let dq,fq;do{dq=draftQueue;fq=flagQueue;await dq.catch(()=>{});await fq.catch(()=>{})}while(dq!==draftQueue||fq!==flagQueue);let error=lastDraftError||lastFlagError;return {ok:!error,dirty:!!(dirty||flagDirty),error}};
 
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
 
@@ -63,7 +63,7 @@ async function loadRows(c,seq,control){let request=++rowRequest;let params=new U
 
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>navigate(b.dataset.page).catch(e=>notice(e.message)));
 
-$("refresh").onclick=()=>window.nmdcFlushPendingSaves().then(()=>render()).catch(e=>notice(e.message));
+$("refresh").onclick=async()=>{try{let flushed=await window.nmdcFlushPendingSaves();if(!flushed.ok)throw Error("Pending review edits could not be saved: "+flushed.error);await render()}catch(e){notice(e.message)}};
 
 $("exit").onclick=async()=>{if(!confirm("Exit local application?"))return;try{let flushed=await window.nmdcFlushPendingSaves();if(!flushed.ok)throw Error("Pending review edits could not be saved: "+flushed.error);await api("/api/exit",{});content.replaceChildren(el("p","Application closed."));$("status").textContent="Closed";clearInterval(poll)}catch(e){notice(e.message)}};
 
