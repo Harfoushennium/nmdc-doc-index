@@ -30,6 +30,7 @@ from v2.flag_review import FlagReview
 from v2.native_dialogs import pick_path
 from v2 import source_roots
 from v2 import extraction_coverage
+from v2 import classification_studio
 from collections import Counter
 
 ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
@@ -360,12 +361,16 @@ class App:
                 r["Source Workbook Path"] = str(Path(workbook_root) / source_file) if workbook_root else source_file
                 if r.get("Document Link"):
                     r["Document Link"] = resolve_document_target(r["Document Link"], source_file, workbook_root)
-            if scope=="documents":custom_fields.enrich(rows,self.custom_fields())
+            if scope=="documents":
+                custom_fields.enrich(rows,self.custom_fields())
+                classification_studio.enrich_documents(rows,self.classification_studio_config())
             views[scope]=rows
         return views[scope]
     def view_fields(self,scope,rows=None):
         fields=ordered_fields(self.view(scope) if rows is None else rows,scope)
-        if scope=="documents":fields=list(dict.fromkeys(fields+[f["Field Name"] for f in self.custom_fields()["fields"]]))
+        if scope=="documents":
+            studio_cols=[str(f.get("heading") or f.get("name")) for f in sorted(self.classification_studio_config().get("fields",[]),key=lambda x:int(x.get("position",100))) if f.get("enabled",True)]
+            fields=list(dict.fromkeys(fields+[f["Field Name"] for f in self.custom_fields()["fields"]]+studio_cols))
         return fields
     def query_page(self,scope,query="",column="",sort="",desc=False,filters=None,page=0,group=""):
         rows=self.view(scope);models=self.cache["models"]
@@ -440,6 +445,24 @@ class App:
                 rel=wb.relative_to(rp).as_posix()
                 results.append(extraction_coverage.audit_workbook_coverage(wb,rel,records))
         return {"workbooks":results,"total":len(results),"issues":sum(len(w["flags"]) for w in results)}
+    def classification_studio_config(self):
+        return classification_studio.load_studio(self.config)
+    def save_classification_studio(self,body):
+        self.idle()
+        saved=classification_studio.save_studio(self.config,body)
+        self.invalidate()
+        _append_log(self.state,{"event":"CLASSIFICATION_STUDIO_SAVED","at":utc_now(),"fields":len(saved.get("fields",[])),"lists":len(saved.get("search_lists",[]))})
+        return saved
+    def preview_classification_field(self,body):
+        self.idle()
+        studio=body.get("studio") if isinstance(body.get("studio"),dict) else self.classification_studio_config()
+        field=body.get("field")
+        if not isinstance(field,dict):raise ValueError("Provide a classification field definition to preview.")
+        rows=self.view("documents")
+        return classification_studio.evaluate_field(rows,field,studio)
+    def import_classification_list(self,body):
+        self.idle()
+        return classification_studio.import_search_list_text(str(body.get("text","")),str(body.get("id","")).strip() or "list-"+secrets.token_hex(4),str(body.get("name","")).strip() or "Imported List")
     def dashboard(self):
         self.idle()
         approved=self.approved()
@@ -881,6 +904,11 @@ def server_for(app):
                     if path=="/api/source-roots":return self.send(200,{"roots":app.list_source_roots()})
                     if path=="/api/discover":return self.send(200,app.discover_files())
                     if path=="/api/coverage":return self.send(200,app.coverage_report())
+                    if path=="/api/classification/studio":
+                        st=app.classification_studio_config()
+                        docs=app.view("documents")
+                        evals=[{k:v for k,v in classification_studio.evaluate_field(docs,f,st).items() if k!="rows"} for f in st.get("fields",[])]
+                        return self.send(200,{"studio":st,"summaries":evals,"document_count":len(docs)})
                     if path=="/api/review-details":return self.send(200,app.file_details(q.get("run",""),q.get("source",""),max(0,int(q.get("page","0")))))
                     if path=="/api/draft-history":return self.send(200,app.draft_history())
                     if path=="/api/sources":return self.send(200,app.manifest_files())
@@ -941,6 +969,9 @@ def server_for(app):
                     elif path=="/api/rules":result=app.save_rules(body)
                     elif path=="/api/config-restore":result=app.restore_configuration(body)
                     elif path=="/api/custom-fields":result=app.save_custom_fields(body)
+                    elif path=="/api/classification/studio":result=app.save_classification_studio(body)
+                    elif path=="/api/classification/preview":result=app.preview_classification_field(body)
+                    elif path=="/api/classification/lists/import":result=app.import_classification_list(body)
                     elif path=="/api/project-mappings":result=app.save_project_mappings(body)
                     elif path=="/api/report":result=app.report_flags(body)
                     elif path=="/api/flag-draft":result=app.edit_flags(body,False)
