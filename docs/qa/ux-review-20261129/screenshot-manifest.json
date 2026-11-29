@@ -1,0 +1,198 @@
+[
+  {
+    "name": "01-dashboard-empty",
+    "time": "2026-11-29T14:49:02.439Z",
+    "file": "screenshots/01-dashboard-empty.png",
+    "sha256": "e90b39e8cdf0f51c65a0c731c18fa2171450714facfdbe3ddaebca248f4137ee",
+    "bytes": 97809
+  },
+  {
+    "name": "02-sources-empty",
+    "time": "2026-11-29T14:49:18.447Z",
+    "file": "screenshots/02-sources-empty.png",
+    "sha256": "f70a2a1ed46a4dc38d836de29e0c04f5105fc51c31a029d0f93cec97801d1836",
+    "bytes": 87651
+  },
+  {
+    "name": "03-scan-before-source-feedback",
+    "time": "2026-11-29T14:49:27.305Z",
+    "file": "screenshots/03-scan-before-source-feedback.png",
+    "sha256": "8438688b8bf69b0205fd4d8da3d1f9966826f6a3307680b8adb9e3fd052366cc",
+    "bytes": 90412
+  },
+  {
+    "name": "04-data-picker",
+    "time": "2026-11-29T14:49:35.960Z",
+    "file": "screenshots/04-data-picker.png",
+    "sha256": "ee8aee3aca442b5bd7d95ce4eac121c01c791ab7ee985450fe5ba50334f2bce5",
+    "bytes": 71154
+  },
+  {
+    "name": "05-source-selected",
+    "time": "2026-11-29T14:50:16.934Z",
+    "file": "screenshots/05-source-selected.png",
+    "sha256": "a95fbdba034b7885f0aee83dbafdf6eb922143d6907c4c603645f9111ef3e480",
+    "bytes": 98246
+  },
+  {
+    "name": "06-scan-running",
+    "time": "2026-11-29T14:50:24.804Z",
+    "file": "screenshots/06-scan-running.png",
+    "sha256": "824757e209d55790dc51d487cdaddb030ec7cab00c8e470b8da8a49bb13d37bb",
+    "bytes": 98256
+  },
+  {
+    "name": "07-scan-status",
+    "time": "2026-11-29T14:50:33.619Z",
+    "file": "screenshots/07-scan-status.png",
+    "sha256": "2d4c952d5931efb21b8f67cd667b80edd4d91d02962120e16365adb5a19e23f6",
+    "bytes": 86634
+  },
+  {
+    "name": "08-scan-complete",
+    "time": "2026-11-29T14:50:44.430Z",
+    "file": "screenshots/08-scan-complete.png",
+    "sha256": "39d67750c11bed7c29b5f1ec7b0e51b11f98c450d1df723be160808c20afc63f",
+    "bytes": 124957
+  },
+  {
+    "name": "09-review-default",
+    "time": "2026-11-29T14:50:56.288Z",
+    "file": "screenshots/09-review-default.png",
+    "sha256": "bd5717b44b7a3c538b515fdd719a6f3750289d44f17d6de751239933624f247f",
+    "bytes": 144808
+  },
+  {
+    "name": "10-record-differences",
+    "time": "2026-11-29T14:51:08.219Z",
+    "file": "screenshots/10-record-differences.png",
+    "sha256": "321699ba53a394541aa7977d851fccdfacd525a431cd07eeebdf1a59449c318f",
+    "bytes": 198751
+  },
+  {
+    "name": "11-record-detail-fields",
+    "time": "2026-11-29T14:51:22.361Z",
+    "file": "screenshots/11-record-detail-fields.png",
+    "sha256": "837aae7f5b4128f1bff66450856966bd16c77e286aa74b445200552e3e107930",
+    "bytes": 151578
+  },
+  {
+    "name": "12-review-choices-saved",
+    "time": "2026-11-29T14:51:36.522Z",
+    "file": "screenshots/12-review-choices-saved.png",
+    "sha256": "748f38f21dfffe7d5193e62d6b7cc8e0b256c222b2b53ce9c966ca8094888a56",
+    "bytes": 145647
+  },
+  {
+    "name": "13-approval-confirmation",
+    "time": "2026-11-29T14:51:50.183Z",
+    "file": "screenshots/13-approval-confirmation.png",
+    "sha256": "c2740da42836b07608eac86b8837eb33f7ddc4ce80e7095cedfc941733d79991",
+    "bytes": 152019
+  },
+  {
+    "name": "14-approval-waiting",
+    "time": "2026-11-29T14:51:58.271Z",
+    "file": "screenshots/14-approval-waiting.png",
+    "sha256": "24e0c708b3174a3d32d2844c80b8ba47aed31d8bd9e4433ae4b6cd250d28fe2c",
+    "bytes": 60463
+  },
+  {
+    "name": "15-review-after-approval",
+    "time": "2026-11-29T14:52:05.737Z",
+    "file": "screenshots/15-review-after-approval.png",
+    "sha256": "6744ccfe6fd23a81c50d0a673e30bb4f16a7bbe14803533369982c9a9ce700c3",
+    "bytes": 67052
+  },
+  {
+    "name": "16-dashboard-populated",
+    "time": "2026-11-29T14:52:20.009Z",
+    "file": "screenshots/16-dashboard-populated.png",
+    "sha256": "7563d2d62e70cad2a80a9c47a1c6e00f0e6082cc82abcdd551891553df961128",
+    "bytes": 137369
+  },
+  {
+    "name": "17-index-default",
+    "time": "2026-11-29T14:52:27.648Z",
+    "file": "screenshots/17-index-default.png",
+    "sha256": "076f7a1883000ba5207ae9308228ffc636cbe5e57f6c4207290c9e3b9fdf4d4a",
+    "bytes": 231815
+  },
+  {
+    "name": "18-index-search-results",
+    "time": "2026-11-29T14:52:50.796Z",
+    "file": "screenshots/18-index-search-results.png",
+    "sha256": "57c90fc1fb2bc855958c4872c95c44b4b0fbb7ffb7544771972925b549c1242f",
+    "bytes": 254285
+  },
+  {
+    "name": "19-export-configuration-top",
+    "time": "2026-11-29T14:53:14.586Z",
+    "file": "screenshots/19-export-configuration-top.png",
+    "sha256": "84edda3def2e54803c54e9285b1b778629db699d5e389868af013625c0e78d74",
+    "bytes": 145724
+  },
+  {
+    "name": "20-export-action-at-bottom",
+    "time": "2026-11-29T14:53:29.680Z",
+    "file": "screenshots/20-export-action-at-bottom.png",
+    "sha256": "8974bde4c56feef23eab2c729acc0c7b084d1c45476e1a7a4f807dda7be56d66",
+    "bytes": 111979
+  },
+  {
+    "name": "21-export-generation",
+    "time": "2026-11-29T14:53:40.046Z",
+    "file": "screenshots/21-export-generation.png",
+    "sha256": "eac1e31800d1ce781c04bc0207944e4662731fb95314ad81714f3359ed689328",
+    "bytes": 108676
+  },
+  {
+    "name": "22-save-as-dialog",
+    "time": "2026-11-29T14:54:00.988Z",
+    "file": "screenshots/22-save-as-dialog.png",
+    "sha256": "31b6238adb1dea7a082a30af836504170ad589bffc23b7f94cdcc3641f213df3",
+    "bytes": 108691
+  },
+  {
+    "name": "23-after-save-bottom",
+    "time": "2026-11-29T14:54:22.173Z",
+    "file": "screenshots/23-after-save-bottom.png",
+    "sha256": "e153bc8628cb9b9b21d21a796b589446346d850b247ef4226874201ad85f904e",
+    "bytes": 112743
+  },
+  {
+    "name": "24-export-success-message",
+    "time": "2026-11-29T14:54:48.835Z",
+    "file": "screenshots/24-export-success-message.png",
+    "sha256": "708877104a338bae4da473db7c0ac01518780ec2a744739d7bcede68ba923e25",
+    "bytes": 146742
+  },
+  {
+    "name": "25-export-opened-in-excel",
+    "time": "2026-11-29T14:55:45.210Z",
+    "file": "screenshots/25-export-opened-in-excel.png",
+    "sha256": "042d2e8e67b02a4781df2ecf0db3e90dfe4338ebb0b84089a742b5e105143e93",
+    "bytes": 549225
+  },
+  {
+    "name": "26-rules-administration",
+    "time": "2026-11-29T14:56:53.692Z",
+    "file": "screenshots/26-rules-administration.png",
+    "sha256": "c1afe4def87b753797a196b3d42556a20ba563039f055135f75fded4ca6c5593",
+    "bytes": 187663
+  },
+  {
+    "name": "27-history",
+    "time": "2026-11-29T14:57:01.972Z",
+    "file": "screenshots/27-history.png",
+    "sha256": "417f2b90afef1e3389d7468cbf8119014a6efa02bfb4341ac051f24af593ffb4",
+    "bytes": 98716
+  },
+  {
+    "name": "28-settings",
+    "time": "2026-11-29T14:59:17.036Z",
+    "file": "screenshots/28-settings.png",
+    "sha256": "79b92d81ff425fb7705762f82033f416397d71b8969702f17134999cba1ce97c",
+    "bytes": 115627
+  }
+]

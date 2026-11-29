@@ -1,0 +1,14 @@
+{
+  "reviewed_installed_package": "LATEST_PACKAGE",
+  "status": "UX_WALKTHROUGH_COMPLETE_NOT_RELEASE_ACCEPTANCE",
+  "method": "Visible Windows Computer Use; isolated fresh workspace",
+  "newer_source": "cc0ee4cad5d7b77d6f96fc9c946d846f8b2d576b",
+  "application_source": "9b3ebda086c879cc1293faf34e36f9e05e5b50ab",
+  "launch_sha256": "378cb78639305c6fd912f8362ab237e5563ede9186f0b3774b37cdcb4b41dc3a",
+  "screenshots": 28,
+  "source_files_unchanged": 56,
+  "documents": 7662,
+  "revisions": 10978,
+  "approved_events": 40494,
+  "filtered_export_rows": 191
+}

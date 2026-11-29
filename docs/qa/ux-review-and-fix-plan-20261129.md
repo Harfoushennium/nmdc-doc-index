@@ -6,14 +6,14 @@ The complete primary journey worked: Dashboard → select DATA → scan → revi
 
 ## Evidence and scope
 
-- Private local screenshot gallery: 28 captured states, with stable findings separated from transition frames. Owner copy: PROJECT_DOCUMENTATION/UX_REVIEW_GALLERY.html; raw screenshots are intentionally not published.
+- [Published screenshot evidence](ux-review-20261129/README.md): all 28 captured states, with stable findings separated from transition frames. [Cross-harness discussion brief](ux-review-20261129/HANDOFF.md).
 - Visible mouse/keyboard Computer Use in the installed native Windows application; fresh project-local workspace. No headless browser or Excel COM substituted for this walkthrough.
 - Installed application source: `9b3ebda086c879cc1293faf34e36f9e05e5b50ab`. Launch SHA256: `378cb78639305c6fd912f8362ab237e5563ede9186f0b3774b37cdcb4b41dc3a`.
 - Current Antigravity source at review start: `cc0ee4cad5d7b77d6f96fc9c946d846f8b2d576b`. Its export fix `1befe84` is newer than the installed package. This review does not establish the UX of a rebuilt latest candidate.
 - Scan: 56 source files; 40,494 staged and approved events; populated dashboard: 7,662 documents and 10,978 revisions. Approval was confined to the disposable test workspace.
 - Search `PROCEDURE +2642`: 191 events. The search scope was All fields; matches from other project numbers do not by themselves establish a search defect.
 - Excel export opened visibly without an observed repair prompt. Read-only XLSX inspection confirmed table `NMDCIndex`, range `A1:AL192`, 191 data rows, 38 columns. Export SHA256: `54191fa1c8654d3455b858b863bb778a3311f702b040f86bb095f8e12440698a`.
-- Local evidence and exported workbook: `development-testing/testing/ux-review-20261129/`. Screenshots can contain project data and personal folder names; keep them private.
+- Local evidence and exported workbook: `development-testing/testing/ux-review-20261129/`. Screenshots contain project data and folder names and are published at the owner’s request for cross-harness discussion. Runtime workspace, UIA text dumps and exported workbook remain local; their contents are not needed to assess the UX plan.
 
 This is a UX walkthrough, not full release acceptance. Same-session repeated/partitioned/exception exports, overwrite and cancellation cases, restart persistence, hyperlink targets, keyboard-only access, screen readers, DPI/resolution matrix and Work PC acceptance were not completed in this review. Existing separate test reports retain their own scope.
 
