@@ -215,7 +215,8 @@ def export_bytes(rows, fields, fmt):
 class ScanCancelled(Exception): pass
 
 class App:
-    def __init__(self, workspace):
+    def __init__(self, workspace, *, native_host=False):
+        self.native_host=bool(native_host)
         self.root=assert_workspace_paths(workspace); self.root.mkdir(parents=True,exist_ok=True)
         self.lock=WorkspaceLock(self.root)
         self.state=self.root/"state"; self.config=self.root/"config"; self.config.mkdir(exist_ok=True)
@@ -247,7 +248,7 @@ class App:
         if self.job["status"]=="running": raise ValueError("A processing job is active.")
     def select(self,body=None):
         self.idle();self.require_clean_review()
-        value=pick_path(body,"Select NMDC DATA folder")
+        value=pick_path(body,"Select NMDC DATA folder",allow_tk=not self.native_host)
         if not value: return self.settings
         previous=self.settings.get("data_dir")
         if previous and Path(previous).resolve()!=Path(value).resolve() and (self.state/"approved"/"current.json").exists():
@@ -558,14 +559,14 @@ class App:
         return create_bundle(self.root,reason)
     def restore_copy(self,body=None):
         self.idle()
-        value=pick_path(body,"Select verified NMDC recovery ZIP",archive=True)
+        value=pick_path(body,"Select verified NMDC recovery ZIP",archive=True,allow_tk=not self.native_host)
         if not value:return {"status":"cancelled"}
         target=self.root.parent/(self.root.name+"-restored-"+secrets.token_hex(5))
         if self.settings.get("data_dir") and target.is_relative_to(self.source()):raise ValueError("Recovery destination overlaps DATA")
         return restore_to_new_workspace(value,target)
     def preview_legacy(self,body=None):
         self.idle()
-        value=pick_path(body,"Select legacy package for read-only migration preview")
+        value=pick_path(body,"Select legacy package for read-only migration preview",allow_tk=not self.native_host)
         if not value:return {"cancelled":True}
         self.legacy_preview=preview_package(value)
         self.legacy_source_override=None
@@ -577,7 +578,7 @@ class App:
         if isinstance(body,dict) and body.get("clear"):
             self.legacy_source_override=None
             return {"source_root":"","cleared":True}
-        value=pick_path(body,"Select moved NMDC DATA folder for migrated workspace")
+        value=pick_path(body,"Select moved NMDC DATA folder for migrated workspace",allow_tk=not self.native_host)
         if not value:return {"cancelled":True,"source_root":str(getattr(self,"legacy_source_override","") or "")}
         selected=Path(value).resolve(strict=True)
         if not selected.is_dir():raise ValueError("Selected source root is not a folder.")
@@ -763,7 +764,7 @@ class App:
         return parent
     def select_report_directory(self,body=None):
         self.idle()
-        value=pick_path(body,"Select report parent outside project and workspace")
+        value=pick_path(body,"Select report parent outside project and workspace",allow_tk=not self.native_host)
         if value:
             self.settings["report_parent"]=str(self.report_directory(value));self.save_settings()
         return self.settings
@@ -995,11 +996,11 @@ def self_test():
             print("Standalone HTTP/auth/XLSX and production update/review smoke PASS")
         finally:s.shutdown();s.server_close();app.invalidate();app.lock.close()
 def main():
-    p=argparse.ArgumentParser();p.add_argument("--self-test",action="store_true");p.add_argument("--workspace",type=Path);p.add_argument("--no-browser",action="store_true")
+    p=argparse.ArgumentParser();p.add_argument("--self-test",action="store_true");p.add_argument("--workspace",type=Path);p.add_argument("--no-browser",action="store_true");p.add_argument("--native-host",action="store_true")
     args=p.parse_args()
     if args.self_test:self_test();return
     root=args.workspace or Path(os.environ.get("LOCALAPPDATA",Path.home()))/"NMDCIndexV2"
-    app=App(root)
+    app=App(root,native_host=args.native_host)
     try:
         s=server_for(app);url="http://127.0.0.1:"+str(s.server_port)+"/#"+app.token
         print("NMDC V2 running. Close using Exit in the app. "+url,flush=True)

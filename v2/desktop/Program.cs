@@ -21,9 +21,8 @@ namespace NMDC.Desktop
             Application.SetCompatibleTextRenderingDefault(false);
             try
             {
-                string workspace = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NMDCIndexV2");
-                if (args.Length == 2 && args[0] == "--workspace") workspace = Path.GetFullPath(args[1]);
-                else if (args.Length != 0) throw new ArgumentException("Use Launch.exe or Launch.exe --workspace \"isolated folder\".");
+                string defaultWorkspace = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NMDCIndexV2");
+                string workspace = ShellPolicy.ParseWorkspace(args, defaultWorkspace);
                 Application.Run(new MainForm(workspace));
             }
             catch (Exception ex) { MessageBox.Show(ex.Message, "NMDC Document Index — startup", MessageBoxButtons.OK, MessageBoxIcon.Error); }
@@ -36,6 +35,8 @@ namespace NMDC.Desktop
         private readonly WebView2 view = new WebView2 { Dock = DockStyle.Fill };
         private readonly Label loading = new Label { Dock = DockStyle.Fill, Text = "Starting NMDC Document Index…", TextAlign = ContentAlignment.MiddleCenter };
         private readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 16384 };
+        private readonly object stderrLock = new object();
+        private readonly List<string> stderrLines = new List<string>();
         private Process engine;
         private EngineJob job;
         private Uri engineUrl;
@@ -55,15 +56,39 @@ namespace NMDC.Desktop
             FormClosed += delegate { if (job != null) job.Dispose(); view.Dispose(); if (engine != null) engine.Dispose(); };
         }
 
+        private string StartupFailureReason()
+        {
+            lock (stderrLock)
+            {
+                string combined = string.Join(" ", stderrLines);
+                if (combined.IndexOf("already", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    combined.IndexOf("lock", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    combined.IndexOf("another", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return "The workspace is already open in another NMDC Document Index instance. Close that instance using Exit and retry.";
+            }
+            return "The local engine could not open the workspace. Close any other instance using this workspace and retry.";
+        }
+
         private async Task StartAsync()
         {
             try
             {
-                // Fail before starting a writable engine if the runtime is unavailable.
-                CoreWebView2Environment.GetAvailableBrowserVersionString();
+                // Fail before starting a writable engine if package files or Evergreen WebView2 Runtime are unavailable.
+                ShellPolicy.PreflightPackage(AppDomain.CurrentDomain.BaseDirectory);
+                string runtimeVersion;
+                try
+                {
+                    runtimeVersion = CoreWebView2Environment.GetAvailableBrowserVersionString();
+                }
+                catch (Exception)
+                {
+                    throw new InvalidOperationException("Microsoft Edge WebView2 Runtime is not installed on this PC.");
+                }
+                if (string.IsNullOrWhiteSpace(runtimeVersion))
+                    throw new InvalidOperationException("Microsoft Edge WebView2 Runtime is unavailable on this PC.");
+
                 string executable = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "NMDC.Engine.exe");
-                if (!File.Exists(executable)) throw new FileNotFoundException("NMDC.Engine.exe is missing. Extract the complete package into a new folder.");
-                var start = new ProcessStartInfo(executable, "--workspace " + ShellPolicy.Quote(workspace) + " --no-browser")
+                var start = new ProcessStartInfo(executable, "--workspace " + ShellPolicy.Quote(workspace) + " --no-browser --native-host")
                 {
                     UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
                     RedirectStandardError = true, WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory
@@ -71,26 +96,35 @@ namespace NMDC.Desktop
                 // Diagnostic process output is private and is never shown as a URL/token in the window.
                 engine = new Process { StartInfo = start, EnableRaisingEvents = true };
                 engine.Start();
-                engine.ErrorDataReceived += delegate { }; engine.BeginErrorReadLine();
+                engine.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs ev)
+                {
+                    if (string.IsNullOrEmpty(ev.Data)) return;
+                    lock (stderrLock) { if (stderrLines.Count < 8) stderrLines.Add(ev.Data); }
+                };
+                engine.BeginErrorReadLine();
                 job = new EngineJob(engine);
                 Task<string> address = engine.StandardOutput.ReadLineAsync();
                 if (await Task.WhenAny(address, Task.Delay(30000)) != address)
                     throw new TimeoutException("The local engine did not start within 30 seconds. Close this window and retry the isolated workspace.");
                 string line = await address;
-                if (line == null) throw new InvalidOperationException("The engine could not open the workspace. It may already be open in another application. Close that instance and retry.");
+                if (line == null) throw new InvalidOperationException(StartupFailureReason());
                 engineUrl = ShellPolicy.EngineUrl(line);
                 engine.Exited += delegate { if (!IsDisposed && IsHandleCreated) BeginInvoke((Action)EngineExited); };
-                if (engine.HasExited) throw new InvalidOperationException("The local engine exited during startup.");
-                // Profile data is kept alongside the owner's workspace, never inside the portable package.
+                if (engine.HasExited) throw new InvalidOperationException(StartupFailureReason());
+
+                // Profile data is kept alongside the owner's local app data, never inside the portable package or DATA.
                 string profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NMDCIndexV2-WebView", ProfileKey(workspace));
+                Directory.CreateDirectory(profile);
                 var environment = await CoreWebView2Environment.CreateAsync(null, profile);
                 await view.EnsureCoreWebView2Async(environment);
                 view.CoreWebView2.Settings.AreDevToolsEnabled = false;
                 view.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
                 view.CoreWebView2.Settings.IsStatusBarEnabled = false;
                 view.CoreWebView2.Settings.AreBrowserAcceleratorKeysEnabled = false;
+                view.CoreWebView2.Settings.AreHostObjectsAllowed = false;
+                view.CoreWebView2.Settings.IsBuiltInErrorPageEnabled = false;
                 view.CoreWebView2.NavigationStarting += delegate(object sender, CoreWebView2NavigationStartingEventArgs e)
-                { if (!ShellPolicy.SameOrigin(e.Uri, engineUrl)) e.Cancel = true; };
+                { if (!ShellPolicy.IsAppDocument(e.Uri, engineUrl)) e.Cancel = true; };
                 view.CoreWebView2.FrameNavigationStarting += delegate(object sender, CoreWebView2NavigationStartingEventArgs e) { e.Cancel = true; };
                 view.CoreWebView2.NewWindowRequested += delegate(object sender, CoreWebView2NewWindowRequestedEventArgs e) { e.Handled = true; };
                 view.CoreWebView2.PermissionRequested += delegate(object sender, CoreWebView2PermissionRequestedEventArgs e) { e.State = CoreWebView2PermissionState.Deny; };
@@ -98,7 +132,7 @@ namespace NMDC.Desktop
                 view.CoreWebView2.WebResourceRequested += delegate(object sender, CoreWebView2WebResourceRequestedEventArgs e)
                 {
                     // Generated export blobs are local browser data, never external resource requests.
-                    if (!ShellPolicy.SameOrigin(e.Request.Uri, engineUrl) && !e.Request.Uri.StartsWith("blob:" + engineUrl.GetLeftPart(UriPartial.Authority) + "/", StringComparison.Ordinal))
+                    if (!ShellPolicy.ResourceAllowed(e.Request.Uri, engineUrl))
                         e.Response = view.CoreWebView2.Environment.CreateWebResourceResponse(new MemoryStream(), 403, "External requests blocked", "Content-Type: text/plain");
                 };
                 view.CoreWebView2.WebMessageReceived += OnMessage;
@@ -129,14 +163,14 @@ namespace NMDC.Desktop
 
         private void OnMessage(object sender, CoreWebView2WebMessageReceivedEventArgs e)
         {
-            if (!ready || pickerOpen || !ShellPolicy.SameOrigin(e.Source, engineUrl) || new Uri(e.Source).AbsolutePath != "/") return;
+            if (!ready || pickerOpen || !ShellPolicy.IsTrustedMessageSource(e.Source, engineUrl)) return;
             string id = "";
             try
             {
                 var request = json.Deserialize<Dictionary<string, object>>(e.WebMessageAsJson);
                 id = request["id"] as string;
                 string path = request["path"] as string;
-                if (String.IsNullOrEmpty(id) || id.Length > 80 || !ShellPolicy.DialogAllowed(path)) throw new InvalidOperationException("Unsupported desktop request.");
+                if (!ShellPolicy.IsValidRequestId(id) || !ShellPolicy.DialogAllowed(path)) throw new InvalidOperationException("Unsupported desktop request.");
                 pickerOpen = true;
                 string selected = "";
                 if (path == "/api/restore-copy")
@@ -162,7 +196,7 @@ namespace NMDC.Desktop
         {
             // Export code creates same-origin blob downloads after engine preflight/consent.
             string uri = e.DownloadOperation.Uri;
-            if (!uri.StartsWith("blob:" + engineUrl.GetLeftPart(UriPartial.Authority) + "/", StringComparison.Ordinal)) { e.Cancel = true; return; }
+            if (!ShellPolicy.DownloadAllowed(uri, engineUrl, e.ResultFilePath)) { e.Cancel = true; return; }
             using (var dialog = new SaveFileDialog { Title = "Save NMDC export", FileName = Path.GetFileName(e.ResultFilePath), OverwritePrompt = true })
             {
                 if (dialog.ShowDialog(this) != DialogResult.OK) { e.Cancel = true; return; }

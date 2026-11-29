@@ -2,7 +2,7 @@
 from pathlib import Path
 
 
-def pick_path(body, title, *, archive=False):
+def pick_path(body, title, *, archive=False, allow_tk=True):
     if body is not None and "selected_path" in body:
         value = body["selected_path"]
         if not isinstance(value, str) or "\x00" in value:
@@ -16,6 +16,8 @@ def pick_path(body, title, *, archive=False):
         elif not selected.is_dir():
             raise ValueError("Select an existing folder")
         return str(selected)
+    if not allow_tk:
+        raise ValueError("Desktop host must supply an owned native selection.")
     # Retained for explicit developer/browser diagnostics; desktop uses owned dialogs.
     import tkinter as tk
     from tkinter import filedialog
