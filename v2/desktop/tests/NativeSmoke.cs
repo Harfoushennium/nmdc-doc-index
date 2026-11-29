@@ -43,6 +43,17 @@ namespace NMDC.Desktop
                     var flushMethod = typeof(MainForm).GetMethod("FlushFrontendSavesAsync", BindingFlags.NonPublic | BindingFlags.Instance);
                     string flushError = await (Task<string>)flushMethod.Invoke(form, null);
                     if (!string.IsNullOrEmpty(flushError)) throw new Exception("Flush roundtrip failed: " + flushError);
+                    // A fetch begun before close may create a blob after its initial download check.
+                    // This actual WebView2 event must be cancelled without opening Save As.
+                    typeof(MainForm).GetField("closing", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(form, true);
+                    await view.CoreWebView2.ExecuteScriptAsync("window.__lateCloseExport = null; window.nmdcDesktopSaveDownload(new Blob(['late close fixture'], {type:'application/json'}), 'NMDC_LATE_CLOSE.json', 5000).then(r => window.__lateCloseExport = r.status);");
+                    string lateCloseExport = "null";
+                    for (int i = 0; i < 100 && lateCloseExport == "null"; i++)
+                    {
+                        await Task.Delay(50);
+                        lateCloseExport = await view.CoreWebView2.ExecuteScriptAsync("window.__lateCloseExport");
+                    }
+                    if (lateCloseExport != "\"cancelled\"") throw new Exception("Late close export was not safely cancelled: " + lateCloseExport);
                     // Own shutdown cleanly so EngineExited() cannot close and dispose before report write.
                     typeof(MainForm).GetField("closing", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(form, true);
                     var address = (Uri)typeof(MainForm).GetField("engineUrl", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(form);
@@ -57,7 +68,7 @@ namespace NMDC.Desktop
                         using (request.GetResponse()) { }
                         if (!engineProc.WaitForExit(10000)) throw new TimeoutException("Owned engine did not exit cleanly");
                     });
-                    File.WriteAllText(args[1], "PASS: real WebView2 Dashboard, dialog/Save As/flush bridges verified, flush roundtrip PASS, authenticated owned-engine exit clean. Programmatic smoke; not physical owner UAT.");
+                    File.WriteAllText(args[1], "PASS: real WebView2 Dashboard, dialog/Save As/flush bridges, flush roundtrip, late-close download cancellation, authenticated owned-engine exit clean. Programmatic smoke; not physical owner UAT.");
                     typeof(MainForm).GetField("allowClose", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(form, true);
                     form.Close();
                 }

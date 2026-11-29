@@ -222,6 +222,11 @@ namespace NMDC.Desktop
                     }
                     return;
                 }
+                if (closing)
+                {
+                    PostMessageSafe(new { id = id, error = "The application is closing. Retry after reopening it." });
+                    return;
+                }
                 object rawPath;
                 string path = request.TryGetValue("path", out rawPath) ? rawPath as string : null;
                 if (request.Count != 2 || !ShellPolicy.DialogAllowed(path))
@@ -283,6 +288,13 @@ namespace NMDC.Desktop
             // Export code creates same-origin blob downloads after engine preflight/consent.
             string uri = e.DownloadOperation.Uri;
             string suggestedName = Path.GetFileName(e.ResultFilePath ?? "");
+            if (closing)
+            {
+                e.Cancel = true;
+                e.Handled = true;
+                NotifyDownload("cancelled", uri, suggestedName, "The application is closing; no export was delivered.");
+                return;
+            }
             if (!ShellPolicy.DownloadAllowed(uri, engineUrl, suggestedName))
             {
                 e.Cancel = true;
@@ -515,6 +527,7 @@ namespace NMDC.Desktop
                 }
 
                 // 3. Request graceful engine exit and wait cleanly; never force-kill during normal operation.
+                if (activeDownloads != 0 || pickerOpen) throw new IOException("Export or selection is still active.");
                 await Task.Run(() => {
                     if (!engine.HasExited) EngineRequest("POST", "/api/exit", "{}");
                     if (!engine.WaitForExit(10000)) throw new TimeoutException("Engine shutdown is still in progress. Retry closing after it completes.");

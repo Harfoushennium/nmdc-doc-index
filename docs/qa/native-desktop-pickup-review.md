@@ -93,6 +93,14 @@ v2/desktop/tests/native_smoke.ps1 -PackageDirectory <rebuilt desktop> -SdkCache 
 
 ## Remaining gates
 
+Corrective review of `75f0ff3` found the original S1–S5 addressed. The Spec
+reviewer identified a residual P2: an export fetch started before close could
+create its download after the initial active-download check. The host now rejects
+new downloads/selections while closing and rechecks transfer/dialog state before
+engine exit. A real programmatic WebView2 regression creates that late blob after
+setting close-in-progress and verifies `cancelled` without showing Save As; the
+native smoke passes. This follow-up still requires reviewer readback/hosted CI.
+
 Independent corrective-diff review and exact-head hosted CI/artifact verification
 are still required at this checkpoint. Native filesystem tests use disposable
 synthetic paths. Actual Save As failures/overwrite/close/input behavior, Excel
