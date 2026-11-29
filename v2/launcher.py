@@ -29,6 +29,7 @@ from v2.export_policy import preview_token, link_exceptions, date_exceptions
 from v2.flag_review import FlagReview
 from v2.native_dialogs import pick_path
 from v2 import source_roots
+from v2 import extraction_coverage
 from collections import Counter
 
 ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
@@ -415,6 +416,30 @@ class App:
         self.settings["workflow_mode"]=mode
         self.save_settings()
         return {"workflow_mode":mode,"settings":self.settings}
+    def discover_files(self):
+        self.idle()
+        roots=self.list_source_roots()
+        approved=self.approved()["records"]
+        excl={k:{"excluded":True,"note":v} for k,v in read_source_exclusions(self.config/"source_exclusions.csv").items()}
+        return extraction_coverage.discover_sources(roots,approved,excl)
+    def coverage_report(self):
+        self.idle()
+        roots=self.list_source_roots()
+        records=self.approved()["records"]
+        latest=load_latest_stage(self.state)
+        if latest.get("run_id") and latest.get("decision",{}).get("decision","") not in ("APPROVED","REJECTED"):
+            staged_jsonl=latest["stage_dir"]/"records.jsonl"
+            if staged_jsonl.is_file():records=_read_jsonl(staged_jsonl)
+        results=[]
+        for r in roots:
+            if not r.get("enabled"):continue
+            rp=Path(r["path"])
+            if not rp.is_dir():continue
+            for wb in sorted(rp.rglob("*.xlsx")):
+                if wb.name.startswith("~$"):continue
+                rel=wb.relative_to(rp).as_posix()
+                results.append(extraction_coverage.audit_workbook_coverage(wb,rel,records))
+        return {"workbooks":results,"total":len(results),"issues":sum(len(w["flags"]) for w in results)}
     def dashboard(self):
         self.idle()
         approved=self.approved()
@@ -854,6 +879,8 @@ def server_for(app):
                     if path=="/api/review":return self.send(200,app.proposal())
                     if path=="/api/dashboard":return self.send(200,app.dashboard())
                     if path=="/api/source-roots":return self.send(200,{"roots":app.list_source_roots()})
+                    if path=="/api/discover":return self.send(200,app.discover_files())
+                    if path=="/api/coverage":return self.send(200,app.coverage_report())
                     if path=="/api/review-details":return self.send(200,app.file_details(q.get("run",""),q.get("source",""),max(0,int(q.get("page","0")))))
                     if path=="/api/draft-history":return self.send(200,app.draft_history())
                     if path=="/api/sources":return self.send(200,app.manifest_files())
