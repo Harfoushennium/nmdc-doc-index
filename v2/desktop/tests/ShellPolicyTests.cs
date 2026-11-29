@@ -83,6 +83,16 @@ namespace NMDC.Desktop
                 Check(!ShellPolicy.IsValidRequestId("bad id!"), "invalid chars id denied");
                 Check(!ShellPolicy.IsValidRequestId(new string('x', 81)), "oversized id denied");
 
+                // Permission confinement: only same-origin app document MultipleAutomaticDownloads is allowed.
+                Check(ShellPolicy.PermissionAllowed("MultipleAutomaticDownloads", "http://127.0.0.1:41234/", origin), "app root multi-download allowed");
+                Check(ShellPolicy.PermissionAllowed("MultipleAutomaticDownloads", "http://127.0.0.1:41234/index.html", origin), "app index multi-download allowed");
+                Check(!ShellPolicy.PermissionAllowed("MultipleAutomaticDownloads", "http://127.0.0.1:41234/api/export", origin), "non-document multi-download denied");
+                Check(!ShellPolicy.PermissionAllowed("MultipleAutomaticDownloads", "http://127.0.0.1:41235/", origin), "wrong port multi-download denied");
+                Check(!ShellPolicy.PermissionAllowed("MultipleAutomaticDownloads", "https://example.com/", origin), "foreign multi-download denied");
+                Check(!ShellPolicy.PermissionAllowed("Camera", "http://127.0.0.1:41234/", origin), "camera denied");
+                Check(!ShellPolicy.PermissionAllowed("ClipboardRead", "http://127.0.0.1:41234/", origin), "clipboard denied");
+                Check(!ShellPolicy.PermissionAllowed("Notifications", "http://127.0.0.1:41234/", origin), "notifications denied");
+
                 // Export download confinement & filters.
                 Check(ShellPolicy.DownloadAllowed("blob:http://127.0.0.1:41234/guid", origin, "NMDC Export 日本語.xlsx"), "xlsx blob allowed");
                 Check(ShellPolicy.DownloadAllowed("blob:http://127.0.0.1:41234/guid", origin, "NMDC_INDEX_PARTS.zip"), "zip blob allowed");

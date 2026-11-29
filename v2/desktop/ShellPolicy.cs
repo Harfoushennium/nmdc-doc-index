@@ -111,6 +111,12 @@ namespace NMDC.Desktop
             return !string.IsNullOrEmpty(id) && Regex.IsMatch(id, "^[A-Za-z0-9_-]{1,80}$");
         }
 
+        internal static bool PermissionAllowed(string permissionKindName, string uri, Uri origin)
+        {
+            return string.Equals(permissionKindName, "MultipleAutomaticDownloads", StringComparison.Ordinal) &&
+                IsAppDocument(uri, origin);
+        }
+
         internal static bool DownloadAllowed(string uri, Uri origin, string suggestedFileName)
         {
             if (origin == null || string.IsNullOrEmpty(uri) || string.IsNullOrWhiteSpace(suggestedFileName))

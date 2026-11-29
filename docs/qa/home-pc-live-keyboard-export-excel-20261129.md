@@ -47,9 +47,26 @@ In the verified PR #54 WebView2 host (`9b3ebda`), **only the first programmatic 
 
 is silently suppressed by WebView2/Chromium without firing `DownloadStarting`. Because `v2/desktop_bridge.js` registers a 300-second timeout in `pendingDownloads` waiting for `export-download`, the suppressed download hangs silently and later displays **`"Export save timed out; close Save As and retry."`** even though the primary ZIP/XLSX was delivered cleanly.
 
+## Fix & live verification for `HOME-UAT-EXPORT-01` (2026-11-29)
+
+- **Root cause:** `v2/desktop/Program.cs` unconditionally denied all `CoreWebView2.PermissionRequested` events, including `CoreWebView2PermissionKind.MultipleAutomaticDownloads` from the trusted local app document.
+- **Correction:** Added `ShellPolicy.PermissionAllowed(permissionKindName, uri, origin)` allowing only `MultipleAutomaticDownloads` for `IsAppDocument(uri, origin)` while keeping all other permissions and foreign origins denied (`e.Handled = true`).
+- **Automated verification:**
+  - `ShellPolicyTests.cs`: PASS (including 8 new `PermissionAllowed` allow/deny cases).
+  - `ExportDeliveryTests.cs`: PASS.
+  - Real WebView2 `NativeSmoke.cs`: PASS (`ExitCode=0`, verifying two sequential `nmdcDesktopSaveDownload` calls in the same session both reach `OnDownload` and cancel cleanly during close).
+- **Live 5-export same-session verification** (against locally built `Launch.exe` in isolated test folder `fix-verify-pkg`, without touching `LATEST_PACKAGE`):
+  1. Filtered (`PROCEDURE +2642`) → Save As → Cancel: PASS (`Export save cancelled. No file was written.`).
+  2. Filtered → Save As → New XLSX (same session): PASS (`42,787` bytes, `Saved same-session-filtered.xlsx.`).
+  3. Filtered → Save As → Overwrite XLSX (same session): PASS (`Confirm Save As` → Yes, `42,787` bytes, `Saved same-session-filtered.xlsx.`).
+  4. Full Partitioned (`40,205` events) → 3 consent prompts → Save As ZIP (same session): PASS (`7,060,026` bytes).
+  5. Automatic second Save As (`NMDC_EXPORT_EXCEPTIONS.json`, same session): PASS (`1,568,039` bytes, `Saved same-session-full.zip and same-session-exceptions.json.`).
+  6. Clean exit (`Exit application` → `Yes`): PASS (`0` orphan processes).
+- **Governance note:** Hosted CI rebuild, official artifact verification, independent review, and `LATEST_PACKAGE` promotion remain required before closing `HOME-UAT-EXPORT-01` or `N07` on the release candidate.
+
 ## Open gates
 
-- Fix `HOME-UAT-EXPORT-01` (multi-download suppression in WebView2 host/bridge) and re-verify `N07` (including full export + exceptions report and repeated exports in one session).
+- Verify hosted CI run and rebuild/promote official candidate package for the `HOME-UAT-EXPORT-01` fix, then obtain independent review.
 - Approve the relocated rescan on the disposable workspace, regenerate exports, and verify real Excel source-workbook and document-target link clicks post-relocation (`N08`).
 - Complete remaining `N02`, `N04`, `N05`, `N06` (hardware keyboard/DPI/theme/saved views persistence), `N09` (active-scan close), `N10`, repeated performance benchmarks (`N12`), legacy migration drill, and Work PC acceptance.
 - No merge, cutover, or release authorization is implied by this report.
