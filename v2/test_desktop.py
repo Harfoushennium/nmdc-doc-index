@@ -397,3 +397,122 @@ class NativeSelectionTests(unittest.TestCase):
                         self.assertIn("javascript:alert(1)", shared)
             finally:
                 server.shutdown(); thread.join(5); server.server_close(); app.invalidate(); app.lock.close()
+
+    def test_n05_n06_n09_durable_review_mixed_approval_restart_and_interrupted_recovery(self):
+        from nmdc_profiler.update_engine import stage_update
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            data = root / "DATA"; (data / "METHODS").mkdir(parents=True)
+            f1 = data / "METHODS" / "file1.xlsx"; f1.write_bytes(b"v1-a")
+            f2 = data / "METHODS" / "file2.xlsx"; f2.write_bytes(b"v1-b")
+            workspace = root / "workspace"
+
+            def proc(_p, rel):
+                tag = "1" if "file1" in rel else "2"
+                return [{
+                    "Event_Key": f"EV-{tag}",
+                    "Global_Document_Key": f"DOC-{tag}",
+                    "Revision_Key": f"REV-{tag}",
+                    "Document No.": f"2701-PR-00{tag}",
+                    "Document Title": f"Procedure {tag}",
+                    "Project No.": "2701",
+                    "Revision": "01",
+                    "Document_Row_Flag": 1,
+                    "Revision_Row_Flag": 1,
+                    "Is_Latest_Revision": 1,
+                    "Is_Latest_Event": 1,
+                    "Source File": rel,
+                    "Source Sheet": "Procedures",
+                    "Source Row": 2,
+                    "Source Cell": "A2",
+                }]
+
+            app = App(workspace, native_host=True)
+            try:
+                app.select({"selected_path": str(data)})
+                stage_update(
+                    data_dir=data,
+                    state_dir=app.state,
+                    processor=proc,
+                    post_process_flags=lambda: [{
+                        "level": "REVIEW",
+                        "code": "SOURCE_NEW",
+                        "source": "METHODS/file1.xlsx",
+                        "source_sheet": "Procedures",
+                        "message": "New source register ready for review",
+                    }],
+                )
+                app.settings["requires_rescan"] = False; app.save_settings()
+                prop = app.proposal()
+                self.assertEqual(len(prop["files"]), 2)
+                # Edit file draft (accept file1, defer file2) and flag draft, then simulate host close/restart.
+                for item in prop["files"]:
+                    if "file1" in item["Source File"]:
+                        item["Accept Update?"] = True
+                        item["Owner Note"] = "Accept first register"
+                    else:
+                        item["Accept Update?"] = False
+                        item["Owner Note"] = "Defer second register"
+                d = app.draft_choices({"run": prop["run"], "files": prop["files"], "draft_version": prop["draft_version"]})
+                flag_id = prop["flags"][0]["Flag ID"]
+                app.edit_flags({"run": prop["run"], "flag_version": prop["flag_version"], "changes": [{"id": flag_id, "decision": "ACKNOWLEDGED", "comment": "Persisted note", "status": "ACKNOWLEDGED"}]}, False)
+                # Save appearance via authenticated /api/preferences & saved index view (N06 persistence).
+                srv = server_for(app)
+                t = threading.Thread(target=srv.serve_forever, daemon=True); t.start()
+                try:
+                    org = f"http://127.0.0.1:{srv.server_port}"
+                    pref_req = urllib.request.Request(
+                        org + "/api/preferences",
+                        json.dumps({"theme": "dark", "density": "compact"}).encode(),
+                        {"Content-Type": "application/json", "Origin": org, "Authorization": "Bearer " + app.token},
+                    )
+                    with urllib.request.urlopen(pref_req, timeout=5) as resp:
+                        self.assertEqual(json.load(resp)["theme"], "dark")
+                finally:
+                    srv.shutdown(); t.join(5); srv.server_close()
+                app.save_view({"name": "MethodsOnly", "scope": "events", "query": '"2701-PR-001"', "column": "Document No.", "filters": {"Project No.": ["2701"]}, "columns": ["Document No.", "Document Title"]})
+                # Dirty drafts MUST refuse approval.
+                with self.assertRaises(ValueError):
+                    app.approve({"run": prop["run"], "draft_version": d["draft_version"], "flag_version": app.proposal()["flag_version"]})
+            finally:
+                app.invalidate(); app.lock.close()
+
+            # Simulate fresh native host restart: review drafts, flag drafts, preferences, and saved views all survive!
+            restarted = App(workspace, native_host=True)
+            try:
+                self.assertEqual(restarted.settings["theme"], "dark")
+                self.assertEqual(restarted.settings["density"], "compact")
+                self.assertIn("MethodsOnly", restarted.settings["index_views"])
+                r2 = restarted.proposal()
+                self.assertTrue(r2["draft_dirty"])
+                self.assertTrue(r2["flag_dirty"])
+                by_file = {f["Source File"]: f for f in r2["files"]}
+                self.assertEqual(by_file["METHODS/file1.xlsx"]["Owner Note"], "Accept first register")
+                self.assertFalse(by_file["METHODS/file2.xlsx"]["Accept Update?"])
+                self.assertEqual(r2["flags"][0]["User Comment"], "Persisted note")
+
+                # Explicitly save choices and flag decisions, then approve mixed accept/defer.
+                restarted.save_choices({"run": r2["run"], "files": r2["files"], "draft_version": r2["draft_version"]})
+                restarted.edit_flags({"run": r2["run"], "flag_version": r2["flag_version"], "changes": []}, True)
+                ready_prop = restarted.proposal()
+                restarted.approve({"run": ready_prop["run"], "draft_version": ready_prop["draft_version"], "flag_version": ready_prop["flag_version"]})
+                approved_events = restarted.approved()["records"]
+                self.assertEqual([row["Event_Key"] for row in approved_events], ["EV-1"])
+
+                # N06 search syntax works against approved index.
+                found = restarted.query_page("events", query='"2701-PR-001" -nonexistent', column="Document No.")
+                self.assertEqual(found["count"], 1)
+
+                # Simulate crash / forced host loss during active scan -> interrupted-job recovery on next launch (N09).
+                restarted.save_job({"status": "running", "phase": "Scan workbooks", "current": 1, "total": 2})
+            finally:
+                restarted.invalidate(); restarted.lock.close()
+
+            recovered = App(workspace, native_host=True)
+            try:
+                self.assertEqual(recovered.job["status"], "interrupted")
+                self.assertTrue(recovered.settings["requires_rescan"])
+                self.assertEqual([row["Event_Key"] for row in recovered.approved()["records"]], ["EV-1"])
+            finally:
+                recovered.invalidate(); recovered.lock.close()

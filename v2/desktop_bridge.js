@@ -11,6 +11,13 @@
   if (bridge) bridge.addEventListener("message", event => {
     const reply = event?.data;
     if (!reply || typeof reply !== "object") return;
+    if (reply.type === "flush-saves" && typeof reply.id === "string") {
+      Promise.resolve()
+        .then(() => (typeof window.nmdcFlushPendingSaves === "function" ? window.nmdcFlushPendingSaves() : { ok: true, dirty: false, error: "" }))
+        .then(res => bridge.postMessage({ type: "flush-saves-result", id: reply.id, ok: !!res?.ok, error: typeof res?.error === "string" ? res.error : "" }))
+        .catch(err => bridge.postMessage({ type: "flush-saves-result", id: reply.id, ok: false, error: String(err?.message || err || "Failed to flush pending saves.") }));
+      return;
+    }
     if (reply.type === "export-download" && typeof reply.uri === "string") {
       const dl = pendingDownloads.get(reply.uri);
       if (!dl) return;

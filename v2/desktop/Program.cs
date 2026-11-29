@@ -41,6 +41,8 @@ namespace NMDC.Desktop
         private EngineJob job;
         private Uri engineUrl;
         private bool ready, closing, allowClose, pickerOpen;
+        private TaskCompletionSource<string> pendingFlush;
+        private string pendingFlushId;
 
         internal MainForm(string selectedWorkspace)
         {
@@ -172,6 +174,18 @@ namespace NMDC.Desktop
                 object rawId;
                 if (request.TryGetValue("id", out rawId)) id = rawId as string ?? "";
                 if (!ShellPolicy.IsValidRequestId(id)) return;
+                object rawType;
+                if (request.TryGetValue("type", out rawType) && (rawType as string) == "flush-saves-result")
+                {
+                    if (pendingFlush != null && id == pendingFlushId)
+                    {
+                        object rawOk, rawErr;
+                        bool ok = request.TryGetValue("ok", out rawOk) && rawOk is bool && (bool)rawOk;
+                        string err = request.TryGetValue("error", out rawErr) ? (rawErr as string ?? "") : "";
+                        pendingFlush.TrySetResult(ok ? "" : (string.IsNullOrWhiteSpace(err) ? "Pending saves did not complete." : err));
+                    }
+                    return;
+                }
                 object rawPath;
                 string path = request.TryGetValue("path", out rawPath) ? rawPath as string : null;
                 if (request.Count != 2 || !ShellPolicy.DialogAllowed(path))
@@ -308,28 +322,130 @@ namespace NMDC.Desktop
             allowClose = true; Close();
         }
 
+        private string EngineRequest(string method, string path, string body)
+        {
+            var request = (HttpWebRequest)WebRequest.Create(new Uri(engineUrl, path));
+            request.Method = method;
+            request.Proxy = null;
+            request.Headers["Authorization"] = "Bearer " + engineUrl.Fragment.Substring(1);
+            request.Headers["Origin"] = engineUrl.GetLeftPart(UriPartial.Authority);
+            request.Timeout = 10000;
+            if (body != null)
+            {
+                request.ContentType = "application/json";
+                byte[] data = Encoding.UTF8.GetBytes(body);
+                request.ContentLength = data.Length;
+                using (var stream = request.GetRequestStream()) stream.Write(data, 0, data.Length);
+            }
+            using (var response = request.GetResponse())
+            using (var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8))
+                return reader.ReadToEnd();
+        }
+
+        private bool IsEngineJobRunning()
+        {
+            string raw = EngineRequest("GET", "/api/status", null);
+            var data = json.Deserialize<Dictionary<string, object>>(raw);
+            if (data == null || !data.ContainsKey("job")) return false;
+            var jobObj = data["job"] as Dictionary<string, object>;
+            if (jobObj == null || !jobObj.ContainsKey("status")) return false;
+            return string.Equals(jobObj["status"] as string, "running", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private async Task<string> FlushFrontendSavesAsync()
+        {
+            if (!ready || view.CoreWebView2 == null) return "";
+            pendingFlushId = "flush-" + Guid.NewGuid().ToString("N");
+            pendingFlush = new TaskCompletionSource<string>();
+            try
+            {
+                view.CoreWebView2.PostWebMessageAsJson(json.Serialize(new { type = "flush-saves", id = pendingFlushId }));
+                Task completed = await Task.WhenAny(pendingFlush.Task, Task.Delay(10000));
+                if (completed != pendingFlush.Task)
+                    return "Timed out waiting for pending review saves to finish.";
+                return await pendingFlush.Task;
+            }
+            catch (Exception)
+            {
+                return "Could not confirm pending review saves finished.";
+            }
+            finally
+            {
+                pendingFlush = null;
+                pendingFlushId = null;
+            }
+        }
+
         private async void OnClosing(object sender, FormClosingEventArgs e)
         {
             if (allowClose || engine == null || engine.HasExited) return;
             e.Cancel = true;
             if (closing || engineUrl == null) return;
-            if (MessageBox.Show(this, "Close NMDC Document Index? Running scans must be cancelled in Sources & jobs first. Saved drafts are retained.", "Close application", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            if (pickerOpen)
+            {
+                MessageBox.Show(this, "Complete or cancel the open file/folder dialog before closing NMDC Document Index.", "Dialog open", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
             closing = true;
             try
             {
+                // 1. Coordinate with frontend draftQueue & flagQueue before closing so queued edits are never lost.
+                string flushError = await FlushFrontendSavesAsync();
+                if (!string.IsNullOrEmpty(flushError))
+                {
+                    closing = false;
+                    MessageBox.Show(this, "Close was cancelled so pending review edits are not lost.\n\n" + flushError, "Pending saves not complete", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
+                // 2. Check authoritative engine status; safely cancel & wait for a running scan or refuse close.
+                bool running = await Task.Run(() => IsEngineJobRunning());
+                if (running)
+                {
+                    if (MessageBox.Show(this, "A scan is currently running. Click Yes to request safe cancellation and wait for the next safe boundary before closing, or No to keep NMDC Document Index open.", "Scan in progress", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                    {
+                        closing = false;
+                        return;
+                    }
+                    bool stopped = await Task.Run(() => {
+                        try { EngineRequest("POST", "/api/cancel", "{}"); }
+                        catch (Exception) { return false; }
+                        var deadline = DateTime.UtcNow.AddSeconds(20);
+                        while (DateTime.UtcNow < deadline)
+                        {
+                            if (engine.HasExited || !IsEngineJobRunning()) return true;
+                            System.Threading.Thread.Sleep(250);
+                        }
+                        return !IsEngineJobRunning();
+                    });
+                    if (!stopped)
+                    {
+                        closing = false;
+                        MessageBox.Show(this, "The active scan is finishing a safe checkpoint and cannot be stopped yet. Wait for it to finish and close again.", "Scan finishing safely", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        return;
+                    }
+                }
+                else
+                {
+                    if (MessageBox.Show(this, "Close NMDC Document Index? Saved drafts and flag decisions are retained.", "Close application", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                    {
+                        closing = false;
+                        return;
+                    }
+                }
+
+                // 3. Request graceful engine exit and wait cleanly; never force-kill during normal operation.
                 await Task.Run(() => {
-                    var request = (HttpWebRequest)WebRequest.Create(new Uri(engineUrl, "/api/exit"));
-                    request.Method = "POST"; request.ContentType = "application/json"; request.Proxy = null;
-                    request.Headers["Authorization"] = "Bearer " + engineUrl.Fragment.Substring(1);
-                    request.Headers["Origin"] = engineUrl.GetLeftPart(UriPartial.Authority);
-                    request.Timeout = 10000; request.ContentLength = 2;
-                    using (var stream = request.GetRequestStream()) { byte[] data = Encoding.UTF8.GetBytes("{}"); stream.Write(data, 0, data.Length); }
-                    using (request.GetResponse()) { }
+                    EngineRequest("POST", "/api/exit", "{}");
                     if (!engine.WaitForExit(10000)) throw new TimeoutException("Engine shutdown is still in progress. Retry closing after it completes.");
                 });
                 allowClose = true; Close();
             }
-            catch (Exception) { closing = false; MessageBox.Show(this, "The application is busy or a scan is still running. Cancel the scan and wait for completion before closing.", "Application still running", MessageBoxButtons.OK, MessageBoxIcon.Information); }
+            catch (Exception)
+            {
+                closing = false;
+                MessageBox.Show(this, "The application is busy or a scan is still running. Cancel the scan and wait for completion before closing.", "Application still running", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
         }
     }
 }

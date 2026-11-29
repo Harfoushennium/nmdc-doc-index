@@ -119,5 +119,45 @@ const source = fs.readFileSync(path.join(__dirname, '../../desktop_bridge.js'), 
   assert.deepEqual({ status: r3.status, filename: r3.filename, error: r3.error }, { status: 'failed', filename: 'NMDC_INDEX_PARTS.zip', error: 'AccessDenied' });
   assert.equal(revoked.length, 3);
 
-  console.log('Desktop dialog & Save As download bridge allowlist, reentrancy, timeout, cancel and error PASS');
+  // Close coordination: flush-saves awaits async draft/flag saves before replying ok/error.
+  const flushPosted = [];
+  let flushListener;
+  let flushResolved = false;
+  const nativeFlush = {
+    window: {
+      chrome: {
+        webview: {
+          addEventListener: (_, fn) => { flushListener = fn; },
+          postMessage: m => flushPosted.push(m),
+        },
+      },
+      nmdcFlushPendingSaves: async () => {
+        await new Promise(r => setTimeout(r, 15));
+        flushResolved = true;
+        return { ok: true, dirty: true, error: '' };
+      },
+    },
+    setTimeout,
+    clearTimeout,
+  };
+  vm.runInNewContext(source, nativeFlush);
+  flushListener({ data: { type: 'flush-saves', id: 'flush-1' } });
+  assert.equal(flushPosted.length, 0);
+  await new Promise(r => setTimeout(r, 40));
+  assert.equal(flushResolved, true);
+  assert.equal(flushPosted.length, 1);
+  assert.deepEqual(
+    { type: flushPosted[0].type, id: flushPosted[0].id, ok: flushPosted[0].ok, error: flushPosted[0].error },
+    { type: 'flush-saves-result', id: 'flush-1', ok: true, error: '' }
+  );
+
+  nativeFlush.window.nmdcFlushPendingSaves = async () => ({ ok: false, dirty: true, error: 'Disk full' });
+  flushListener({ data: { type: 'flush-saves', id: 'flush-2' } });
+  await new Promise(r => setTimeout(r, 20));
+  assert.deepEqual(
+    { type: flushPosted[1].type, id: flushPosted[1].id, ok: flushPosted[1].ok, error: flushPosted[1].error },
+    { type: 'flush-saves-result', id: 'flush-2', ok: false, error: 'Disk full' }
+  );
+
+  console.log('Desktop dialog, Save As download, and flush-saves close coordination bridge PASS');
 })().catch(error => { console.error(error); process.exitCode = 1; });

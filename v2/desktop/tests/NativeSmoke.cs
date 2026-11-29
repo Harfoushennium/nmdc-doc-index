@@ -1,5 +1,6 @@
 // Test-only entrypoint, compiled separately. Never included in the production host.
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Text;
@@ -30,18 +31,27 @@ namespace NMDC.Desktop
                     if (title != "\"Dashboard\"") return;
                     string bridge = await view.CoreWebView2.ExecuteScriptAsync("typeof window.nmdcDesktopSelection");
                     if (bridge != "\"function\"") throw new Exception("Native dialog bridge missing");
+                    string downloadBridge = await view.CoreWebView2.ExecuteScriptAsync("typeof window.nmdcDesktopSaveDownload");
+                    if (downloadBridge != "\"function\"") throw new Exception("Native Save As bridge missing");
+                    string flushHook = await view.CoreWebView2.ExecuteScriptAsync("typeof window.nmdcFlushPendingSaves");
+                    if (flushHook != "\"function\"") throw new Exception("Frontend flush coordinator missing");
                     timer.Stop();
+                    var flushMethod = typeof(MainForm).GetMethod("FlushFrontendSavesAsync", BindingFlags.NonPublic | BindingFlags.Instance);
+                    string flushError = await (Task<string>)flushMethod.Invoke(form, null);
+                    if (!string.IsNullOrEmpty(flushError)) throw new Exception("Flush roundtrip failed: " + flushError);
                     var address = (Uri)typeof(MainForm).GetField("engineUrl", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(form);
+                    var engineProc = (Process)typeof(MainForm).GetField("engine", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(form);
                     await Task.Run(() => {
                         var request = (HttpWebRequest)WebRequest.Create(new Uri(address, "/api/exit"));
                         request.Proxy = null; request.Method = "POST"; request.ContentType = "application/json"; request.Timeout = 10000;
                         request.Headers["Authorization"] = "Bearer " + address.Fragment.Substring(1);
                         request.Headers["Origin"] = address.GetLeftPart(UriPartial.Authority);
-                        byte[] bytes = Encoding.UTF8.GetBytes("{}");request.ContentLength = bytes.Length;
-                        using (var s = request.GetRequestStream()) s.Write(bytes,0,bytes.Length);
+                        byte[] bytes = Encoding.UTF8.GetBytes("{}"); request.ContentLength = bytes.Length;
+                        using (var s = request.GetRequestStream()) s.Write(bytes, 0, bytes.Length);
                         using (request.GetResponse()) { }
+                        if (!engineProc.WaitForExit(10000)) throw new TimeoutException("Owned engine did not exit cleanly");
                     });
-                    File.WriteAllText(args[1], "PASS: real WebView2 Dashboard, native bridge loaded, authenticated owned-engine exit. Programmatic smoke; not physical owner UAT.");
+                    File.WriteAllText(args[1], "PASS: real WebView2 Dashboard, dialog/Save As/flush bridges verified, flush roundtrip PASS, authenticated owned-engine exit clean. Programmatic smoke; not physical owner UAT.");
                 }
                 catch (Exception ex) { File.WriteAllText(args[1], "FAIL: " + ex.Message); Environment.ExitCode = 1; timer.Stop(); form.Dispose(); Application.Exit(); }
                 finally { checking = false; }
