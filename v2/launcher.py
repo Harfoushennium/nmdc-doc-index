@@ -32,6 +32,7 @@ from v2 import source_roots
 from v2 import extraction_coverage
 from v2 import classification_studio
 from v2 import excel_multisheet
+from v2 import excel_updater
 from collections import Counter
 
 ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
@@ -986,6 +987,48 @@ class App:
         )
         _append_log(self.state,{"event":"MULTISHEET_EXPORT_CREATED","at":utc_now(),"run_id":self.approved()["run_id"],"documents":len(datasets["index_rows"]),"revisions":len(datasets["revision_rows"]),"events":len(datasets["transaction_rows"]),"explorer":include_explorer})
         return data,"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","NMDC_DOCUMENT_INDEX.xlsx"
+    def _assert_safe_output_target(self, target):
+        p=Path(target).resolve()
+        def overlap(a,b): return a==b or a in b.parents or b in a.parents
+        if overlap(p,self.root): raise ValueError("Output workbook cannot be inside the application workspace.")
+        for r in self.list_source_roots():
+            if r.get("path") and overlap(p,Path(r["path"]).resolve()):
+                raise ValueError("Output workbook cannot overwrite or live inside a read-only source folder.")
+        if self.settings.get("data_dir") and overlap(p,Path(self.settings["data_dir"]).resolve()):
+            raise ValueError("Output workbook cannot overwrite or live inside DATA.")
+        return p
+    def inspect_workbook(self, body):
+        path=body.get("path") or ""
+        if not path: raise ValueError("Target workbook path is required.")
+        p=self._assert_safe_output_target(path)
+        return excel_updater.inspect_target_workbook(p)
+    def update_existing_workbook(self, body):
+        path=body.get("path") or ""
+        if not path: raise ValueError("Target workbook path is required.")
+        p=self._assert_safe_output_target(path)
+        datasets=self.multisheet_datasets(
+            body.get("q",""),body.get("column",""),body.get("sort",""),bool(body.get("desc")),body.get("filters") or {}
+        )
+        result=excel_updater.safe_update_workbook(
+            p,
+            datasets,
+            target_fn=excel_target,
+            backup_dir=self.root/"export-backups",
+            mode=body.get("mode","update"),
+            reconcile_policy=body.get("reconcile_policy","keep_approved"),
+            include_explorer=bool(body.get("explorer")),
+        )
+        _append_log(self.state,{
+            "event":"WORKBOOK_UPDATED",
+            "at":utc_now(),
+            "run_id":self.approved()["run_id"],
+            "mode":result["mode"],
+            "output_path":result["output_path"],
+            "backup_path":result["backup_path"],
+            "archived_orphans":result["archived_orphans_count"],
+            "managed_conflicts":result["managed_conflicts_count"],
+        })
+        return result
 
 def server_for(app):
     class Handler(BaseHTTPRequestHandler):
@@ -1102,6 +1145,8 @@ def server_for(app):
                     elif path=="/api/flag-save":result=app.edit_flags(body,True)
                     elif path=="/api/report-directory":result=app.select_report_directory(body)
                     elif path=="/api/profile":result=app.profile(body)
+                    elif path=="/api/export-inspect":result=app.inspect_workbook(body)
+                    elif path=="/api/export-update":result=app.update_existing_workbook(body)
                     elif path=="/api/index-view":result=app.save_view(body)
                     elif path=="/api/backup":result=app.backup("Manual recovery snapshot")
                     elif path=="/api/restore-copy":result=app.restore_copy(body)
