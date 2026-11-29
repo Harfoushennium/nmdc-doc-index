@@ -4,11 +4,16 @@ Owner instruction, 2026-11-29: keep all project-created files inside the canonic
 
 ## Placement
 
-- `development-testing/`: linked worktrees, downloaded artifacts, package assembly, test workspaces, fixtures, evidence, temporary scripts, reference checkouts and historical test installations. Choose an absolute path beneath this folder before running a tool that creates files; set its output/temp/workspace arguments accordingly.
+- `development-testing/source/`: the current implementation worktree; run Git, build and test commands here.
+- `development-testing/testing/`: current isolated workspace, private evidence and generated exports.
+- `development-testing/repository/`: original checkout and shared Git storage; preserve the owner's uncommitted workbook changes and legacy inputs.
+- `development-testing/admin/`: inventories, checksum verification and local checkpoint records.
+- `development-testing/history/`: older installations, build generations, archived outputs and preserved duplicate originals. Use current source/testing for new work.
+- Choose absolute project-local paths for tool outputs, temporary files and downloads before execution.
 - `LATEST_PACKAGE/`: the latest hash-verified portable candidate, including its complete runtime. Candidate status and unresolved acceptance findings remain explicit.
 - `PROJECT_DOCUMENTATION/`: current documentation snapshot for the owner. Keep source revision and refresh date in its index; preserve the tracked documentation in the active worktree as authoritative source.
-- `START_HERE.md` and `Start NMDC Desktop.lnk`: root navigation and isolated test entry point.
-- Existing tracked source/build/CI paths stay compatible until a separately validated source-layout refactor. Source `DATA/` remains read-only.
+- Root `README.md` and `Start NMDC Desktop.lnk`: navigation and isolated test entry point. Root `AGENTS.md` routes agents to the active worktree's instructions.
+- Keep the visible root limited to these three folders, README, launcher and agent instructions. Complete checkouts live beneath development-testing, preserving their internal source/build/CI paths. Source `DATA/` remains read-only.
 
 Do not create new project storage at drive roots or in unrelated user folders. Installed tools, shared skills and tool-managed caches remain managed by their host; they are not project deliverables.
 

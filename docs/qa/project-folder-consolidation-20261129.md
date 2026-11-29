@@ -36,3 +36,13 @@ Local inventories, verification JSON, exports and private screenshots remain und
 ## Continuing work
 
 Follow [the project folder policy](../agents/project-folder-policy.md) for all new outputs. Historical evidence remains verbatim; exports containing old absolute hyperlinks require regeneration. The native live simulator has an unresolved export timeout-feedback finding; see [Home PC simulation](home-pc-live-simulation-20261129.md). No package content was rebuilt, no physical post-move launch is claimed, and no acceptance, merge or release was authorized by this organization task.
+
+## Owner-requested lean root follow-up
+
+The owner found the first layout too cluttered. The complete original checkout, including its shared Git directory, was moved to `development-testing/repository/`; current source moved to `development-testing/source/`. All linked worktree pointers were repaired. Internal tracked source/build paths are unchanged within each checkout. The owner-facing root is no longer a Git checkout; its AGENTS entry point directs tools to the current worktree.
+
+Current simulation artifacts moved to `development-testing/testing/`. Older generations were grouped under `development-testing/history/`, and inventories/checkpoints under `development-testing/admin/`. Root now contains exactly three directories (`development-testing`, `LATEST_PACKAGE`, `PROJECT_DOCUMENTATION`) and three files (`README.md`, `AGENTS.md`, `Start NMDC Desktop.lnk`). The previous root guide was preserved in history.
+
+The four owner/legacy workbook hashes captured before the follow-up all match afterward. The launch shortcut targets the root candidate and the shortened project-local testing workspace. Active source selection now uses the current source checkout's DATA copy and requires rescan. Historical evidence paths remain unchanged by design.
+
+Deletion of the verified duplicate tree was rejected by automatic approval with the message `blocked by policy`. Old/duplicate material therefore remains in the history folder; this follow-up improves organization and root clutter but does not claim disk-space reclamation. No alternate deletion mechanism was used.
