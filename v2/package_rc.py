@@ -48,6 +48,10 @@ def validate_native_build(built):
         raise ValueError("Launch.exe SHA-256 missing or does not match desktop-build.json")
     if not isinstance(engine_pin, str) or not engine_pin or engine_pin.lower() != digest(built / "NMDC.Engine.exe"):
         raise ValueError("NMDC.Engine.exe SHA-256 missing or does not match desktop-build.json")
+    # Build identity is compiled into the assembly, independently of mutable sidecar metadata.
+    host_bytes = (built / "Launch.exe").read_bytes()
+    if b"NMDC-DESKTOP-HOST-KIND:CANDIDATE" not in host_bytes or b"NMDC-DESKTOP-HOST-KIND:TEST_ONLY" in host_bytes:
+        raise ValueError("Refusing missing or test-only compiled host identity")
     for path in built.rglob("*"):
         if path.is_symlink():
             raise ValueError("Build contains a symlink: " + path.name)

@@ -27,6 +27,8 @@ namespace NMDC.Desktop
                     WebView2 view = null;
                     foreach (Control c in form.Controls) if (c is WebView2) view = (WebView2)c;
                     if (view == null || view.CoreWebView2 == null) return;
+                    if (!(bool)typeof(MainForm).GetField("ready", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(form)) return;
+                    if (await view.CoreWebView2.ExecuteScriptAsync("document.readyState") != "\"complete\"") return;
                     string title = await view.CoreWebView2.ExecuteScriptAsync("document.querySelector('#title')?.textContent");
                     if (title != "\"Dashboard\"") return;
                     string bridge = await view.CoreWebView2.ExecuteScriptAsync("typeof window.nmdcDesktopSelection");
@@ -35,6 +37,8 @@ namespace NMDC.Desktop
                     if (downloadBridge != "\"function\"") throw new Exception("Native Save As bridge missing");
                     string flushHook = await view.CoreWebView2.ExecuteScriptAsync("typeof window.nmdcFlushPendingSaves");
                     if (flushHook != "\"function\"") throw new Exception("Frontend flush coordinator missing");
+                    string closeHook = await view.CoreWebView2.ExecuteScriptAsync("typeof window.nmdcDesktopRequestClose");
+                    if (closeHook != "\"function\"") throw new Exception("Native Exit coordination missing");
                     timer.Stop();
                     var flushMethod = typeof(MainForm).GetMethod("FlushFrontendSavesAsync", BindingFlags.NonPublic | BindingFlags.Instance);
                     string flushError = await (Task<string>)flushMethod.Invoke(form, null);

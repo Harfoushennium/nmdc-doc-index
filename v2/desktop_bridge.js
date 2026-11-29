@@ -8,6 +8,12 @@
   let sequence = 0;
   let dialogInFlight = false;
 
+  window.nmdcDesktopRequestClose = () => {
+    if (!bridge) return false;
+    bridge.postMessage({type: "request-close", id: "close-" + (++sequence)});
+    return true;
+  };
+
   if (bridge) bridge.addEventListener("message", event => {
     const reply = event?.data;
     if (!reply || typeof reply !== "object") return;
