@@ -5,8 +5,10 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $packageRoot = [IO.Path]::GetFullPath($PackageDirectory)
-if (!(Test-Path -LiteralPath (Join-Path $packageRoot 'NMDC.Engine.exe'))) { throw 'Build the packaged NMDC.Engine.exe first.' }
-if (Test-Path -LiteralPath (Join-Path $packageRoot 'Launch.exe')) { throw 'Use a fresh build directory; Launch.exe already exists.' }
+$enginePath = Join-Path $packageRoot 'NMDC.Engine.exe'
+$launchPath = Join-Path $packageRoot 'Launch.exe'
+if (!(Test-Path -LiteralPath $enginePath)) { throw 'Build the packaged NMDC.Engine.exe first.' }
+if (Test-Path -LiteralPath $launchPath) { throw 'Use a fresh build directory; Launch.exe already exists.' }
 $sdkVersion = '1.0.4258.31'
 $sdkHash = '56f7f4b8bf9aee4b8efefbbdd4f67d5f74ebd1b100ed0806da71bf76af481aa9'
 $SdkCache = [IO.Path]::GetFullPath($SdkCache)
@@ -25,7 +27,7 @@ if (!(Test-Path -LiteralPath $unpacked)) {
 $sdk = Join-Path $unpacked 'lib/net462'
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 if (!(Test-Path -LiteralPath $compiler)) { throw '.NET Framework x64 compiler is required on the build machine.' }
-$compileArgs = @('/nologo','/optimize+','/target:winexe','/platform:x64',"/out:$(Join-Path $packageRoot 'Launch.exe')",
+$compileArgs = @('/nologo','/optimize+','/target:winexe','/platform:x64',"/out:$launchPath",
     "/win32manifest:$(Join-Path $PSScriptRoot 'Launch.manifest')",'/reference:System.dll','/reference:System.Core.dll',
     '/reference:System.Drawing.dll','/reference:System.Windows.Forms.dll','/reference:System.Web.Extensions.dll',
     "/reference:$(Join-Path $sdk 'Microsoft.Web.WebView2.Core.dll')", "/reference:$(Join-Path $sdk 'Microsoft.Web.WebView2.WinForms.dll')",
@@ -33,13 +35,20 @@ $compileArgs = @('/nologo','/optimize+','/target:winexe','/platform:x64',"/out:$
 if ($SmokeHost) { $compileArgs += @('/main:NMDC.Desktop.NativeSmoke',(Join-Path $PSScriptRoot 'tests/NativeSmoke.cs')) }
 & $compiler @compileArgs
 if ($LASTEXITCODE -ne 0) { throw 'Desktop host compilation failed.' }
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Launch.exe.config') -Destination $packageRoot
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Launch.exe.config') -Destination $packageRoot -Force
 foreach ($name in @('Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll')) {
-    Copy-Item -LiteralPath (Join-Path $sdk $name) -Destination $packageRoot
+    Copy-Item -LiteralPath (Join-Path $sdk $name) -Destination $packageRoot -Force
 }
-Copy-Item -LiteralPath (Join-Path $unpacked 'runtimes/win-x64/native/WebView2Loader.dll') -Destination $packageRoot
-Copy-Item -LiteralPath (Join-Path $unpacked 'LICENSE.txt') -Destination (Join-Path $packageRoot 'WebView2-LICENSE.txt')
-Copy-Item -LiteralPath (Join-Path $unpacked 'NOTICE.txt') -Destination (Join-Path $packageRoot 'WebView2-NOTICE.txt')
-@{ sdk=$sdkVersion; sdk_sha256=$sdkHash; runtime='Installed Evergreen WebView2 required; no automatic installation';
-   host_kind=$(if ($SmokeHost) {'TEST_ONLY'} else {'CANDIDATE'}) } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $packageRoot 'desktop-build.json') -Encoding utf8
-Write-Output "Desktop host built: $packageRoot"
+Copy-Item -LiteralPath (Join-Path $unpacked 'runtimes/win-x64/native/WebView2Loader.dll') -Destination $packageRoot -Force
+Copy-Item -LiteralPath (Join-Path $unpacked 'LICENSE.txt') -Destination (Join-Path $packageRoot 'WebView2-LICENSE.txt') -Force
+Copy-Item -LiteralPath (Join-Path $unpacked 'NOTICE.txt') -Destination (Join-Path $packageRoot 'WebView2-NOTICE.txt') -Force
+$meta = [ordered]@{
+    sdk = $sdkVersion
+    sdk_sha256 = $sdkHash
+    runtime = 'Installed .NET Framework 4.7.2+ and Evergreen WebView2 Runtime required; no automatic installation'
+    host_kind = $(if ($SmokeHost) { 'TEST_ONLY' } else { 'CANDIDATE' })
+    launch_sha256 = (Get-FileHash -LiteralPath $launchPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    engine_sha256 = (Get-FileHash -LiteralPath $enginePath -Algorithm SHA256).Hash.ToLowerInvariant()
+} | ConvertTo-Json
+[IO.File]::WriteAllText((Join-Path $packageRoot 'desktop-build.json'), $meta, [Text.UTF8Encoding]::new($false))
+Write-Output "Desktop host built ($($env:COMPUTERNAME)): $packageRoot"

@@ -516,3 +516,75 @@ class NativeSelectionTests(unittest.TestCase):
                 self.assertEqual([row["Event_Key"] for row in recovered.approved()["records"]], ["EV-1"])
             finally:
                 recovered.invalidate(); recovered.lock.close()
+
+    def test_n11_package_rc_validates_candidate_and_rejects_test_only_or_incomplete_builds(self):
+        import hashlib
+        from v2.package_rc import PINNED_WEBVIEW2_SDK, PINNED_WEBVIEW2_SHA256, REQUIRED_DESKTOP_FILES, validate_native_build
+
+        def make_valid_build(path):
+            path.mkdir(parents=True, exist_ok=True)
+            for name in REQUIRED_DESKTOP_FILES:
+                if name != "desktop-build.json":
+                    (path / name).write_bytes(b"stub-" + name.encode("ascii"))
+            meta = {
+                "sdk": PINNED_WEBVIEW2_SDK,
+                "sdk_sha256": PINNED_WEBVIEW2_SHA256,
+                "runtime": "Installed .NET Framework 4.7.2+ and Evergreen WebView2 Runtime required",
+                "host_kind": "CANDIDATE",
+                "launch_sha256": hashlib.sha256((path / "Launch.exe").read_bytes()).hexdigest(),
+                "engine_sha256": hashlib.sha256((path / "NMDC.Engine.exe").read_bytes()).hexdigest(),
+            }
+            (path / "desktop-build.json").write_text(json.dumps(meta), encoding="utf-8")
+            return meta
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            # Valid candidate build passes.
+            valid = root / "valid"
+            meta = make_valid_build(valid)
+            self.assertEqual(validate_native_build(valid)["host_kind"], "CANDIDATE")
+
+            # TEST_ONLY host_kind MUST be rejected.
+            test_only = root / "test-only"
+            m = make_valid_build(test_only)
+            m["host_kind"] = "TEST_ONLY"
+            (test_only / "desktop-build.json").write_text(json.dumps(m), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "TEST_ONLY"):
+                validate_native_build(test_only)
+
+            # Missing required WebView2 loader MUST be rejected.
+            missing_loader = root / "missing-loader"
+            make_valid_build(missing_loader)
+            (missing_loader / "WebView2Loader.dll").unlink()
+            with self.assertRaisesRegex(ValueError, "WebView2Loader.dll"):
+                validate_native_build(missing_loader)
+
+            # Mismatched SDK checksum MUST be rejected.
+            bad_sdk = root / "bad-sdk"
+            m = make_valid_build(bad_sdk)
+            m["sdk_sha256"] = "0" * 64
+            (bad_sdk / "desktop-build.json").write_text(json.dumps(m), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "pin mismatch"):
+                validate_native_build(bad_sdk)
+
+            # Mismatched Launch.exe hash MUST be rejected.
+            bad_hash = root / "bad-hash"
+            make_valid_build(bad_hash)
+            (bad_hash / "Launch.exe").write_bytes(b"tampered")
+            with self.assertRaisesRegex(ValueError, "Launch.exe SHA-256"):
+                validate_native_build(bad_hash)
+
+            # Stray NativeSmoke file MUST be rejected.
+            stray_smoke = root / "stray-smoke"
+            make_valid_build(stray_smoke)
+            (stray_smoke / "NativeSmoke.pdb").write_bytes(b"debug")
+            with self.assertRaisesRegex(ValueError, "Test-only host artifact"):
+                validate_native_build(stray_smoke)
+
+            # Operational DATA / workbook MUST be rejected.
+            with_data = root / "with-data"
+            make_valid_build(with_data)
+            (with_data / "DATA").mkdir()
+            (with_data / "DATA" / "register.xlsx").write_bytes(b"op")
+            with self.assertRaisesRegex(ValueError, "Operational"):
+                validate_native_build(with_data)
