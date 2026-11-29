@@ -1,5 +1,11 @@
 # NMDC Document Index V2 — Native Desktop RC1 candidate
 
+Exports must be saved outside DATA, the workspace and the application package.
+Downloads use a private temporary sibling and publish the final name only after
+completion; failed saves retain any previous export. Wait for export delivery to
+finish before closing the app. Both Exit and the window close button coordinate
+pending review saves before engine shutdown.
+
 Extract the entire portable ZIP into a local folder and double-click `Launch.exe`. The application opens in its own resizable Windows desktop window (with a hidden local processing engine `NMDC.Engine.exe` — no browser tab and no console window). Keep all extracted files together in the same folder.
 
 Prerequisites: Windows x64 with **.NET Framework 4.7.2+** and **Microsoft Edge WebView2 Runtime (Evergreen)** already installed (matching the CAD bathymetry desktop app). Python, pip, Node, Git, Office, SDKs, internet access, and administrator rights are **not** required to run the application. No runtime or security setting is installed or modified automatically; if a prerequisite is missing, `Launch.exe` reports the missing requirement before starting a writable engine. Microsoft Excel is required only to inspect exported `.xlsx` workbooks during physical acceptance. No operational `DATA` or user state is included in the ZIP.

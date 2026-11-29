@@ -100,6 +100,17 @@ class NativeSelectionTests(unittest.TestCase):
                             str(desktop / "tests/ShellPolicyTests.cs")], check=True, timeout=30)
             subprocess.run([str(binary)], check=True, timeout=10)
 
+    @unittest.skipUnless(os.name == "nt", "Windows atomic native export delivery")
+    def test_native_export_delivery_protects_sources_and_preserves_previous_outputs(self):
+        compiler = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+        if not compiler.exists(): self.skipTest(".NET Framework build compiler unavailable")
+        desktop = Path(__file__).parent / "desktop"
+        with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory) / "ExportDeliveryTests.exe"
+            subprocess.run([str(compiler), "/nologo", "/out:" + str(binary), str(desktop / "ExportDelivery.cs"),
+                            str(desktop / "tests/ExportDeliveryTests.cs")], check=True, timeout=30)
+            subprocess.run([str(binary)], check=True, timeout=15)
+
     def test_n01_n02_n10_native_host_startup_unicode_single_writer_and_idle_exit(self):
         import re, sys, urllib.parse
         with tempfile.TemporaryDirectory() as directory:
@@ -526,6 +537,8 @@ class NativeSelectionTests(unittest.TestCase):
             for name in REQUIRED_DESKTOP_FILES:
                 if name != "desktop-build.json":
                     (path / name).write_bytes(b"stub-" + name.encode("ascii"))
+            with (path / "Launch.exe").open("ab") as handle:
+                handle.write(b"NMDC-DESKTOP-HOST-KIND:CANDIDATE")
             meta = {
                 "sdk": PINNED_WEBVIEW2_SDK,
                 "sdk_sha256": PINNED_WEBVIEW2_SHA256,
@@ -551,6 +564,15 @@ class NativeSelectionTests(unittest.TestCase):
             (test_only / "desktop-build.json").write_text(json.dumps(m), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "TEST_ONLY"):
                 validate_native_build(test_only)
+
+            relabelled = root / "relabelled-smoke"
+            m = make_valid_build(relabelled)
+            binary = relabelled / "Launch.exe"
+            binary.write_bytes(binary.read_bytes().replace(b"HOST-KIND:CANDIDATE", b"HOST-KIND:TEST_ONLY"))
+            m["launch_sha256"] = hashlib.sha256(binary.read_bytes()).hexdigest()
+            (relabelled / "desktop-build.json").write_text(json.dumps(m), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "compiled host identity"):
+                validate_native_build(relabelled)
 
             # Missing required WebView2 loader MUST be rejected.
             missing_loader = root / "missing-loader"

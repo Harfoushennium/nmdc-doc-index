@@ -159,5 +159,9 @@ const source = fs.readFileSync(path.join(__dirname, '../../desktop_bridge.js'), 
     { type: 'flush-saves-result', id: 'flush-2', ok: false, error: 'Disk full' }
   );
 
-  console.log('Desktop dialog, Save As download, and flush-saves close coordination bridge PASS');
+  assert.equal(browser.window.nmdcDesktopRequestClose(), false);
+  assert.equal(nativeFlush.window.nmdcDesktopRequestClose(), true);
+  assert.equal(flushPosted[2].type, 'request-close');
+  assert.match(flushPosted[2].id, /^close-/);
+  console.log('Desktop dialog, Save As download, native close request and flush-saves coordination bridge PASS');
 })().catch(error => { console.error(error); process.exitCode = 1; });

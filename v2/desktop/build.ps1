@@ -24,6 +24,23 @@ if (!(Test-Path -LiteralPath $unpacked)) {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::ExtractToDirectory($sdkPackage, $unpacked)
 }
+# A cached extraction is untrusted even when the original archive is genuine.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$sdkArchive = [IO.Compression.ZipFile]::OpenRead($sdkPackage)
+try {
+    foreach ($relative in @('lib/net462/Microsoft.Web.WebView2.Core.dll','lib/net462/Microsoft.Web.WebView2.WinForms.dll','runtimes/win-x64/native/WebView2Loader.dll','LICENSE.txt','NOTICE.txt')) {
+        $entry = $sdkArchive.GetEntry($relative)
+        if (!$entry) { throw "Pinned SDK member missing: $relative" }
+        $stream = $entry.Open()
+        $hasher = [Security.Cryptography.SHA256]::Create()
+        try { $expectedHash = [BitConverter]::ToString($hasher.ComputeHash($stream)).Replace('-','').ToLowerInvariant() }
+        finally { $stream.Dispose(); $hasher.Dispose() }
+        $cached = Join-Path $unpacked $relative
+        if (!(Test-Path -LiteralPath $cached) -or (Get-FileHash -LiteralPath $cached -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expectedHash) {
+            throw "Extracted WebView2 SDK checksum mismatch: $relative. Use a fresh SDK cache."
+        }
+    }
+} finally { $sdkArchive.Dispose() }
 $sdk = Join-Path $unpacked 'lib/net462'
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 if (!(Test-Path -LiteralPath $compiler)) { throw '.NET Framework x64 compiler is required on the build machine.' }
@@ -31,8 +48,8 @@ $compileArgs = @('/nologo','/optimize+','/target:winexe','/platform:x64',"/out:$
     "/win32manifest:$(Join-Path $PSScriptRoot 'Launch.manifest')",'/reference:System.dll','/reference:System.Core.dll',
     '/reference:System.Drawing.dll','/reference:System.Windows.Forms.dll','/reference:System.Web.Extensions.dll',
     "/reference:$(Join-Path $sdk 'Microsoft.Web.WebView2.Core.dll')", "/reference:$(Join-Path $sdk 'Microsoft.Web.WebView2.WinForms.dll')",
-    (Join-Path $PSScriptRoot 'Program.cs'),(Join-Path $PSScriptRoot 'ShellPolicy.cs'),(Join-Path $PSScriptRoot 'EngineJob.cs'))
-if ($SmokeHost) { $compileArgs += @('/main:NMDC.Desktop.NativeSmoke',(Join-Path $PSScriptRoot 'tests/NativeSmoke.cs')) }
+    (Join-Path $PSScriptRoot 'Program.cs'),(Join-Path $PSScriptRoot 'ShellPolicy.cs'),(Join-Path $PSScriptRoot 'EngineJob.cs'),(Join-Path $PSScriptRoot 'ExportDelivery.cs'))
+if ($SmokeHost) { $compileArgs += @('/define:NATIVE_SMOKE','/main:NMDC.Desktop.NativeSmoke',(Join-Path $PSScriptRoot 'tests/NativeSmoke.cs')) }
 & $compiler @compileArgs
 if ($LASTEXITCODE -ne 0) { throw 'Desktop host compilation failed.' }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Launch.exe.config') -Destination $packageRoot -Force

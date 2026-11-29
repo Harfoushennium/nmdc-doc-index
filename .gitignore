@@ -79,3 +79,9 @@ __pycache__/
 /NMDC_Document_Index_Production_Windows_FINAL/
 /NMDC_Document_Index_Production_Windows_FINAL.zip
 *.zip
+
+# Project-local development/test storage and owner-facing package snapshots
+/development-testing/
+/LATEST_PACKAGE/
+/PROJECT_DOCUMENTATION/
+/Start NMDC Desktop.lnk

@@ -65,7 +65,7 @@ document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>navigate(b.data
 
 $("refresh").onclick=async()=>{try{let flushed=await window.nmdcFlushPendingSaves();if(!flushed.ok)throw Error("Pending review edits could not be saved: "+flushed.error);await render()}catch(e){notice(e.message)}};
 
-$("exit").onclick=async()=>{if(!confirm("Exit local application?"))return;try{let flushed=await window.nmdcFlushPendingSaves();if(!flushed.ok)throw Error("Pending review edits could not be saved: "+flushed.error);await api("/api/exit",{});content.replaceChildren(el("p","Application closed."));$("status").textContent="Closed";clearInterval(poll)}catch(e){notice(e.message)}};
+$("exit").onclick=async()=>{if(window.nmdcDesktopRequestClose())return;if(!confirm("Exit local application?"))return;let previousInert=document.body.inert;document.body.inert=true;try{let flushed=await window.nmdcFlushPendingSaves();if(!flushed.ok)throw Error("Pending review edits could not be saved: "+flushed.error);await api("/api/exit",{});content.replaceChildren(el("p","Application closed."));$("status").textContent="Closed";clearInterval(poll)}catch(e){notice(e.message)}finally{document.body.inert=previousInert}};
 
 let poll=setInterval(async()=>{try{let before=currentStatus.job?.status;await status();if(page==="Sources"&&before==="running")await render()}catch(e){notice(e.message)}},3000);
 

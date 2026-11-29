@@ -77,6 +77,9 @@ jobs:
           & .\v2\desktop\build.ps1 -PackageDirectory .\dist\NMDC.Engine
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item v2/README.md dist/NMDC.Engine/README.md
+      - name: Reject modified extracted SDK cache
+        shell: pwsh
+        run: ./v2/desktop/tests/sdk_cache.ps1 -SdkCache ./outputs/webview2-sdk
       - name: Packaged engine smoke with restricted PATH
         shell: pwsh
         run: |

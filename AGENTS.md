@@ -316,3 +316,8 @@ The complete published Matt Pocock collection is vendored in `.agents/skills/` f
 When the user explicitly selects a skill by name, or supplies `/name`, `$name` or `@name` as text, load the matching `.agents/skills/<name>/SKILL.md` in full and follow its applicable supporting references. Natural-language selection such as `Use the grill-me skill` works when a browser intercepts command syntax. Preserve the upstream invocation policies; do not silently substitute an approximate workflow.
 
 Existing repository rules and the user's authorized scope govern all skill actions. Skills do not grant merge permission, waive owner acceptance, authorize future product phases or allow changes to DATA. Use available tools honestly; report unavailable capabilities rather than inventing execution, test results, reviews or subagents.
+
+
+## Project-local storage
+
+For project file creation, testing, packaging, cleanup or handoff, follow docs/agents/project-folder-policy.md. Keep project-generated worktrees, artifacts, test workspaces, evidence and scratch files beneath the canonical project's development-testing folder. **Permanent owner rule:** always update the root `LATEST_PACKAGE/` folder (`D:\NMDC\OneDrive - NMDC Group\Desktop\NPCC\AI PROJECTS\NMDC DOCUMENTS INDEX\LATEST_PACKAGE`) with the latest hash-verified passing package (archiving the prior package under `development-testing/history/` and verifying manifest/binary checksums before and after replacement). Keep current owner documentation accessible at the project root. Use explicit project-local output/temp paths; preserve DATA and owner edits.

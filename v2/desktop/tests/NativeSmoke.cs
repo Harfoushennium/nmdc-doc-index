@@ -27,6 +27,8 @@ namespace NMDC.Desktop
                     WebView2 view = null;
                     foreach (Control c in form.Controls) if (c is WebView2) view = (WebView2)c;
                     if (view == null || view.CoreWebView2 == null) return;
+                    if (!(bool)typeof(MainForm).GetField("ready", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(form)) return;
+                    if (await view.CoreWebView2.ExecuteScriptAsync("document.readyState") != "\"complete\"") return;
                     string title = await view.CoreWebView2.ExecuteScriptAsync("document.querySelector('#title')?.textContent");
                     if (title != "\"Dashboard\"") return;
                     string bridge = await view.CoreWebView2.ExecuteScriptAsync("typeof window.nmdcDesktopSelection");
@@ -35,10 +37,31 @@ namespace NMDC.Desktop
                     if (downloadBridge != "\"function\"") throw new Exception("Native Save As bridge missing");
                     string flushHook = await view.CoreWebView2.ExecuteScriptAsync("typeof window.nmdcFlushPendingSaves");
                     if (flushHook != "\"function\"") throw new Exception("Frontend flush coordinator missing");
+                    string closeHook = await view.CoreWebView2.ExecuteScriptAsync("typeof window.nmdcDesktopRequestClose");
+                    if (closeHook != "\"function\"") throw new Exception("Native Exit coordination missing");
                     timer.Stop();
                     var flushMethod = typeof(MainForm).GetMethod("FlushFrontendSavesAsync", BindingFlags.NonPublic | BindingFlags.Instance);
                     string flushError = await (Task<string>)flushMethod.Invoke(form, null);
                     if (!string.IsNullOrEmpty(flushError)) throw new Exception("Flush roundtrip failed: " + flushError);
+                    // A fetch begun before close may create sequential blobs (e.g. export + exceptions report).
+                    // Both actual WebView2 events must reach OnDownload and cancel cleanly without opening Save As or hanging.
+                    typeof(MainForm).GetField("closing", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(form, true);
+                    await view.CoreWebView2.ExecuteScriptAsync("window.__lateCloseExport = null; window.nmdcDesktopSaveDownload(new Blob(['late close fixture 1'], {type:'application/json'}), 'NMDC_LATE_CLOSE_1.json', 5000).then(r => window.__lateCloseExport = r.status);");
+                    string lateCloseExport = "null";
+                    for (int i = 0; i < 100 && lateCloseExport == "null"; i++)
+                    {
+                        await Task.Delay(50);
+                        lateCloseExport = await view.CoreWebView2.ExecuteScriptAsync("window.__lateCloseExport");
+                    }
+                    if (lateCloseExport != "\"cancelled\"") throw new Exception("First late close export was not safely cancelled: " + lateCloseExport);
+                    await view.CoreWebView2.ExecuteScriptAsync("window.__lateCloseExport2 = null; window.nmdcDesktopSaveDownload(new Blob(['late close fixture 2'], {type:'application/json'}), 'NMDC_LATE_CLOSE_2.json', 5000).then(r => window.__lateCloseExport2 = r.status);");
+                    string lateCloseExport2 = "null";
+                    for (int i = 0; i < 100 && lateCloseExport2 == "null"; i++)
+                    {
+                        await Task.Delay(50);
+                        lateCloseExport2 = await view.CoreWebView2.ExecuteScriptAsync("window.__lateCloseExport2");
+                    }
+                    if (lateCloseExport2 != "\"cancelled\"") throw new Exception("Second sequential export was not safely handled (HOME-UAT-EXPORT-01): " + lateCloseExport2);
                     // Own shutdown cleanly so EngineExited() cannot close and dispose before report write.
                     typeof(MainForm).GetField("closing", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(form, true);
                     var address = (Uri)typeof(MainForm).GetField("engineUrl", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(form);
@@ -53,7 +76,7 @@ namespace NMDC.Desktop
                         using (request.GetResponse()) { }
                         if (!engineProc.WaitForExit(10000)) throw new TimeoutException("Owned engine did not exit cleanly");
                     });
-                    File.WriteAllText(args[1], "PASS: real WebView2 Dashboard, dialog/Save As/flush bridges verified, flush roundtrip PASS, authenticated owned-engine exit clean. Programmatic smoke; not physical owner UAT.");
+                    File.WriteAllText(args[1], "PASS: real WebView2 Dashboard, dialog/Save As/flush bridges, flush roundtrip, late-close download cancellation, authenticated owned-engine exit clean. Programmatic smoke; not physical owner UAT.");
                     typeof(MainForm).GetField("allowClose", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(form, true);
                     form.Close();
                 }
