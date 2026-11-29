@@ -522,7 +522,67 @@ class App:
                     ch=choices[f["Source File"]];f["Accept Update?"]=ch["accept"];f["Owner Note"]=ch["note"]
             elif dirty:raise ValueError("Saved web draft does not match current files")
         review=FlagReview(s,build_flag_rows(s),baseline)
-        return {"run":run,"files":files,"flags":review.rows,"flag_version":review.payload["version"],"flag_dirty":review.payload["dirty"],"summary":s["summary"],"saved":valid and not dirty,"draft_dirty":dirty,"draft_version":version,"baseline":baseline}
+        manual_path=s["stage_dir"]/"manual_extraction_issues.json"
+        manual_issues=read_json(manual_path,[])
+        all_flags=list(review.rows)+[dict(m) for m in manual_issues if isinstance(m,dict)]
+        blocking_sources={str(fl.get("Source File","")) for fl in all_flags if str(fl.get("Flag Level","")).upper()=="BLOCKING"}
+        for f in files:
+            sf=str(f.get("Source File",""))
+            has_blocker=sf in blocking_sources
+            f["Has Blocker"]=has_blocker
+            f["Eligible For Bulk Accept"]=not has_blocker and f.get("Change Type")!="REMOVED"
+        grouped={}
+        for fl in all_flags:
+            code=str(fl.get("Flag Code","UNKNOWN"))
+            cat="CLASSIFICATION" if "CLASSIF" in code or "UNCLASS" in code else "EXTRACTION"
+            key=(cat,code)
+            grp=grouped.setdefault(key,{"category":cat,"code":code,"level":str(fl.get("Flag Level","REVIEW")),"count":0,"files":[],"return_stage":"Classification" if cat=="CLASSIFICATION" else "Review"})
+            grp["count"]+=1
+            sf=str(fl.get("Source File",""))
+            if sf and sf not in grp["files"]:grp["files"].append(sf)
+        impact={
+            "accepted_files":sum(1 for f in files if f.get("Accept Update?") and f.get("Change Type")!="REMOVED"),
+            "deferred_files":sum(1 for f in files if not f.get("Accept Update?")),
+            "removed_files":sum(1 for f in files if f.get("Accept Update?") and f.get("Change Type")=="REMOVED"),
+            "blocking_files":sum(1 for f in files if f.get("Has Blocker")),
+        }
+        return {"run":run,"files":files,"flags":all_flags,"flag_version":review.payload["version"],"flag_dirty":review.payload["dirty"],"summary":s["summary"],"saved":valid and not dirty,"draft_dirty":dirty,"draft_version":version,"baseline":baseline,"exception_groups":list(grouped.values()),"impact":impact}
+    def add_manual_extraction_issue(self,body):
+        self.idle(); s=load_latest_stage(self.state)
+        run=s.get("run_id","")
+        if not run or s.get("decision",{}).get("decision","") in ("APPROVED","REJECTED"):
+            raise ValueError("No active staged proposal for manual extraction issue.")
+        source_file=str(body.get("source_file","")).strip()
+        worksheet=str(body.get("worksheet","")).strip()
+        location=str(body.get("location","")).strip()
+        expected=str(body.get("expected","")).strip()
+        actual=str(body.get("actual","")).strip()
+        if not source_file or not expected or not actual:
+            raise ValueError("Manual extraction issue requires source_file, expected, and actual.")
+        manual_path=s["stage_dir"]/"manual_extraction_issues.json"
+        existing=read_json(manual_path,[])
+        issue_id=f"MANUAL-{len(existing)+1:04d}"
+        entry={
+            "Flag ID":issue_id,
+            "Flag Level":"REVIEW",
+            "Flag Code":"MANUAL_EXTRACTION_ISSUE",
+            "Source File":source_file,
+            "Worksheet Name":worksheet or "Not identified",
+            "Source Row":location or "—",
+            "Source Cell":location or "—",
+            "Expected":expected,
+            "Actual":actual,
+            "Plain-English Problem":f"Manual report: expected '{expected}', observed '{actual}'.",
+            "Recommended User Action":"Generate a numbered Parser Fix Report and retry after fix.",
+            "User Decision":"NEEDS PARSER/MAPPING FIX",
+            "User Comment":str(body.get("comment","")).strip(),
+            "Resolution Status":"OPEN",
+            "created_at":utc_now(),
+        }
+        existing.append(entry)
+        _write_json_atomic(manual_path,existing)
+        _append_log(self.state,{"event":"MANUAL_EXTRACTION_ISSUE_ADDED","at":utc_now(),"run_id":run,"issue_id":issue_id,"source_file":source_file})
+        return entry
     def draft_choices(self,body,dirty=True):
         self.idle();p=self.proposal()
         if not p["run"] or body.get("run")!=p["run"]:raise ValueError("Proposal changed")
@@ -974,6 +1034,7 @@ def server_for(app):
                     elif path=="/api/classification/lists/import":result=app.import_classification_list(body)
                     elif path=="/api/project-mappings":result=app.save_project_mappings(body)
                     elif path=="/api/report":result=app.report_flags(body)
+                    elif path=="/api/review/manual-issue":result=app.add_manual_extraction_issue(body)
                     elif path=="/api/flag-draft":result=app.edit_flags(body,False)
                     elif path=="/api/flag-save":result=app.edit_flags(body,True)
                     elif path=="/api/report-directory":result=app.select_report_directory(body)
