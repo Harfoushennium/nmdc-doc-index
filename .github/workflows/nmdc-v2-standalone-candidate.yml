@@ -1,7 +1,7 @@
 name: NMDC V2 standalone candidate
 on:
   pull_request:
-    branches: [planning/nmdc-v2-standalone, feature/nmdc-v2-web-app, feature/nmdc-v2-antigravity-neon, review/nmdc-v2-codex-rc1, review/nmdc-v2-ag-ir-verification, feature/nmdc-v2-desktop-window]
+    branches: [planning/nmdc-v2-standalone, feature/nmdc-v2-web-app, feature/nmdc-v2-antigravity-neon, review/nmdc-v2-codex-rc1, review/nmdc-v2-ag-ir-verification, feature/nmdc-v2-desktop-window, fix/native-desktop-review, feature/nmdc-ux-rev32]
   workflow_dispatch:
 concurrency:
   group: nmdc-v2-candidate-${{ github.event.pull_request.number || github.ref }}
@@ -22,6 +22,7 @@ jobs:
       - name: Frontend syntax and UTF-8 checks
         run: |
           node --check v2/app.js
+          node --check v2/grid.js
           node --check v2/desktop_bridge.js
           python -c "from pathlib import Path; [p.read_text(encoding='utf-8') for p in list(Path('v2').iterdir()) + list(Path('v2/desktop').rglob('*')) if p.is_file() and p.suffix in ('.py','.js','.cjs','.html','.md','.ps1','.cs','.config','.manifest')]"
       - name: V2 public workflow regressions
@@ -53,6 +54,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --check v2/app.js
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --check v2/grid.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --check v2/desktop_bridge.js
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -c "from pathlib import Path; [p.read_text(encoding='utf-8') for p in list(Path('v2').iterdir()) + list(Path('v2/desktop').rglob('*')) if p.is_file() and p.suffix in ('.py','.js','.cjs','.html','.md','.ps1','.cs','.config','.manifest')]"
@@ -64,6 +67,7 @@ jobs:
           pyinstaller --noconfirm --clean --onedir --name NMDC.Engine --paths $repo `
             --add-data "$repo\v2\index.html;v2" `
             --add-data "$repo\v2\app.js;v2" `
+            --add-data "$repo\v2\grid.js;v2" `
             --add-data "$repo\v2\desktop_bridge.js;v2" `
             --add-data "$repo\v2\style.css;v2" `
             --add-data "$repo\config\classification_rules.csv;config" `

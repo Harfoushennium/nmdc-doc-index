@@ -443,7 +443,7 @@ class App:
             if not r.get("enabled"):continue
             rp=Path(r["path"])
             if not rp.is_dir():continue
-            for wb in sorted(rp.rglob("*.xlsx")):
+            for wb in sorted(p for p in rp.rglob("*") if p.is_file() and p.suffix.lower() in extraction_coverage.EXCEL_EXTS):
                 if wb.name.startswith("~$"):continue
                 rel=wb.relative_to(rp).as_posix()
                 results.append(extraction_coverage.audit_workbook_coverage(wb,rel,records))
@@ -935,13 +935,16 @@ class App:
         fields=self.view_fields("events",events)
         filtered=apply_filters(filter_rows(events,q,column,sort,desc),filters or {},fields)
         studio_cfg=self.classification_studio_config()
-        dyn_headings=[f.get("output_heading") or f.get("name","") for f in studio_cfg.get("fields",[]) if f.get("include_in_export",True) and (f.get("output_heading") or f.get("name"))]
-        custom_names=[f["name"] for f in self.custom_fields().get("fields",[]) if f.get("name")]
+        cf_cfg=self.custom_fields()
+        dyn_headings=[f.get("heading") or f.get("name","") for f in studio_cfg.get("fields",[]) if f.get("enabled",True) and (f.get("heading") or f.get("name"))]
+        custom_names=[f.get("Field Name","") for f in cf_cfg.get("fields",[]) if f.get("Enabled?",True) and f.get("Field Name")]
         dyn=list(dict.fromkeys(dyn_headings+custom_names))
         datasets=excel_multisheet.normalize_multisheet_datasets(filtered,dynamic_fields=dyn)
-        # Apply studio field values onto INDEX rows so dynamic classification outputs populate cleanly.
+        if cf_cfg.get("fields"):
+            datasets["index_rows"]=custom_fields.enrich(datasets["index_rows"],cf_cfg)
         if studio_cfg.get("fields"):
-            datasets["index_rows"]=classification_studio.apply_studio_fields(datasets["index_rows"],studio_cfg)
+            enriched,_=classification_studio.enrich_documents(datasets["index_rows"],studio_cfg)
+            datasets["index_rows"]=enriched
         return datasets
     def multisheet_plan(self, query):
         filters=json.loads(query.get("filters","{}")) if isinstance(query.get("filters"),str) else (query.get("filters") or {})

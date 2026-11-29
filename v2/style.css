@@ -73,4 +73,11 @@ footer,.muted{color:#657789;font-size:12px;margin-top:14px}
 .compact td,.compact th{padding:4px 7px}
 .compact .card{padding:11px}
 .compact button,.compact input,.compact select{padding:5px 8px}
+.mode-row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.faded{opacity:.52}
+.step{padding:5px 10px;border-radius:999px;font-size:12px}
+.step.current{background:#1c64b0;color:#fff;border-color:#1c64b0;font-weight:600}
+.step.completed{background:#e6f4f1;color:#0a5449;border-color:#0d7061}
+.modal-overlay{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;z-index:100;padding:16px}
+.modal-box{max-width:520px;width:100%;display:grid;gap:8px}
 @media(max-width:740px){body,body.sidebar-collapsed{display:block}aside{position:static;height:auto;padding:12px}nav{display:flex;flex-wrap:wrap;margin:8px 0}main{padding:12px}}

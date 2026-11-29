@@ -32,7 +32,7 @@ MAX_UPDATE_BYTES = 512 * 1024 * 1024
 MAX_UPDATE_FILES = 10_000
 
 _SECRET_RE = re.compile(
-    r"(?i)(bearer\s+[A-Za-z0-9._~+/=-]+|token[\"']?\s*[:=]\s*[\"']?[A-Za-z0-9._~+/=-]{8,}|password[\"']?\s*[:=]\s*[\"']?[^\s\"']+)"
+    r"(?i)(bearer\s+[A-Za-z0-9._~+/=-]+|authorization\s*:\s*[^\r\n]+|(?:api[_-]?key|secret|token|password)[\"']?\s*[:=]\s*[\"']?[^\s\"',;]+)"
 )
 
 

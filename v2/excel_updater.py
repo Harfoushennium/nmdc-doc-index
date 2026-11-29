@@ -353,6 +353,10 @@ def safe_update_workbook(
                         "Archived User Columns": "; ".join(f"{c}={v}" for c, v in notes.items()),
                     })
 
+    preflight = excel_multisheet.capacity_preflight(merged, target_fn=target_fn)
+    if not preflight["fits_single_workbook"]:
+        raise ValueError("Updated workbook exceeds Excel limits after preserving user columns: " + "; ".join(preflight["reasons"]))
+
     out = io.BytesIO()
     with xlsxwriter.Workbook(out, {"in_memory": True, "strings_to_formulas": False, "strings_to_urls": False}) as book:
         date_fmt = book.add_format({"num_format": "dd/mm/yyyy"})
