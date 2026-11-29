@@ -64,9 +64,27 @@ is silently suppressed by WebView2/Chromium without firing `DownloadStarting`. B
   6. Clean exit (`Exit application` → `Yes`): PASS (`0` orphan processes).
 - **Governance note:** Hosted CI rebuild, official artifact verification, independent review, and `LATEST_PACKAGE` promotion remain required before closing `HOME-UAT-EXPORT-01` or `N07` on the release candidate.
 
+## Additional Home PC automated/engineering gates (2026-11-29)
+
+- **Hosted CI (`1befe84a20ad38d7256e1dd1851df30efbc1f685`):** GitHub Actions workflow `NMDC V2 standalone candidate` run `46273240823` — **PASS** (`conclusion: success`).
+- **Bridge unit suite (`v2/desktop/tests/bridge.cjs`):** **PASS** (dialog, Save As download, native close request, and flush-saves coordination).
+- **Startup & occupied-workspace resilience (`N02`, automated diagnostic):**
+  - `N02-A` (incomplete package missing `NMDC.Engine.exe`): bounded `NMDC Document Index — startup` dialog, clean exit, `0` orphan engine processes — **PASS**.
+  - `N02-B` (second instance on occupied workspace): bounded `NMDC Document Index` refusal dialog, second instance exited cleanly, first instance remained healthy — **PASS**.
+- **Home PC repeated performance benchmarks (`B01–B05` / `N12` Home PC half, via `v2/benchmark_release.py` on packaged `NMDC.Engine.exe`, 3 cold + 5 warm trials + 30+ queries, 56 read-only sources, `40,494` events):**
+  - Startup (`B01`): max `0.194s` (ceiling `<= 5.0s`) — **PASS**.
+  - Full scan median (`B02`): `13.234s` (ceiling `<= 15.0s`) — **PASS**.
+  - Unchanged scan median (`B03`): `0.227s` (ceiling `<= 3.0s`) — **PASS**.
+  - Query p95 (`B04`): `63.3ms` (`0.0633s`, ceiling `<= 500ms`) — **PASS**.
+  - `40,494`-event XLSX export median (`B05`): `9.322s` (ceiling `<= 10.0s`) — **PASS**.
+  - Approval median (for owner threshold sign-off): `16.359s` (cold `8.11s`–`9.99s`; warm trials 1–5 `15.92s`–`22.39s`).
+  - Source corpus integrity: `source_hashes_unchanged = true` (`56/56`).
+  - *Path-length observation:* When temporary workspace nesting exceeded Windows `MAX_PATH` (`263` chars) under a deep OneDrive folder, local source-cache copying failed with `FileNotFoundError`; using a shorter workspace path resolved it.
+- **Visible physical UAT status:** Remains explicitly **BLOCKED** in this Antigravity session (no native Windows Computer Use tool; isolated execution desktop returns `SendInput=0`). All items above are labeled engineering/diagnostic/benchmark evidence and do not substitute for visible physical owner UAT.
+
 ## Open gates
 
-- Verify hosted CI run and rebuild/promote official candidate package for the `HOME-UAT-EXPORT-01` fix, then obtain independent review.
-- Approve the relocated rescan on the disposable workspace, regenerate exports, and verify real Excel source-workbook and document-target link clicks post-relocation (`N08`).
-- Complete remaining `N02`, `N04`, `N05`, `N06` (hardware keyboard/DPI/theme/saved views persistence), `N09` (active-scan close), `N10`, repeated performance benchmarks (`N12`), legacy migration drill, and Work PC acceptance.
+- Download/verify and promote the official rebuilt candidate artifact from hosted run `46273240823` and obtain independent review of `1befe84`.
+- Execute visible mouse-and-keyboard physical UAT (Cases 1–6 in `PROJECT_DOCUMENTATION/ANTIGRAVITY_VISIBLE_TEST_TASK.md`) from a session with active-desktop Computer Use or directly by the owner.
+- Complete Work PC acceptance, Work PC repeated benchmarks, legacy migration drill, and owner threshold sign-off (including approval median).
 - No merge, cutover, or release authorization is implied by this report.
