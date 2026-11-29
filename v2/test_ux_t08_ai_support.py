@@ -1,0 +1,148 @@
+"""T08 (#64) acceptance tests: AI Support Centre, parser profiles, and safe update package verification."""
+import hashlib
+import json
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+from nmdc_profiler import parser_profiles
+from v2 import ai_support
+from v2.launcher import App
+
+
+class UxT08AiSupportTests(unittest.TestCase):
+    def test_diagnostics_redacted_support_reports_and_lifecycle(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data = root / "proj" / "DATA"
+            data.mkdir(parents=True)
+            reports = root / "OUTSIDE_REPORTS"
+            reports.mkdir(parents=True)
+            app = App(root / "ws")
+            try:
+                app.select({"selected_path": str(data)})
+                app.select_report_directory({"selected_path": str(reports)})
+
+                diag = ai_support.collect_health_diagnostics(app)
+                self.assertEqual(diag["overall"], "ok")
+                self.assertTrue(any(c["id"] == "parser_profiles" for c in diag["checks"]))
+
+                # Secret redaction in support report text
+                rep1 = ai_support.create_support_report(app, {
+                    "category": "extraction_issue",
+                    "title": "Sheet skipped with Bearer secret_abc123",
+                    "summary": "Observed password=topsecret in log note",
+                    "screen": "Files",
+                })
+                self.assertEqual(rep1["report_id"], "SUP-0001")
+                folder = Path(rep1["folder"])
+                self.assertTrue(folder.is_relative_to((reports / "SUPPORT_REPORTS").resolve()))
+                md_text = (folder / "SUPPORT_REPORT.md").read_text(encoding="utf-8")
+                self.assertNotIn("secret_abc123", md_text)
+                self.assertNotIn("topsecret", md_text)
+                self.assertIn("[REDACTED]", md_text)
+
+                # Cannot mark verified_closed without retry verification
+                with self.assertRaises(ValueError):
+                    ai_support.update_support_status(app, {"report_id": "SUP-0001", "status": "verified_closed"})
+
+                # Succeeds once retry_verified=True
+                closed = ai_support.update_support_status(app, {
+                    "report_id": "SUP-0001", "status": "verified_closed", "retry_verified": True
+                })
+                self.assertEqual(closed["status"], "verified_closed")
+                self.assertTrue(closed["retry_verified"])
+
+                # Second report cross-references SUP-0001 without duplicate linkage
+                rep2 = ai_support.create_support_report(app, {
+                    "category": "excel_export_issue",
+                    "title": "Follow-up",
+                    "summary": "Related to first check",
+                    "root_issue_id": "SUP-0001",
+                })
+                self.assertEqual(rep2["report_id"], "SUP-0002")
+                self.assertEqual(rep2["root_issue_id"], "SUP-0001")
+            finally:
+                app.invalidate()
+                app.lock.close()
+
+    def test_structure_based_parser_profiles_onboarding(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp)
+            (cfg / "parser_profiles.json").write_text(json.dumps({
+                "profiles": [{
+                    "profile_id": "client_custom_mdl",
+                    "family": "TECH",
+                    "description": "Custom client MDL layout",
+                    "required_headers": ["Doc Code", "Deliverable Title"],
+                    "optional_headers": ["Rev No", "Status"],
+                    "sheet_hints": ["mdl"],
+                    "priority": 5,
+                }]
+            }), encoding="utf-8")
+            profs = parser_profiles.load_profiles(cfg)
+            matched = parser_profiles.match_profile(["Doc Code", "Deliverable Title", "Rev No"], "Project MDL", profs)
+            self.assertIsNotNone(matched)
+            self.assertEqual(matched["profile_id"], "client_custom_mdl")
+
+    def test_verify_update_package_strict_security_checks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            payload = b"verified update content"
+            sha = hashlib.sha256(payload).hexdigest()
+
+            # 1. Valid package passes
+            good = root / "good.zip"
+            with zipfile.ZipFile(good, "w") as zf:
+                zf.writestr("app/config.json", payload)
+                zf.writestr("package-manifest.json", json.dumps({
+                    "schema": "nmdc-update-package-v1",
+                    "version": "2.1.0",
+                    "channel": "stable",
+                    "files": {"app/config.json": {"sha256": sha, "bytes": len(payload)}},
+                }))
+            res = ai_support.verify_update_package(good)
+            self.assertTrue(res["verified"])
+            self.assertEqual(res["files_verified"], 1)
+
+            # 2. Tampered hash rejected
+            bad_hash = root / "bad_hash.zip"
+            with zipfile.ZipFile(bad_hash, "w") as zf:
+                zf.writestr("app/config.json", b"tampered")
+                zf.writestr("package-manifest.json", json.dumps({
+                    "schema": "nmdc-update-package-v1",
+                    "version": "2.1.0",
+                    "files": {"app/config.json": {"sha256": sha, "bytes": len(payload)}},
+                }))
+            with self.assertRaises(ValueError):
+                ai_support.verify_update_package(bad_hash)
+
+            # 3. TEST_ONLY channel rejected
+            test_only = root / "test_only.zip"
+            with zipfile.ZipFile(test_only, "w") as zf:
+                zf.writestr("app/config.json", payload)
+                zf.writestr("package-manifest.json", json.dumps({
+                    "schema": "nmdc-update-package-v1",
+                    "version": "2.1.0",
+                    "channel": "TEST_ONLY",
+                    "files": {"app/config.json": {"sha256": sha, "bytes": len(payload)}},
+                }))
+            with self.assertRaises(ValueError):
+                ai_support.verify_update_package(test_only)
+
+            # 4. Path traversal rejected
+            trav = root / "trav.zip"
+            with zipfile.ZipFile(trav, "w") as zf:
+                zf.writestr("../escape.txt", payload)
+                zf.writestr("package-manifest.json", json.dumps({
+                    "schema": "nmdc-update-package-v1",
+                    "version": "2.1.0",
+                    "files": {"../escape.txt": {"sha256": sha, "bytes": len(payload)}},
+                }))
+            with self.assertRaises(ValueError):
+                ai_support.verify_update_package(trav)
+
+
+if __name__ == "__main__":
+    unittest.main()

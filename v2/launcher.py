@@ -33,6 +33,7 @@ from v2 import extraction_coverage
 from v2 import classification_studio
 from v2 import excel_multisheet
 from v2 import excel_updater
+from v2 import ai_support
 from collections import Counter
 
 ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
@@ -1144,6 +1145,8 @@ def server_for(app):
                     if path=="/api/history":return self.send(200,app.history_entries())
                     if path=="/api/history/compare":return self.send(200,app.compare_snapshots(q.get("a",""),q.get("b","")))
                     if path=="/api/backups":return self.send(200,app.list_backups())
+                    if path=="/api/support/diagnostics":return self.send(200,ai_support.collect_health_diagnostics(app))
+                    if path=="/api/support/reports":return self.send(200,{"reports":ai_support.load_support_register(app),"lifecycle":list(ai_support.LIFECYCLE_STATES),"categories":list(ai_support.ALLOWED_CATEGORIES)})
                     if path=="/api/export-multisheet-plan":return self.send(200,app.multisheet_plan(q))
                     if path=="/api/export-multisheet":
                         data,ctype,fname=app.multisheet_export(q)
@@ -1215,6 +1218,14 @@ def server_for(app):
                     elif path=="/api/index-view":result=app.save_view(body)
                     elif path=="/api/backup":result=app.backup("Manual recovery snapshot")
                     elif path=="/api/cache-rebuild":result=app.rebuild_cache()
+                    elif path=="/api/support/reports":
+                        result=ai_support.create_support_report(app,body)
+                        _append_log(app.state,{"event":"SUPPORT_REPORT_CREATED","at":utc_now(),"report_id":result["report_id"],"category":result["category"]})
+                    elif path=="/api/support/reports/status":
+                        result=ai_support.update_support_status(app,body)
+                        _append_log(app.state,{"event":"SUPPORT_REPORT_UPDATED","at":utc_now(),"report_id":result["report_id"],"status":result["status"]})
+                    elif path=="/api/support/verify-update":
+                        result=ai_support.verify_update_package(body.get("path",""))
                     elif path=="/api/restore-copy":result=app.restore_copy(body)
                     elif path=="/api/undo":result=app.undo(body)
                     elif path=="/api/reset":result=app.reset(body)
