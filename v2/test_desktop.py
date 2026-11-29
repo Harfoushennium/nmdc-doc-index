@@ -294,3 +294,106 @@ class NativeSelectionTests(unittest.TestCase):
                 self.assertNotEqual(Path(restored["workspace"]), workspace.resolve())
             finally:
                 app.invalidate(); app.lock.close()
+
+    def test_n07_n08_native_export_preflight_consent_and_ooxml_integrity(self):
+        import io, urllib.parse, zipfile
+        from xml.etree import ElementTree as ET
+        from nmdc_profiler.update_engine import approve_stage, stage_update
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            data = root / "DATA"; (data / "METHODS").mkdir(parents=True)
+            wb_file = data / "METHODS" / "register.xlsx"; wb_file.write_bytes(b"export-fixture")
+            app = App(root / "workspace", native_host=True)
+            server = server_for(app)
+            thread = threading.Thread(target=server.serve_forever, daemon=True); thread.start()
+            origin = f"http://127.0.0.1:{server.server_port}"
+
+            def get(path_and_query):
+                req = urllib.request.Request(
+                    origin + path_and_query,
+                    headers={"Authorization": "Bearer " + app.token, "Origin": origin},
+                )
+                return urllib.request.urlopen(req, timeout=10)
+
+            try:
+                # 1. Empty export produces valid one-sheet, one-table XLSX with zero fabricated rows.
+                with get("/api/export-plan?scope=events&format=xlsx") as r:
+                    empty_plan = json.load(r)
+                self.assertEqual(empty_plan["rows"], 0)
+                q = urllib.parse.urlencode({"scope": "events", "format": "xlsx", "run": empty_plan["run"], "preview": empty_plan["preview"]})
+                with get("/api/export?" + q) as r:
+                    empty_xlsx = r.read()
+                with zipfile.ZipFile(io.BytesIO(empty_xlsx)) as z:
+                    self.assertIsNone(z.testzip())
+                    self.assertIn("xl/tables/table1.xml", z.namelist())
+                    self.assertIn(b'name="INDEX"', z.read("xl/workbook.xml"))
+
+                # 2. Approve fixture with leading zeros, formula-like literal text, pre-1900 date, and unsupported link scheme.
+                staged = stage_update(
+                    data_dir=data,
+                    state_dir=app.state,
+                    processor=lambda _p, rel: [{
+                        "Event_Key": "EV-EXP-1",
+                        "Global_Document_Key": "DOC-EXP-1",
+                        "Revision_Key": "REV-EXP-1",
+                        "Document No.": "00042",
+                        "Document Title": "=CMD|'/C calc'!A0",
+                        "Project No.": "0019",
+                        "Revision": "00",
+                        "Event Date": "1895-05-01",
+                        "Document_Row_Flag": 1,
+                        "Revision_Row_Flag": 1,
+                        "Is_Latest_Revision": 1,
+                        "Is_Latest_Event": 1,
+                        "Document Link": "javascript:alert(1)",
+                        "Original_Hyperlink_Target": "javascript:alert(1)",
+                        "Source File": rel,
+                        "Source Sheet": "Procedures",
+                        "Source Row": 2,
+                        "Source Cell": "A2",
+                    }],
+                )
+                approve_stage(app.state, staged["run_id"])
+                app.invalidate()
+
+                for scope in ("events", "documents", "revisions"):
+                    with get(f"/api/export-plan?scope={scope}&format=xlsx") as r:
+                        plan = json.load(r)
+                    self.assertEqual(plan["rows"], 1, scope)
+                    if scope == "events":
+                        self.assertEqual(len(plan["date_exceptions"]), 1, scope)
+                    self.assertGreaterEqual(len(plan["exceptions"]), 1, scope)
+
+                    # Missing required consent MUST fail closed (400).
+                    base_params = {"scope": scope, "format": "xlsx", "run": plan["run"], "preview": plan["preview"]}
+                    if plan["date_exceptions"]:
+                        with self.assertRaises(urllib.error.HTTPError) as refused_dates:
+                            get("/api/export?" + urllib.parse.urlencode(base_params))
+                        self.assertEqual(refused_dates.exception.code, 400)
+                        base_params["literal_dates"] = "confirmed"
+
+                    with self.assertRaises(urllib.error.HTTPError) as refused_links:
+                        get("/api/export?" + urllib.parse.urlencode(base_params))
+                    self.assertEqual(refused_links.exception.code, 400)
+
+                    # Stale preview token MUST fail closed (400).
+                    with self.assertRaises(urllib.error.HTTPError) as refused_stale:
+                        get("/api/export?" + urllib.parse.urlencode({**base_params, "preview": "stale-token", "literal_links": "confirmed"}))
+                    self.assertEqual(refused_stale.exception.code, 400)
+
+                    # Consented export preserves leading zeros, literal formula text (no <f>), and literal target.
+                    with get("/api/export?" + urllib.parse.urlencode({**base_params, "literal_links": "confirmed"})) as r:
+                        raw = r.read()
+                    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                        self.assertIsNone(z.testzip())
+                        self.assertIn("xl/tables/table1.xml", z.namelist())
+                        self.assertNotIn(b"<f>", z.read("xl/worksheets/sheet1.xml"))
+                        shared = "".join(ET.fromstring(z.read("xl/sharedStrings.xml")).itertext())
+                        self.assertIn("00042", shared)
+                        self.assertIn("=CMD|'/C calc'!A0", shared)
+                        if scope == "events":
+                            self.assertIn("1895-05-01", shared)
+                        self.assertIn("javascript:alert(1)", shared)
+            finally:
+                server.shutdown(); thread.join(5); server.server_close(); app.invalidate(); app.lock.close()

@@ -74,5 +74,50 @@ const source = fs.readFileSync(path.join(__dirname, '../../desktop_bridge.js'), 
   listener({ data: { id: sent[sent.length - 1].id, selected_path: 'D:\\AfterTimeout' } });
   assert.equal((await req).selected_path, 'D:\\AfterTimeout');
 
-  console.log('Desktop dialog bridge allowlist, reentrancy, timeout, schema, cancel and error PASS');
+  // Native Save As download lifecycle (completed, cancelled, failed) + blob revocation only after completion.
+  let blobSeq = 0;
+  const revoked = [];
+  const clicked = [];
+  const nativeDl = {
+    window: {
+      chrome: {
+        webview: {
+          addEventListener: (_, fn) => { listener = fn; },
+          postMessage: m => sent.push(m),
+        },
+      },
+    },
+    URL: {
+      createObjectURL: () => `blob:http://127.0.0.1:41234/item-${++blobSeq}`,
+      revokeObjectURL: u => revoked.push(u),
+    },
+    document: {
+      createElement: () => ({
+        click() { clicked.push({ href: this.href, download: this.download }); },
+      }),
+    },
+    setTimeout,
+    clearTimeout,
+  };
+  vm.runInNewContext(source, nativeDl);
+
+  let savePromise = nativeDl.window.nmdcDesktopSaveDownload({}, 'NMDC Export 日本語.xlsx');
+  assert.equal(revoked.length, 0);
+  listener({ data: { type: 'export-download', uri: clicked[0].href, status: 'completed', filename: 'Saved 日本語.xlsx', error: '' } });
+  const r1 = await savePromise;
+  assert.deepEqual({ status: r1.status, filename: r1.filename, error: r1.error }, { status: 'completed', filename: 'Saved 日本語.xlsx', error: '' });
+  assert.deepEqual(revoked, [clicked[0].href]);
+
+  savePromise = nativeDl.window.nmdcDesktopSaveDownload({}, 'NMDC_DOCUMENT_INDEX.xlsx');
+  listener({ data: { type: 'export-download', uri: clicked[1].href, status: 'cancelled', filename: 'NMDC_DOCUMENT_INDEX.xlsx', error: '' } });
+  assert.equal((await savePromise).status, 'cancelled');
+  assert.equal(revoked.length, 2);
+
+  savePromise = nativeDl.window.nmdcDesktopSaveDownload({}, 'NMDC_INDEX_PARTS.zip');
+  listener({ data: { type: 'export-download', uri: clicked[2].href, status: 'failed', filename: 'NMDC_INDEX_PARTS.zip', error: 'AccessDenied' } });
+  const r3 = await savePromise;
+  assert.deepEqual({ status: r3.status, filename: r3.filename, error: r3.error }, { status: 'failed', filename: 'NMDC_INDEX_PARTS.zip', error: 'AccessDenied' });
+  assert.equal(revoked.length, 3);
+
+  console.log('Desktop dialog & Save As download bridge allowlist, reentrancy, timeout, cancel and error PASS');
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -228,13 +228,77 @@ namespace NMDC.Desktop
         {
             // Export code creates same-origin blob downloads after engine preflight/consent.
             string uri = e.DownloadOperation.Uri;
-            if (!ShellPolicy.DownloadAllowed(uri, engineUrl, e.ResultFilePath)) { e.Cancel = true; return; }
-            using (var dialog = new SaveFileDialog { Title = "Save NMDC export", FileName = Path.GetFileName(e.ResultFilePath), OverwritePrompt = true })
+            string suggestedName = Path.GetFileName(e.ResultFilePath ?? "");
+            if (!ShellPolicy.DownloadAllowed(uri, engineUrl, suggestedName))
             {
-                if (dialog.ShowDialog(this) != DialogResult.OK) { e.Cancel = true; return; }
-                e.ResultFilePath = dialog.FileName;
+                e.Cancel = true;
                 e.Handled = true;
+                return;
             }
+            using (e.GetDeferral())
+            {
+                string ext = Path.GetExtension(suggestedName).TrimStart('.');
+                using (var dialog = new SaveFileDialog
+                {
+                    Title = "Save NMDC export",
+                    FileName = suggestedName,
+                    Filter = ShellPolicy.ExportFilterForExtension(suggestedName),
+                    DefaultExt = ext,
+                    AddExtension = true,
+                    OverwritePrompt = true,
+                    ValidateNames = true,
+                    RestoreDirectory = true
+                })
+                {
+                    if (dialog.ShowDialog(this) != DialogResult.OK)
+                    {
+                        e.Cancel = true;
+                        e.Handled = true;
+                        NotifyDownload("cancelled", uri, suggestedName, "");
+                        return;
+                    }
+                    string targetPath = dialog.FileName;
+                    bool existedBefore = File.Exists(targetPath);
+                    e.ResultFilePath = targetPath;
+                    e.Handled = true;
+                    var operation = e.DownloadOperation;
+                    operation.StateChanged += delegate
+                    {
+                        if (operation.State == CoreWebView2DownloadState.Completed)
+                        {
+                            NotifyDownload("completed", uri, Path.GetFileName(targetPath), "");
+                        }
+                        else if (operation.State == CoreWebView2DownloadState.Interrupted)
+                        {
+                            if (!existedBefore)
+                            {
+                                try { if (File.Exists(targetPath)) File.Delete(targetPath); }
+                                catch (Exception) { }
+                            }
+                            string reason = operation.InterruptReason.ToString();
+                            NotifyDownload("failed", uri, Path.GetFileName(targetPath),
+                                "Export could not be written (" + reason + "). Check folder permissions and retry.");
+                        }
+                    };
+                }
+            }
+        }
+
+        private void NotifyDownload(string status, string uri, string filename, string error)
+        {
+            if (IsDisposed || view.CoreWebView2 == null) return;
+            try
+            {
+                view.CoreWebView2.PostWebMessageAsJson(json.Serialize(new
+                {
+                    type = "export-download",
+                    status = status,
+                    uri = uri,
+                    filename = filename,
+                    error = error
+                }));
+            }
+            catch (Exception) { }
         }
 
         private void EngineExited()
