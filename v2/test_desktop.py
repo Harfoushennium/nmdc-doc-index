@@ -186,3 +186,111 @@ class NativeSelectionTests(unittest.TestCase):
                     proc.kill()
                     proc.wait(timeout=5)
                 proc.stdout.close(); proc.stderr.close()
+
+    def test_n03_n04_native_selection_full_rescan_report_migration_and_recovery(self):
+        import hashlib, time, xlsxwriter
+        from nmdc_profiler.update_engine import approve_stage, stage_update
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            project = root / "Project With Space"
+            data = project / "DATA"
+            (data / "METHODS").mkdir(parents=True)
+            wb_path = data / "METHODS" / "2701_Methods_Register.xlsx"
+            with xlsxwriter.Workbook(str(wb_path)) as wb:
+                ws = wb.add_worksheet("Procedures")
+                ws.write_row(0, 0, ["Document No.", "Document Title", "Revision", "Event Date"])
+                ws.write_row(1, 0, ["2701-PR-001", "Native Scan Fixture", "01", "2026-01-15"])
+            source_sha_before = hashlib.sha256(wb_path.read_bytes()).hexdigest()
+
+            reports_outside = root / "Outside Reports"
+            reports_outside.mkdir()
+            workspace = root / "Active Workspace"
+            app = App(workspace, native_host=True)
+            try:
+                # 1. Native DATA selection -> Full Rescan -> Staged Proposal only (no auto-approval) & read-only DATA.
+                app.select({"selected_path": str(data)})
+                self.assertEqual(Path(app.settings["data_dir"]), data.resolve())
+                # Cancel leaves configured DATA untouched.
+                app.select({"selected_path": ""})
+                self.assertEqual(Path(app.settings["data_dir"]), data.resolve())
+
+                app.start(True)
+                deadline = time.time() + 20
+                while app.job["status"] == "running" and time.time() < deadline:
+                    time.sleep(0.05)
+                self.assertEqual(app.job["status"], "complete", app.job)
+                prop = app.proposal()
+                self.assertTrue(prop["run"])
+                self.assertEqual(len(prop["files"]), 1)
+                self.assertEqual(app.approved()["records"], [])
+                self.assertEqual(hashlib.sha256(wb_path.read_bytes()).hexdigest(), source_sha_before)
+
+                # 2. Report destination rejects workspace, DATA, and project root; accepts separate outside folder.
+                for bad_report in (workspace, data, project):
+                    with self.assertRaises(ValueError):
+                        app.select_report_directory({"selected_path": str(bad_report)})
+                self.assertNotIn("report_parent", app.settings)
+                app.select_report_directory({"selected_path": str(reports_outside)})
+                self.assertEqual(Path(app.settings["report_parent"]), reports_outside.resolve())
+                # Cancel preserves existing report_parent.
+                app.select_report_directory({"selected_path": ""})
+                self.assertEqual(Path(app.settings["report_parent"]), reports_outside.resolve())
+
+                # 3. Synthetic legacy preview + moved-DATA remap + cancel + clear + isolated import.
+                legacy = root / "Legacy Fixture"; legacy.mkdir()
+                shutil.copytree(app.config, legacy / "config")
+                moved_data = root / "Moved DATA"; (moved_data / "METHODS").mkdir(parents=True)
+                moved_wb = moved_data / "METHODS" / "2701_Methods_Register.xlsx"
+                shutil.copy2(wb_path, moved_wb)
+                staged_leg = stage_update(
+                    data_dir=data,
+                    state_dir=legacy / "runtime",
+                    processor=lambda _p, rel: [{
+                        "Event_Key": "EV-LEG-1",
+                        "Global_Document_Key": "DOC-LEG-1",
+                        "Revision_Key": "REV-LEG-1",
+                        "Document No.": "2701-PR-001",
+                        "Document Title": "Legacy Fixture",
+                        "Project No.": "2701",
+                        "Revision": "01",
+                        "Source File": rel,
+                        "Source Sheet": "Procedures",
+                        "Source Row": 2,
+                        "Source Cell": "A2",
+                    }],
+                )
+                approve_stage(legacy / "runtime", staged_leg["run_id"])
+                preview = app.preview_legacy({"selected_path": str(legacy)})
+                self.assertEqual(preview["blockers"], [])
+                # Overlap with active workspace rejected.
+                with self.assertRaises(ValueError):
+                    app.select_migration_source({"selected_path": str(workspace)})
+                remapped = app.select_migration_source({"selected_path": str(moved_data)})
+                self.assertEqual(Path(remapped["source_root"]), moved_data.resolve())
+                # Cancel preserves current remap; clear removes it.
+                cancelled = app.select_migration_source({"selected_path": ""})
+                self.assertTrue(cancelled["cancelled"])
+                self.assertEqual(Path(cancelled["source_root"]), moved_data.resolve())
+                cleared = app.select_migration_source({"clear": True})
+                self.assertTrue(cleared["cleared"])
+                app.select_migration_source({"selected_path": str(moved_data)})
+                migrated = app.migrate_legacy({
+                    "confirm": "MIGRATE",
+                    "preview_sha256": preview["preview_sha256"],
+                    "source_root": str(moved_data),
+                })
+                migrated_path = Path(migrated["workspace"])
+                self.assertTrue(migrated_path.is_dir())
+                self.assertNotEqual(migrated_path, workspace.resolve())
+                self.assertEqual(app.approved()["records"], [])
+                self.assertEqual(hashlib.sha256(wb_path.read_bytes()).hexdigest(), source_sha_before)
+
+                # 4. Recovery ZIP selection cancel & isolated restore.
+                bundle = app.backup("n04 recovery check")
+                self.assertEqual(app.restore_copy({"selected_path": ""}), {"status": "cancelled"})
+                restored = app.restore_copy({"selected_path": bundle["path"]})
+                self.assertTrue(Path(restored["workspace"]).is_dir())
+                self.assertNotEqual(Path(restored["workspace"]), workspace.resolve())
+            finally:
+                app.invalidate(); app.lock.close()

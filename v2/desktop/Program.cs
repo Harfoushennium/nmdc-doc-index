@@ -163,32 +163,64 @@ namespace NMDC.Desktop
 
         private void OnMessage(object sender, CoreWebView2WebMessageReceivedEventArgs e)
         {
-            if (!ready || pickerOpen || !ShellPolicy.IsTrustedMessageSource(e.Source, engineUrl)) return;
+            if (!ready || !ShellPolicy.IsTrustedMessageSource(e.Source, engineUrl)) return;
             string id = "";
             try
             {
                 var request = json.Deserialize<Dictionary<string, object>>(e.WebMessageAsJson);
-                id = request["id"] as string;
-                string path = request["path"] as string;
-                if (!ShellPolicy.IsValidRequestId(id) || !ShellPolicy.DialogAllowed(path)) throw new InvalidOperationException("Unsupported desktop request.");
+                if (request == null) return;
+                object rawId;
+                if (request.TryGetValue("id", out rawId)) id = rawId as string ?? "";
+                if (!ShellPolicy.IsValidRequestId(id)) return;
+                object rawPath;
+                string path = request.TryGetValue("path", out rawPath) ? rawPath as string : null;
+                if (request.Count != 2 || !ShellPolicy.DialogAllowed(path))
+                {
+                    view.CoreWebView2.PostWebMessageAsJson(json.Serialize(new { id = id, error = "Unsupported desktop request." }));
+                    return;
+                }
+                if (pickerOpen)
+                {
+                    view.CoreWebView2.PostWebMessageAsJson(json.Serialize(new { id = id, error = "A native selection dialog is already open. Complete or cancel it first." }));
+                    return;
+                }
                 pickerOpen = true;
                 string selected = "";
                 if (path == "/api/restore-copy")
                 {
-                    using (var dialog = new OpenFileDialog { Title = "Select verified NMDC recovery ZIP", Filter = "Recovery bundle (*.zip)|*.zip", CheckFileExists = true })
+                    using (var dialog = new OpenFileDialog
+                    {
+                        Title = "Select verified NMDC recovery ZIP",
+                        Filter = "Recovery bundle (*.zip)|*.zip",
+                        CheckFileExists = true,
+                        CheckPathExists = true,
+                        Multiselect = false,
+                        RestoreDirectory = true
+                    })
                         if (dialog.ShowDialog(this) == DialogResult.OK) selected = dialog.FileName;
                 }
                 else
                 {
                     var titles = new Dictionary<string, string> {
-                        {"/api/select", "Select NMDC DATA folder"}, {"/api/report-directory", "Select report parent outside project and workspace"},
-                        {"/api/migration-preview", "Select legacy package for read-only preview"}, {"/api/migration-source", "Select moved NMDC DATA folder"} };
-                    using (var dialog = new FolderBrowserDialog { Description = titles[path], ShowNewFolderButton = false })
+                        {"/api/select", "Select NMDC DATA folder"},
+                        {"/api/report-directory", "Select report parent outside project and workspace"},
+                        {"/api/migration-preview", "Select legacy package for read-only preview"},
+                        {"/api/migration-source", "Select moved NMDC DATA folder"}
+                    };
+                    using (var dialog = new FolderBrowserDialog
+                    {
+                        Description = titles[path],
+                        ShowNewFolderButton = (path == "/api/report-directory")
+                    })
                         if (dialog.ShowDialog(this) == DialogResult.OK) selected = dialog.SelectedPath;
                 }
                 view.CoreWebView2.PostWebMessageAsJson(json.Serialize(new { id = id, selected_path = selected }));
             }
-            catch (Exception) { view.CoreWebView2.PostWebMessageAsJson(json.Serialize(new { id = id, error = "The native selection could not be completed." })); }
+            catch (Exception)
+            {
+                if (ShellPolicy.IsValidRequestId(id))
+                    view.CoreWebView2.PostWebMessageAsJson(json.Serialize(new { id = id, error = "The native selection could not be completed." }));
+            }
             finally { pickerOpen = false; }
         }
 
