@@ -31,6 +31,7 @@ from v2.native_dialogs import pick_path
 from v2 import source_roots
 from v2 import extraction_coverage
 from v2 import classification_studio
+from v2 import excel_multisheet
 from collections import Counter
 
 ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
@@ -927,6 +928,64 @@ class App:
         profiles=self.settings.setdefault("export_profiles",{})
         profiles[name]={"scope":scope,"columns":list(dict.fromkeys(cols+CORE[scope]))}
         self.save_settings();return profiles
+    def multisheet_datasets(self, q="", column="", sort="", desc=False, filters=None):
+        events=self.view("events")
+        fields=self.view_fields("events",events)
+        filtered=apply_filters(filter_rows(events,q,column,sort,desc),filters or {},fields)
+        studio_cfg=self.classification_studio_config()
+        dyn_headings=[f.get("output_heading") or f.get("name","") for f in studio_cfg.get("fields",[]) if f.get("include_in_export",True) and (f.get("output_heading") or f.get("name"))]
+        custom_names=[f["name"] for f in self.custom_fields().get("fields",[]) if f.get("name")]
+        dyn=list(dict.fromkeys(dyn_headings+custom_names))
+        datasets=excel_multisheet.normalize_multisheet_datasets(filtered,dynamic_fields=dyn)
+        # Apply studio field values onto INDEX rows so dynamic classification outputs populate cleanly.
+        if studio_cfg.get("fields"):
+            datasets["index_rows"]=classification_studio.apply_studio_fields(datasets["index_rows"],studio_cfg)
+        return datasets
+    def multisheet_plan(self, query):
+        filters=json.loads(query.get("filters","{}")) if isinstance(query.get("filters"),str) else (query.get("filters") or {})
+        datasets=self.multisheet_datasets(query.get("q",""),query.get("column",""),query.get("sort",""),query.get("desc")=="1",filters)
+        preflight=excel_multisheet.capacity_preflight(datasets,target_fn=excel_target)
+        token=preview_token(self,dict(query,mode="multisheet"),datasets["index_fields"])
+        return {
+            "run":self.approved()["run_id"],
+            "preview":token,
+            "include_explorer":query.get("explorer")=="1",
+            "index_rows":len(datasets["index_rows"]),
+            "revision_rows":len(datasets["revision_rows"]),
+            "transaction_rows":len(datasets["transaction_rows"]),
+            "index_fields":datasets["index_fields"],
+            "preflight":preflight,
+            "links":link_summary(datasets["transaction_rows"],datasets["transaction_fields"]),
+            "exceptions":link_exceptions(datasets["transaction_rows"],datasets["transaction_fields"],excel_target),
+            "date_exceptions":date_exceptions(datasets["transaction_rows"],datasets["transaction_fields"]),
+        }
+    def multisheet_export(self, query):
+        filters=json.loads(query.get("filters","{}")) if isinstance(query.get("filters"),str) else (query.get("filters") or {})
+        datasets=self.multisheet_datasets(query.get("q",""),query.get("column",""),query.get("sort",""),query.get("desc")=="1",filters)
+        expected=preview_token(self,dict(query,mode="multisheet"),datasets["index_fields"])
+        if not hmac.compare_digest(query.get("preview",""),expected):
+            raise ValueError("Export preview changed; preview the current snapshot, configuration and filters again.")
+        preflight=excel_multisheet.capacity_preflight(datasets,target_fn=excel_target)
+        include_explorer=query.get("explorer")=="1"
+        if not preflight["fits_single_workbook"]:
+            if query.get("partition")!="confirmed" or query.get("run")!=self.approved()["run_id"]:
+                raise ValueError("Confirm partitioning for the current approved snapshot.")
+            data=excel_multisheet.partition_multisheet_export(
+                datasets,
+                target_fn=excel_target,
+                snapshot_id=self.approved()["run_id"],
+                include_explorer=include_explorer,
+                owner_confirmed=True,
+            )
+            _append_log(self.state,{"event":"MULTISHEET_EXPORT_PARTITIONED","at":utc_now(),"run_id":self.approved()["run_id"],"rows":len(datasets["transaction_rows"])})
+            return data,"application/zip","NMDC_DOCUMENT_INDEX_PARTS.zip"
+        data=excel_multisheet.build_multisheet_workbook(
+            datasets,
+            target_fn=excel_target,
+            include_explorer=include_explorer,
+        )
+        _append_log(self.state,{"event":"MULTISHEET_EXPORT_CREATED","at":utc_now(),"run_id":self.approved()["run_id"],"documents":len(datasets["index_rows"]),"revisions":len(datasets["revision_rows"]),"events":len(datasets["transaction_rows"]),"explorer":include_explorer})
+        return data,"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","NMDC_DOCUMENT_INDEX.xlsx"
 
 def server_for(app):
     class Handler(BaseHTTPRequestHandler):
@@ -977,6 +1036,10 @@ def server_for(app):
                     if path=="/api/custom-fields":return self.send(200,app.custom_fields())
                     if path=="/api/project-mappings":return self.send(200,app.project_mappings())
                     if path=="/api/history":return self.send(200,build_history_rows(app.state)[-500:])
+                    if path=="/api/export-multisheet-plan":return self.send(200,app.multisheet_plan(q))
+                    if path=="/api/export-multisheet":
+                        data,ctype,fname=app.multisheet_export(q)
+                        return self.send(200,data,ctype,fname)
                     if path in ("/api/index","/api/export","/api/export-plan"):
                         scope=q.get("scope","events");filters=json.loads(q.get("filters","{}"))
                         if path=="/api/index":
