@@ -301,9 +301,10 @@ class App:
         self.idle(); self.require_clean_review(); self.require_supported_scan_scope()
         self.cancel.clear()
         studio_at_start=self.classification_studio_config()
+        custom_at_start=self.custom_fields()
         new_search=self.settings.get("workflow_mode")=="new"
         full=bool(full or new_search)
-        was_dirty=bool(self.settings.get("requires_rescan")) or studio_at_start!=self.approved_studio_config()
+        was_dirty=bool(self.settings.get("requires_rescan")) or studio_at_start!=self.approved_studio_config() or custom_at_start!=self.approved_custom_fields()
         self.settings["requires_rescan"]=True;self.save_settings()
         try:
             src=self.source(); extra_roots=self.additional_source_roots()
@@ -329,7 +330,8 @@ class App:
                     proof_state={"after":None,"input_proof":False,"requires_rescan":False}
                     def pre_publish(stage_dir,summary):
                         _write_json_atomic(stage_dir / "classification_studio.json", studio_at_start)
-                        if self.classification_studio_config()!=studio_at_start:
+                        _write_json_atomic(stage_dir / "custom_fields.json", custom_at_start)
+                        if self.classification_studio_config()!=studio_at_start or self.custom_fields()!=custom_at_start:
                             proof_state["requires_rescan"]=True
                         try:
                             after=unchanged.inputs(src,self.config,build,extra_roots)
@@ -400,14 +402,14 @@ class App:
                 if r.get("Document Link"):
                     r["Document Link"] = resolve_document_target(r["Document Link"], original_rel, workbook_root)
             if scope=="documents":
-                custom_fields.enrich(rows,self.custom_fields())
+                custom_fields.enrich(rows,self.approved_custom_fields())
             views[scope]=rows
         return views[scope]
     def view_fields(self,scope,rows=None):
         fields=ordered_fields(self.view(scope) if rows is None else rows,scope)
         if scope=="documents":
             studio_cols=[str(f.get("heading") or f.get("name")) for f in sorted(self.approved_studio_config().get("fields",[]),key=lambda x:int(x.get("position",100))) if f.get("enabled",True)]
-            fields=list(dict.fromkeys(fields+[f["Field Name"] for f in self.custom_fields()["fields"]]+studio_cols))
+            fields=list(dict.fromkeys(fields+[f["Field Name"] for f in self.approved_custom_fields()["fields"]]+studio_cols))
         return fields
     def query_page(self,scope,query="",column="",sort="",desc=False,filters=None,page=0,group=""):
         rows=self.view(scope);models=self.cache["models"]
@@ -829,7 +831,11 @@ class App:
         if pinned!=self.classification_studio_config():
             raise ValueError("Classification configuration changed; restage before approval.")
         review=validated_review(self.state,p["run"],required=True)
-        if not fresh and pinned!=self.approved_studio_config() and any(not c["accept"] for c in review.get("choices",{}).values()):
+        derived_path=stage_dir/"custom_fields.json"
+        derived=read_json(derived_path,None) if derived_path.is_file() else None
+        if derived is not None and derived!=self.custom_fields():
+            raise ValueError("Derived field configuration changed; restage before approval.")
+        if not fresh and (pinned!=self.approved_studio_config() or (derived is not None and derived!=self.approved_custom_fields())) and any(not c["accept"] for c in review.get("choices",{}).values()):
             raise ValueError("Classification configuration changed with deferred contributions; resolve or retain the previous configuration before approval.")
         if pinned.get("fields"):
             _,_,merged=merge_deferred_files(self.state,stage_dir,review)
@@ -967,14 +973,23 @@ class App:
         return result
     def custom_fields(self):
         return custom_fields.validate(read_json(self.config/"custom_fields.json",{"fields":[],"mappings":[]}),list(OUTPUT_FIELDS)+[k for fields in CORE.values() for k in fields])
+    def approved_custom_fields(self):
+        run=self.approved().get("run_id","")
+        path=self.state/"approved"/"versions"/run/"custom_fields.json"
+        # Preserve V1/legacy presentation behavior for snapshots with no V2 pin.
+        if not run or not path.is_file():return self.custom_fields()
+        return custom_fields.validate(read_json(path,{}),list(OUTPUT_FIELDS)+[k for fields in CORE.values() for k in fields])
     def save_custom_fields(self,body):
-        self.idle()
+        self.idle();self.require_clean_review()
         payload=custom_fields.validate(body,list(OUTPUT_FIELDS)+[k for fields in CORE.values() for k in fields])
         path=self.config/"custom_fields.json"
         if path.exists():
             history=self.root/"config-history";history.mkdir(exist_ok=True)
             shutil.copy2(path,history/("custom_fields-"+secrets.token_hex(8)+".json"))
         _write_json_atomic(path,payload)
+        run=self.approved().get("run_id","")
+        if run and (self.state/"approved"/"versions"/run/"custom_fields.json").is_file():
+            self.settings["requires_rescan"]=True;self.save_settings()
         self.invalidate()
         _append_log(self.state,{"event":"CUSTOM_FIELDS_SAVED","at":utc_now(),"fields":len(payload["fields"]),"mappings":len(payload["mappings"])})
         return payload
@@ -1122,20 +1137,18 @@ class App:
         fields=self.view_fields("events",events)
         filtered=apply_filters(filter_rows(events,q,column,sort,desc),filters or {},fields)
         studio_cfg=self.approved_studio_config()
-        cf_cfg=self.custom_fields()
+        cf_cfg=self.approved_custom_fields()
         dyn_headings=[f.get("heading") or f.get("name","") for f in sorted(studio_cfg.get("fields",[]),key=lambda f:int(f.get("position",100))) if f.get("enabled",True) and f.get("include_excel",True) and (f.get("heading") or f.get("name"))]
         custom_names=[f.get("Field Name","") for f in cf_cfg.get("fields",[]) if f.get("Enabled?",True) and f.get("Field Name")]
         dyn=list(dict.fromkeys(dyn_headings+custom_names))
         datasets=excel_multisheet.normalize_multisheet_datasets(filtered,dynamic_fields=dyn)
-        if cf_cfg.get("fields"):
-            datasets["index_rows"]=custom_fields.enrich(datasets["index_rows"],cf_cfg)
-        if studio_cfg.get("fields"):
+        if cf_cfg.get("fields") or studio_cfg.get("fields"):
             # Reuse the approved document evaluation, including validated manual
             # decisions, rather than evaluating against a differently shaped export row.
             approved_values={str(r.get("Global Document Key") or r.get("Global_Document_Key")):r for r in self.view("documents")}
             for row in datasets["index_rows"]:
                 source=approved_values.get(str(row.get("Global_Document_Key")), {})
-                for heading in dyn_headings:
+                for heading in dyn:
                     row[heading]=source.get(heading,"")
         return datasets
     def multisheet_schema(self,datasets,request=None,*,allow_stale=False):
