@@ -529,110 +529,193 @@ async function renderClassification(s, seq) {
   if (classTab === "studio") {
     const data = await api("/api/classification/studio");
     if (seq !== sequence) return;
-    const st = data.studio || { fields: [], lists: [] };
+    const st = data.studio || { fields: [], search_lists: [], decisions: {} };
+    const sourceFields = ["Document Title", "Document No.", "Company Document No.", "Source Sheet",
+      "Source File", "Source Family", "Project No.", "Discipline", "Category", "Subcategory",
+      "Latest Revision", "Latest Event Date", "Latest Event Status"];
+    const options = sourceFields.map(x => [x, x]);
+    const methods = [["search_list","Find names from a list"],["conditional_rules","Recognize words and assign a value"],
+      ["pattern","Extract part of text"],["direct","Copy existing information"],["derived","Calculate from existing information"],
+      ["manual","Enter values myself"],["combined","Combine search list with conditions"]];
+    const operators = [["CONTAINS_ANY","Contains any of (OR)"],["CONTAINS_ALL","Contains all of (AND)"],
+      ["CONTAINS_NONE","Contains none of"],["EQUALS_ANY","Equals any of"],["STARTS_WITH_ANY","Starts with any of"],["ENDS_WITH_ANY","Ends with any of"]];
+    const clone = x => JSON.parse(JSON.stringify(x));
+    const newCondition = () => ({field:"Document Title",operator:"CONTAINS_ANY",terms:[]});
+    const newRule = () => ({enabled:true,priority:10,logic:"AND",assigned_value:"",conditions:[newCondition()],exclusions:[]});
+    const rerender = () => render().catch(e => notice(e.message));
+    const openWizard = (field, step=1) => {
+      wizardState = {step, maxStep:field ? 6 : 1, selectedRule:0, studio:clone(st),
+        field:field ? clone(field) : {id:"fld-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,7),
+          name:"",heading:"",method:"conditional_rules",search_fields:["Document Title"],requirement:"optional",
+          enabled:true,include_excel:true,position:100,blank_display:"",rules:[newRule()]}};
+      rerender();
+    };
     const c = card("Dynamic classifications (" + (st.fields?.length || 0) + ")");
+    c.append(el("p","Choose a classification to edit its detection or review the values. Changes remain draft until restaging and approval.","muted"));
     const bar = toolbar(c);
-    bar.append(
-      button("+ Add Classification (6-stage wizard)", () => {
-        wizardState = {
-          step: 1,
-          field: {
-            id: "fld-" + Date.now().toString(36),
-            name: "",
-            heading: "",
-            method: "conditional_rules",
-            source_fields: ["Document Title"],
-            requirement: "optional",
-            enabled: true,
-            blank_representation: "",
-            rules: [{
-              enabled: true,
-              priority: 10,
-              logic: "ALL",
-              assigned_value: "",
-              conditions: [{ field: "Document Title", operator: "CONTAINS_ANY", terms: [] }],
-              exclusions: [],
-            }],
-          },
-        };
-        render();
-      }, "primary"),
-      button("Save Studio Configuration", async () => {
-        await api("/api/classification/studio", st);
-        notice("Classification Studio configuration saved.");
-        await render();
-      })
-    );
-
+    bar.append(button("+ Add Classification (6-stage wizard)", () => openWizard(null), "primary"));
     if (st.fields?.length) {
-      table(c, st.fields.map(f => ({
-        Name: f.name,
-        Method: f.method,
-        Completeness: f.requirement || "optional",
-        "Excel Heading": f.heading || f.name,
-        "Enabled": f.enabled === false ? "No" : "Yes",
-      })), ["Name", "Method", "Completeness", "Excel Heading", "Enabled"]);
-    } else {
-      c.append(el("p", "No dynamic classifications defined yet. Use the 6-stage wizard to add Search Lists, REV24 Conditional Rules, Pattern Extraction, Direct, Derived, Manual, or Combined fields.", "muted"));
-    }
+      const summaries = new Map((data.summaries || []).map(x => [x.field_id,x]));
+      const rows = st.fields.map(f => ({...f, found:summaries.get(f.id)?.found ?? 0,
+        review:summaries.get(f.id)?.blocking_count ?? 0, blanks:summaries.get(f.id)?.valid_blanks ?? 0}));
+      const host=el("div"); c.append(host);
+      window.NmdcGrid.create(host,{rows,rowId:r=>r.id,selectable:false,reorderable:true,
+        columns:[{key:"name",label:"Classification"},{key:"found",label:"Found"},{key:"review",label:"Blocking"},
+          {key:"blanks",label:"Valid blanks"},{key:"heading",label:"Excel heading"}],
+        renderDetail:(detail,f)=>{
+          const actions=toolbar(detail);
+          actions.append(button("Edit detection",()=>openWizard(f,3)),button("Review values",()=>openWizard(f,5),"primary"),
+            button("Edit Excel output",()=>openWizard(f,6)),
+            button("Duplicate",()=>{const copy=clone(f);copy.id="fld-"+Date.now().toString(36);copy.name+=" copy";copy.heading=copy.name;openWizard(copy,1);}),
+            button("Remove field",async()=>{
+              if(!confirm("Remove this classification from the next proposed index? The approved version stays unchanged."))return;
+              const draft=clone(st);draft.fields=draft.fields.filter(x=>x.id!==f.id);
+              if(draft.decisions)delete draft.decisions[f.id];
+              await api("/api/classification/studio",draft);await render();
+            }));
+        }});
+    } else c.append(el("p","No dynamic classifications defined yet.","muted"));
+    if (!wizardState) return;
 
-    if (wizardState) {
-      const w = card("Classification Wizard — Step " + wizardState.step + " of 6");
-      const f = wizardState.field;
-      const stages = ["1. Define", "2. Detection", "3. Configure", "4. Requirements", "5. Preview & Review", "6. Excel Output"];
-      tabsBar(w, stages.map((lbl, idx) => [String(idx + 1), lbl]), String(wizardState.step), v => { wizardState.step = Number(v); render(); });
-      if (wizardState.step === 1) {
-        const nameInp = el("input"); nameInp.placeholder = "Classification name"; nameInp.value = f.name || ""; nameInp.oninput = () => { f.name = nameInp.value; };
-        w.append(el("label", "Name"), nameInp);
-      } else if (wizardState.step === 2) {
-        w.append(el("label", "Detection method"), select([
-          ["search_list", "Search List"],
-          ["conditional_rules", "Conditional Rules (REV24)"],
-          ["pattern", "Pattern Extraction"],
-          ["direct", "Direct Field Copy"],
-          ["derived", "Derived / Formula"],
-          ["manual", "Manual Entry"],
-          ["combined", "Combined"],
-        ], f.method || "conditional_rules", v => { f.method = v; }));
-      } else if (wizardState.step === 3) {
-        const r0 = (f.rules && f.rules[0]) || { enabled: true, priority: 10, logic: "ALL", assigned_value: "", conditions: [{ field: "Document Title", operator: "CONTAINS_ANY", terms: [] }], exclusions: [] };
-        const c0 = (r0.conditions && r0.conditions[0]) || { field: "Document Title", operator: "CONTAINS_ANY", terms: [] };
-        r0.conditions = [c0];
-        f.rules = [r0];
-        const opSel = select([
-          ["CONTAINS_ANY", "CONTAINS_ANY"], ["CONTAINS_ALL", "CONTAINS_ALL"], ["CONTAINS_NONE", "CONTAINS_NONE"],
-          ["EQUALS_ANY", "EQUALS_ANY"], ["STARTS_WITH_ANY", "STARTS_WITH_ANY"], ["ENDS_WITH_ANY", "ENDS_WITH_ANY"],
-        ], c0.operator || "CONTAINS_ANY", v => { c0.operator = v; });
-        const termsInp = el("input"); termsInp.placeholder = "Keywords (comma separated)"; termsInp.value = (c0.terms || []).join(", ");
-        termsInp.oninput = () => { c0.terms = termsInp.value.split(",").map(x => x.trim()).filter(Boolean); };
-        const resInp = el("input"); resInp.placeholder = "Assigned value"; resInp.value = r0.assigned_value || ""; resInp.oninput = () => { r0.assigned_value = resInp.value; };
-        w.append(el("label", "Operator"), opSel, el("label", "Keywords"), termsInp, el("label", "Assigned value"), resInp);
-      } else if (wizardState.step === 4) {
-        w.append(el("label", "Completeness policy"), select([
-          ["optional", "Optional"], ["conditional", "Conditional"], ["required", "Required (blocks approval if missing)"],
-        ], f.requirement || "optional", v => { f.requirement = v; }));
-      } else if (wizardState.step === 5) {
-        const prevBox = el("div");
-        w.append(button("Run Live Preview on Approved Documents", async () => {
-          const res = await api("/api/classification/preview", { field: f });
-          prevBox.replaceChildren(el("p", "Matched: " + (res.found ?? 0) + " / " + (res.applicable ?? 0) + " · Missing required: " + (res.missing_required ?? 0) + " · Conflicts: " + (res.conflicts ?? 0)));
-        }, "primary"), prevBox);
-      } else if (wizardState.step === 6) {
-        const hInp = el("input"); hInp.placeholder = "Excel column heading"; hInp.value = f.heading || f.name || ""; hInp.oninput = () => { f.heading = hInp.value; };
-        w.append(el("label", "Excel Output Heading"), hInp);
-      }
-      const wBar = toolbar(w);
-      if (wizardState.step > 1) wBar.append(button("← Back", () => { wizardState.step--; render(); }));
-      if (wizardState.step < 6) wBar.append(button("Next →", () => { wizardState.step++; render(); }, "primary"));
-      else wBar.append(button("Finish & Save Classification", async () => {
-        st.fields = [...(st.fields || []).filter(x => x.id !== f.id), f];
-        await api("/api/classification/studio", st);
-        wizardState = null;
-        notice("Classification saved.");
-        await render();
-      }, "primary"));
-      wBar.append(button("Cancel Wizard", () => { wizardState = null; render(); }));
+    const w=card("Classification Wizard — Step "+wizardState.step+" of 6");
+    const state=wizardState, f=state.field, draft=state.studio;
+    draft.search_lists ||= [];draft.decisions ||= {};f.rules ||= [];
+    const stages=["1. Define","2. Detection","3. Configure","4. Requirements","5. Preview & Review","6. Excel Output"];
+    const nav=tabsBar(w,stages.map((label,i)=>[String(i+1),label]),String(state.step),v=>{state.step=Number(v);rerender();});
+    [...nav.children].forEach((b,i)=>{b.disabled=i+1>state.maxStep; if(b.disabled)b.title="Complete earlier steps first.";});
+    function textInput(parent,label,value,onChange,placeholder="") {
+      const inp=el("input");inp.value=value??"";inp.placeholder=placeholder||label;inp.oninput=()=>onChange(inp.value);
+      parent.append(el("label",label),inp);return inp;
     }
+    function sourcePicker(parent) {
+      parent.append(el("label","Search within these extracted fields"));
+      f.search_fields ||= ["Document Title"];
+      const row=toolbar(parent);
+      for(const field of sourceFields){
+        const cb=el("input");cb.type="checkbox";cb.checked=f.search_fields.includes(field);
+        cb.onchange=()=>{f.search_fields=cb.checked?[...new Set([...f.search_fields,field])]:f.search_fields.filter(x=>x!==field);};
+        const label=el("label"," "+field);label.prepend(cb);row.append(label);
+      }
+    }
+    function conditionEditor(parent,conditions,title,optional=false) {
+      const host=optional?el("details"):el("div");
+      if(optional)host.append(el("summary",title));else host.append(el("h4",title));
+      parent.append(host);
+      conditions.forEach((cond,i)=>{
+        const line=toolbar(host);
+        line.append(select(options,cond.field||"Document Title",v=>cond.field=v),
+          select(operators,cond.operator||"CONTAINS_ANY",v=>cond.operator=v));
+        const inp=el("textarea");inp.rows=2;inp.placeholder="Keywords (comma separated)";
+        inp.value=Array.isArray(cond.terms)?cond.terms.join(", "):cond.terms||"";
+        inp.oninput=()=>cond.terms=inp.value.split(/[,;\r\n]+/).map(x=>x.trim()).filter(Boolean);
+        line.append(inp,button("Remove condition",()=>{conditions.splice(i,1);rerender();}));
+      });
+      host.append(button("+ Add condition",()=>{conditions.push(newCondition());rerender();}));
+    }
+    function rulesEditor(parent,combined=false) {
+      if(!combined&&!f.rules.length)f.rules.push(newRule());
+      const t=el("table"), head=el("thead"), hr=el("tr");
+      for(const label of ["Enabled",combined?"Gate":"Assign value","Keywords","Priority",""])hr.append(el("th",label));
+      head.append(hr);t.append(head);
+      const body=el("tbody");
+      f.rules.forEach((r,i)=>{
+        const tr=el("tr"), check=el("input");check.type="checkbox";check.checked=r.enabled!==false;
+        check.onchange=()=>{r.enabled=check.checked;};
+        const td=el("td");td.append(check);
+        const n=(r.conditions||[]).reduce((a,c)=>a+(Array.isArray(c.terms)?c.terms.length:0),0);
+        const action=el("td");action.append(button("Edit",()=>{state.selectedRule=i;rerender();}));
+        tr.append(td,el("td",combined?"Condition "+(i+1):r.assigned_value||"(Not set)"),el("td",String(n)),el("td",String(r.priority??10)),action);
+        body.append(tr);
+      });
+      t.append(body);const wrap=el("div",undefined,"scroll");wrap.append(t);parent.append(wrap,
+        button("+ Add rule",()=>{const r=newRule();r.priority=(f.rules.length+1)*10;f.rules.push(r);state.selectedRule=f.rules.length-1;rerender();}));
+      if(!f.rules.length)return;
+      const i=Math.max(0,Math.min(state.selectedRule,f.rules.length-1)),r=f.rules[i];state.selectedRule=i;
+      const editor=card("Rule "+(i+1),parent);r.conditions||=[];r.exclusions||=[];
+      if(!combined)textInput(editor,"Assign value",r.assigned_value,v=>r.assigned_value=v,"Assigned value");
+      editor.append(el("label","Match conditions"),select([["AND","All conditions (AND)"],["OR","Any condition (OR)"]],r.logic==="OR"?"OR":"AND",v=>r.logic=v));
+      conditionEditor(editor,r.conditions,"When");
+      conditionEditor(editor,r.exclusions,"Advanced exclusions",true);
+      const controls=toolbar(editor);
+      function move(delta){const j=i+delta;if(j<0||j>=f.rules.length)return;[f.rules[i],f.rules[j]]=[f.rules[j],f.rules[i]];f.rules.forEach((x,k)=>x.priority=(k+1)*10);state.selectedRule=j;rerender();}
+      controls.append(button("Move up",()=>move(-1)),button("Move down",()=>move(1)),button("Delete rule",()=>{f.rules.splice(i,1);state.selectedRule=0;rerender();}));
+      if(!combined)editor.append(el("label","When rules disagree"),select([["flag","Flag conflict for review"],["first_priority","First matching rule by priority"]],f.conflict_mode||"flag",v=>f.conflict_mode=v));
+    }
+    function listEditor(parent) {
+      parent.append(el("label","Reusable search list"),select([["","Choose a list"],...draft.search_lists.map(l=>[l.id,l.name])],f.search_list_id||"",v=>{f.search_list_id=v;rerender();}));
+      parent.append(button("+ New search list",()=>{const id="list-"+Date.now().toString(36);draft.search_lists.push({id,name:f.name||"New list",items:[]});f.search_list_id=id;rerender();}));
+      const list=draft.search_lists.find(l=>l.id===f.search_list_id);
+      if(list){
+        textInput(parent,"List name",list.name,v=>list.name=v);
+        const input=el("textarea");input.rows=7;input.placeholder="SEP-650 | SEP 650, SEP650";
+        input.value=list.items.map(r=>r.canonical+(r.aliases?.length?" | "+r.aliases.join(", "):"")).join("\n");
+        input.oninput=()=>{list.items=input.value.split(/\r?\n/).map(line=>{
+          const parts=line.split(/[|\t]/);return {canonical:parts.shift().trim(),aliases:parts.join(",").split(/[,;]+/).map(x=>x.trim()).filter(Boolean)};
+        }).filter(x=>x.canonical);};
+        parent.append(el("p","One official name per line, followed by | and aliases. Paste rows from Excel or type them directly.","muted"),input);
+      }
+      sourcePicker(parent);
+    }
+    if(state.step===1)textInput(w,"Name",f.name,v=>f.name=v,"Classification name");
+    else if(state.step===2)w.append(el("label","Detection method"),select(methods,f.method,v=>{f.method=v;if(v==="combined"&&f.rules.length===1&&!f.rules[0].assigned_value)f.rules=[];rerender();}));
+    else if(state.step===3){
+      if(f.method==="search_list"||f.method==="combined")listEditor(w);
+      if(f.method==="conditional_rules"||f.method==="combined")rulesEditor(w,f.method==="combined");
+      if(f.method==="pattern"){
+        f.pattern_name||="diameter";w.append(el("label","Text pattern"),select([["diameter","Pipeline diameter"],["doc_code","Document code"],["year","Year"],["revision","Revision"]],f.pattern_name,v=>f.pattern_name=v));sourcePicker(w);
+      }
+      if(f.method==="direct"||f.method==="derived"){
+        f.source_field||="Document Title";w.append(el("label","Extracted information"),select(options,f.source_field,v=>f.source_field=v));
+        if(f.method==="derived"){f.derived_op||="trim";w.append(el("label","Calculation"),select([["trim","Trim spaces"],["uppercase","Uppercase"],["lowercase","Lowercase"],["year","Year"],["month","Month"],["prefix","First characters"],["suffix","Last characters"]],f.derived_op,v=>{f.derived_op=v;rerender();}));if(["prefix","suffix"].includes(f.derived_op))textInput(w,"Number of characters",f.derived_arg||4,v=>f.derived_arg=v);}
+      }
+      if(f.method==="manual")w.append(el("p","Enter verified values in the Preview & Review step."));
+    }else if(state.step===4){
+      w.append(el("label","When is a value required?"),select([["optional","Optional"],["conditional","Required when conditions apply"],["required","Always required"]],f.requirement||"optional",v=>{f.requirement=v;rerender();}));
+      if(f.requirement==="conditional"){f.applicability_conditions||=[];conditionEditor(w,f.applicability_conditions,"Required when all of these conditions apply");}
+    }else if(state.step===5){
+      const prevBox=el("div");
+      const runPreview=async()=>{
+        const res=await api("/api/classification/preview",{field:f,studio:draft});
+        prevBox.replaceChildren(el("p","Matched: "+res.found+" / "+res.applicable+" · Missing required: "+res.missing_required+" · Valid blanks: "+res.valid_blanks+" · Conflicts: "+res.conflicts+" · Stale: "+res.stale_decisions));
+        const host=el("div");prevBox.append(host);
+        const grid=window.NmdcGrid.create(host,{rows:res.rows||[],rowId:r=>r.doc_key,reorderable:true,
+          columns:[{key:"document_no",label:"Document"},{key:"document_title",label:"Title"},{key:"value",label:"Proposed value"},{key:"status",label:"Status"}],
+          renderDetail:(detail,r)=>detail.append(el("p",(r.evidence||[]).join(" · ")||"No matching evidence"),el("p",r.source_file||"","muted"))});
+        const actions=toolbar(prevBox);
+        const apply=async(action)=>{
+          const ids=grid.getChecked();if(!ids.size)throw Error("Check at least one document.");
+          const selected=res.rows.filter(r=>ids.has(r.doc_key));
+          if(action==="accept_blank"&&(f.requirement==="required"||selected.some(r=>r.status==="MISSING_REQUIRED")))throw Error("Required applicable values cannot be blank.");
+          let value="";if(action==="assign"){value=prompt("Verified value","")||"";if(!value.trim())return;}
+          let reason="";if(action!=="reopen"){reason=prompt("Reason / source evidence","")||"";if(!reason.trim())return;}
+          const decisions=draft.decisions[f.id]||={};
+          for(const row of selected){if(action==="reopen")delete decisions[row.doc_key];else decisions[row.doc_key]={action,value,reason,fingerprint:row.fingerprint};}
+          await runPreview();
+        };
+        actions.append(button("Assign value",()=>apply("assign")),button("Accept valid blank",()=>apply("accept_blank")),button("Reopen decision",()=>apply("reopen")));
+      };
+      w.append(button("Run Live Preview",runPreview,"primary"),prevBox);
+    }else if(state.step===6){
+      textInput(w,"Excel Output Heading",f.heading||f.name,v=>f.heading=v,"Excel column heading");
+      const cb=el("input");cb.type="checkbox";cb.checked=f.include_excel!==false;cb.onchange=()=>f.include_excel=cb.checked;
+      const label=el("label"," Include in standard Excel output");label.prepend(cb);w.append(label);
+      textInput(w,"Column position",f.position??100,v=>f.position=Number(v));
+      w.append(el("label","Represent accepted blank as"),select([["","Blank"],["N/A","N/A"],["—","Dash"]],f.blank_display||"",v=>f.blank_display=v));
+    }
+    const wBar=toolbar(w);
+    if(state.step>1)wBar.append(button("← Back",()=>{state.step--;rerender();}));
+    if(state.step<6)wBar.append(button("Next →",()=>{
+      if(state.step===1&&!String(f.name||"").trim())throw Error("Enter a classification name.");
+      if(state.step===3&&["search_list","combined"].includes(f.method)&&!draft.search_lists.find(l=>l.id===f.search_list_id&&l.items.length))throw Error("Create or choose a search list with at least one name.");
+      if(state.step===4&&f.requirement==="conditional"&&!f.applicability_conditions?.length)throw Error("Define when this field is required.");
+      state.step++;state.maxStep=Math.max(state.maxStep,state.step);rerender();
+    },"primary"));
+    else wBar.append(button("Finish & Save Classification",async()=>{
+      draft.fields=[...(draft.fields||[]).filter(x=>x.id!==f.id),f];
+      await api("/api/classification/studio",draft);wizardState=null;
+      notice("Classification saved as draft. Rescan and approve before Excel output changes.");await render();
+    },"primary"));
+    wBar.append(button("Cancel Wizard",()=>{wizardState=null;rerender();}));
     return;
   }
 
