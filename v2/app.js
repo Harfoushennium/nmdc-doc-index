@@ -787,9 +787,12 @@ async function renderClassification(s, seq) {
         const groupFields=[["source_family","Source family"],["project_no","Project"],["discipline","Discipline"],["category","Category"],["subcategory","Subcategory"],["value","Proposed value"],["status","Review status"],["impact","Change impact"]];
         const hierarchy=["source_family","project_no","discipline","category","subcategory"];
         let visibleRows=allRows,groupKey=state.previewGroup||"status",groupValue=state.previewValue??null,groupPath=state.previewPath||[];
+        let dragging=null;
         const groupSelect=select([["hierarchy","Classification hierarchy"],...groupFields],groupKey,v=>{groupKey=v;groupValue=null;groupPath=[];state.previewGroup=v;state.previewValue=null;state.previewPath=[];drawGroups();applyFilter();});
         groupBar.append(el("label","Group by"),groupSelect,button("Show all",()=>{groupValue=null;groupPath=[];state.previewValue=null;state.previewPath=[];drawGroups();applyFilter();}));
         const grid=window.NmdcGrid.create(host,{rows:allRows,rowId:r=>r.doc_key,reorderable:true,
+          onRowDrag:(event,ids)=>{dragging=ids;event.dataTransfer?.setData("application/x-nmdc-classification-rows","checked");if(event.dataTransfer)event.dataTransfer.effectAllowed="copy";},
+          onRowDragEnd:()=>{dragging=null;},
           columns:[{key:"document_no",label:"Document"},{key:"document_title",label:"Title"},{key:"project_no",label:"Project"},{key:"previous_value",label:"Approved value"},{key:"value",label:"Proposed value"},{key:"impact",label:"Impact"},{key:"status",label:"Status"}],
           renderDetail:(detail,r)=>detail.append(el("p",(r.evidence||[]).join(" · ")||"No matching evidence"),el("p",r.source_file||"","muted"))});
         function drawGroups(){
@@ -816,6 +819,19 @@ async function renderClassification(s, seq) {
           const entries=[...groups.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
           const groupPick=select([["","All groups"],...entries.map(([k,n],i)=>[String(i+1),(k||"(Blank)")+" ("+n+")"])],groupValue===null?"":String(entries.findIndex(([k])=>k===groupValue)+1),v=>{groupValue=v?entries[Number(v)-1][0]:null;state.previewValue=groupValue;applyFilter();});
           filterBox.append(groupPick);
+          if(groupKey==="value"){
+            const targets=toolbar(filterBox);targets.append(el("span","Drag selected documents to a value, or use Assign value:","muted"));
+            for(const [value,n] of entries.filter(([v])=>v.trim()).slice(0,30)){
+              const target=button(value+" ("+n+")",()=>apply("assign",value));
+              target.title="Assign this value to checked visible documents";
+              target.ondragover=event=>{if(dragging?.length)event.preventDefault();};
+              target.ondrop=event=>{
+                event.preventDefault();
+                if(event.dataTransfer?.getData("application/x-nmdc-classification-rows")!=="checked"||!dragging?.length)return;
+                const ids=[...dragging];dragging=null;apply("assign",value,ids).catch(e=>notice(e.message));
+              };targets.append(target);
+            }
+          }
         }
         function applyFilter(){
           visibleRows=groupKey==="hierarchy"?allRows.filter(r=>groupPath.every((v,i)=>String(r[hierarchy[i]]??"")===v)):groupValue===null?allRows:allRows.filter(r=>String(r[groupKey]??"")===groupValue);
@@ -825,11 +841,11 @@ async function renderClassification(s, seq) {
         const count=el("span","","muted");groupBar.append(count);drawGroups();applyFilter();
         const actions=toolbar(prevBox);
         state.decisionUndo||=[];
-        const apply=async(action)=>{
-          const ids=grid.getChecked();
-          const selected=grid.visibleRows().filter(r=>ids.has(r.doc_key));if(!selected.length)throw Error("Check at least one visible document.");
+        const apply=async(action,presetValue=null,dragIds=null)=>{
+          const ids=dragIds?new Set(dragIds):grid.getChecked();
+          const selected=grid.visibleRows().filter(r=>ids.has(r.doc_key));if(!selected.length)throw Error("Select at least one visible document.");
           if(action==="accept_blank"&&["required","conditional"].includes(f.requirement)&&selected.some(r=>r.applicable))throw Error("Required applicable values cannot be blank.");
-          let value="";if(action==="assign"){value=prompt("Verified value","")||"";if(!value.trim())return;}
+          let value="";if(action==="assign"){value=presetValue??(prompt("Verified value","")||"");if(!value.trim())return;}
           let reason="";if(action!=="reopen"){reason=prompt("Reason / source evidence","")||"";if(!reason.trim())return;}
           draft.decisions||={};
           const decisions=draft.decisions[f.id]||={};
