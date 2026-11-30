@@ -1485,7 +1485,15 @@ def server_for(app):
                     elif path=="/api/index-view":result=app.save_view(body)
                     elif path=="/api/backup":result=app.backup("Manual recovery snapshot")
                     elif path=="/api/cache-rebuild":result=app.rebuild_cache()
+                    elif path=="/api/support/preview":result=ai_support.preview_support_report(app,body)
+                    elif path=="/api/support/install-profile":
+                        result=ai_support.apply_profile_update(app,body)
+                        _append_log(app.state,{"event":"SUPPORT_PROFILE_INSTALLED","at":utc_now(),"report_id":result["report_id"]})
+                    elif path=="/api/support/verify-retry":
+                        result=ai_support.verify_support_retry(app,body)
+                        _append_log(app.state,{"event":"SUPPORT_RETRY_VERIFIED","at":utc_now(),"report_id":result["report_id"],"run_id":result["retry_evidence"]["run"]})
                     elif path=="/api/support/reports":
+                        if not body.get("preview_token"):raise ValueError("Inspect the privacy preview before generating the report.")
                         result=ai_support.create_support_report(app,body)
                         _append_log(app.state,{"event":"SUPPORT_REPORT_CREATED","at":utc_now(),"report_id":result["report_id"],"category":result["category"]})
                     elif path=="/api/support/reports/status":
