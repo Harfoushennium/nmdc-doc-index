@@ -189,6 +189,26 @@ def build_runtime_catalog(
     start = time.perf_counter()
     exact_groups, version_groups = assign_selection(workbooks, rules)
     owner_excluded_sources = sorted(apply_source_exclusions(workbooks, exclusions_path), key=str.casefold)
+    from .selection import _namespace
+    # Exact selected copies across different roots are ambiguous until the
+    # owner chooses the contribution. Do not silently duplicate them.
+    selected_by_hash = {}
+    for workbook in workbooks:
+        if workbook.get("selected_excluded_status") == "SELECTED":
+            selected_by_hash.setdefault(workbook["sha256"], []).append(workbook)
+    duplicate_flags = []
+    for group in selected_by_hash.values():
+        if len({_namespace(w) for w in group}) < 2:
+            continue
+        for workbook in group:
+            workbook["selected_excluded_status"] = "REVIEW_REQUIRED"
+            workbook["selection_exclusion_reason"] = "Identical workbook bytes selected across roots; choose the intended source."
+            duplicate_flags.append({
+                "level": "REVIEW", "code": "CROSS_ROOT_EXACT_DUPLICATE",
+                "source": workbook["relative_path"],
+                "message": workbook["selection_exclusion_reason"],
+                "recommended_action": "Exclude duplicate copies in Files, then restage.",
+            })
     discovery = classification_rows(workbooks, rules)
     enrich_profiles_with_classification(workbooks, discovery)
     write_outputs(workbooks, discovery, exact_groups, version_groups, profile_output_dir)
@@ -201,7 +221,7 @@ def build_runtime_catalog(
     for item in items:
         by_source.setdefault(item.source_file, []).append(item)
 
-    initial_flags: List[Mapping[str, Any]] = [_flag_from_review(row) for row in workbook_review]
+    initial_flags: List[Mapping[str, Any]] = [*duplicate_flags, *[_flag_from_review(row) for row in workbook_review]]
     selected_sources = {
         str(workbook.get("relative_path", ""))
         for workbook in workbooks
