@@ -40,7 +40,9 @@ def stage_proof(state,run,before,after,config):
     if actual!={k:v[:2] for k,v in after["source"].items()}:raise ValueError("Staged source hashes do not match actual inputs")
     if manifest.get("data_dir")!=after["data"] or manifest.get("parser_version")!=after["parser"]:raise ValueError("Staged source or parser identity mismatch")
     if manifest.get("active_source_roots",{"":manifest.get("data_dir")})!=after["source_roots"]:raise ValueError("Staged source scope changed")
-    if manifest.get("config_fingerprint")!=fingerprint_paths([config/"classification_rules.csv",config/"project_identity_overrides.csv"]):raise ValueError("Staged configuration fingerprint mismatch")
+    parser_config=config/"parser_profiles.json"
+    paths=[config/"classification_rules.csv",config/"project_identity_overrides.csv"]+([parser_config] if parser_config.is_file() else [])
+    if manifest.get("config_fingerprint")!=fingerprint_paths(paths):raise ValueError("Staged configuration fingerprint mismatch")
     if summary.get("review_flags") or summary.get("blocking_flags") or read(stage/"flags.json"):return False
     _write_json_atomic(stage/"input_proof.json",after)
     return True
