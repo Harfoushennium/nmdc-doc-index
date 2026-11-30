@@ -256,12 +256,13 @@ function openHelpModal() {
   overlay.id = "support-modal";
   const box = el("div", undefined, "card modal-box");
   box.append(el("h3", "Help / Report Issue (Privacy-Redacted)"));
-  box.append(el("p", "Generates a numbered SUPPORT_REPORTS package outside DATA and project root. Zero raw document rows, passwords, or auth tokens are included.", "muted"));
+  box.append(el("p", "Creates a local numbered report. No source workbooks are automatically collected. Review the report and remove confidential details before sharing.", "muted"));
   const cat = select([
     ["extraction_issue", "Extraction / Missing Rows"],
     ["classification_issue", "Classification / Rules"],
     ["excel_export_issue", "Excel Export / Updater"],
     ["ui_issue", "Desktop UI / Layout"],
+    ["performance_issue","Performance / Slow operation"],
     ["recovery_issue", "Backup / Recovery"],
     ["general_support", "General Support"],
   ], "general_support", () => {});
@@ -270,6 +271,7 @@ function openHelpModal() {
   const sumInp = el("textarea");
   sumInp.placeholder = "Describe what happened and what you expected";
   sumInp.rows = 4;
+  const expected=el("textarea");expected.placeholder="Expected result";expected.rows=2;
   const bar = toolbar(box);
   bar.append(
     button("Generate Support Report", async () => {
@@ -277,6 +279,7 @@ function openHelpModal() {
         category: cat.value,
         title: titleInp.value,
         summary: sumInp.value,
+        actual:sumInp.value,expected:expected.value,
         screen: page,
       });
       overlay.remove();
@@ -284,7 +287,7 @@ function openHelpModal() {
     }, "primary"),
     button("Cancel", () => overlay.remove())
   );
-  box.append(el("label", "Category"), cat, el("label", "Title"), titleInp, el("label", "Details"), sumInp, bar);
+  box.append(el("label", "Category"), cat, el("label", "Title"), titleInp, el("label", "Details"), sumInp,el("label","Expected result"),expected, bar);
   overlay.append(box);
   document.body.append(overlay);
 }
@@ -394,6 +397,7 @@ async function renderDashboard(s, seq) {
   // Project portfolio (R05)
   const portfolio = metrics?.portfolio?.projects || [];
   const portCard = card("Project Portfolio (" + portfolio.length + " projects)");
+  if(mode==="new")portCard.classList.add("faded");
   if (!portfolio.length) {
     portCard.append(el("p", "No approved project records yet.", "muted"));
   } else {
@@ -405,15 +409,10 @@ async function renderDashboard(s, seq) {
     const drawPort = () => {
       pHost.replaceChildren();
       const q = pSearch.value.trim().toLowerCase();
-      const filtered = q ? portfolio.filter(r => String(r.project_no || "").toLowerCase().includes(q)) : portfolio;
-      const flat = filtered.map(r => ({
-        Project: r.project_no,
-        Documents: r.documents,
-        Revisions: r.revisions,
-        Events: r.events,
-        "Main Groups": Object.entries(r.groups || {}).map(([k, v]) => k + ": " + v).join(" · "),
-      }));
-      table(pHost, flat, ["Project", "Documents", "Revisions", "Events", "Main Groups"]);
+      const filtered = q ? portfolio.filter(r => (String(r.project_no||"")+" "+String(r.project_name||"")).toLowerCase().includes(q)) : portfolio;
+      const groups=metrics.portfolio.main_groups||[];
+      const flat = filtered.map(r => ({"Project No.":r.project_no,"Project Name":r.project_name===r.project_no?"Not available":r.project_name,...Object.fromEntries(groups.map(g=>[g,r.groups?.[g]||0]))}));
+      table(pHost, flat, ["Project No.","Project Name",...groups]);
     };
     pSearch.oninput = drawPort;
     drawPort();
@@ -461,17 +460,35 @@ async function renderFiles(s, seq) {
   if (disc.files?.length && window.NmdcGrid) {
     const host = el("div");
     dCard.append(host);
-    window.NmdcGrid.create(host, {
-      rows: disc.files,
-      rowId: r => r.relative_path,
-      columns: [
-        { key: "relative_path", label: "Workbook" },
-        { key: "source_root", label: "Source Root" },
-        { key: "status", label: "Discovery Status" },
-        { key: "modified", label: "Modified Date" },
-        { key: "reason", label: "Notes" },
+    const eligible=r=>["READY","OWNER_EXCLUDED"].includes(r.status);
+    const initial=new Set(disc.files.filter(r=>eligible(r)&&r.included).map(r=>r.id));
+    const actions=toolbar(dCard);
+    let saveSelection, pending=false;
+    const updatePending=ids=>{
+      pending=ids.size!==initial.size||[...ids].some(id=>!initial.has(id));
+      scanBtn.disabled=pending;fullBtn.disabled=pending;
+      if(saveSelection)saveSelection.disabled=!pending;
+      if(pending)notice("Save the file selection before scanning.");
+    };
+    const grid=window.NmdcGrid.create(host, {
+      rows:disc.files,rowId:r=>r.id,canCheck:eligible,initialChecked:[...initial],reorderable:true,
+      columns:[
+        {key:"filename",label:"Workbook"},{key:"project",label:"Project"},{key:"group",label:"Main group"},
+        {key:"modified",label:"Modified date"},{key:"status",label:"Status"},{key:"relative_path",label:"Relative path"}
       ],
+      onCheckedChange:updatePending,
+      onDeleteKey:(ids,g)=>g.setChecked([...g.getChecked()].filter(id=>!ids.has(id))),
+      renderDetail:(detail,r)=>detail.append(el("p",r.source_root+" / "+r.relative_path),el("p",r.reason||"Ready"))
     });
+    saveSelection=button("Save file selection",async()=>{
+      const checked=grid.getChecked();
+      const choices=disc.files.filter(r=>eligible(r)&&checked.has(r.id)!==initial.has(r.id)).map(r=>({source:r.relative_path,include:checked.has(r.id),note:checked.has(r.id)?"":"Excluded using Files table; review existing contributions separately."}));
+      await api("/api/source-choice",{choices});notice("File selection saved. Run scan to stage the proposal.");await render();
+    },"primary");
+    saveSelection.disabled=true;
+    actions.append(button("Include selected",()=>grid.setChecked(new Set([...grid.getChecked(),...grid.getHighlighted()]))),
+      button("Exclude selected",()=>{const selected=grid.getHighlighted();grid.setChecked([...grid.getChecked()].filter(id=>!selected.has(id)));}),
+      button("Invert visible",()=>grid.invertChecked()),saveSelection);
   } else {
     dCard.append(el("p", "Add a source folder on Dashboard to discover Excel workbooks.", "muted"));
   }
@@ -482,10 +499,10 @@ async function renderFiles(s, seq) {
   if (seq !== sequence) return;
   if (cov?.workbooks?.length) {
     const covCard = card("Extraction coverage verification (" + cov.total + " workbooks · " + (cov.issues || 0) + " flags)");
-    const counts = { VERIFIED: 0, PARTIAL: 0, UNKNOWN: 0, UNREADABLE: 0 };
+    const counts = { ROW_COVERAGE_ONLY: 0, PARTIAL: 0, UNKNOWN: 0, UNREADABLE: 0 };
     for (const w of cov.workbooks) counts[w.coverage_status] = (counts[w.coverage_status] || 0) + 1;
     covCard.append(el("p",
-      "Verified: " + counts.VERIFIED +
+      "Row coverage only (not full extraction verification): " + counts.ROW_COVERAGE_ONLY +
       " · Partial: " + counts.PARTIAL +
       " · Unknown: " + counts.UNKNOWN +
       " · Unreadable: " + counts.UNREADABLE, "muted"));
@@ -501,7 +518,7 @@ async function renderFiles(s, seq) {
   // Existing permanent scope inventory controls
   const inventory = await api("/api/sources");
   if (seq !== sequence) return;
-  const invCard = card("Source inventory — permanent scope");
+  const invCard = el("details",undefined,"card");invCard.append(el("summary","Previously indexed sources — advanced scope controls"));content.append(invCard);
   invCard.append(el("p", "Scope exclusions are separate from proposal acceptance. A new scan is required after changing scope.", "muted"));
   for (const f of inventory) {
     const line = toolbar(invCard);
@@ -564,9 +581,9 @@ async function renderClassification(s, seq) {
           {key:"blanks",label:"Valid blanks"},{key:"heading",label:"Excel heading"}],
         renderDetail:(detail,f)=>{
           const actions=toolbar(detail);
-          actions.append(button("Edit detection",()=>openWizard(f,3)),button("Review values",()=>openWizard(f,5),"primary"),
-            button("Edit Excel output",()=>openWizard(f,6)),
-            button("Duplicate",()=>{const copy=clone(f);copy.id="fld-"+Date.now().toString(36);copy.name+=" copy";copy.heading=copy.name;openWizard(copy,1);}),
+          actions.append(button("Edit detection",()=>openWizard(st.fields.find(x=>x.id===f.id),3)),button("Review values",()=>openWizard(st.fields.find(x=>x.id===f.id),5),"primary"),
+            button("Edit Excel output",()=>openWizard(st.fields.find(x=>x.id===f.id),6)),
+            button("Duplicate",()=>{const copy=clone(st.fields.find(x=>x.id===f.id));copy.id="fld-"+Date.now().toString(36);copy.name+=" copy";copy.heading=copy.name;openWizard(copy,1);}),
             button("Remove field",async()=>{
               if(!confirm("Remove this classification from the next proposed index? The approved version stays unchanged."))return;
               const draft=clone(st);draft.fields=draft.fields.filter(x=>x.id!==f.id);
@@ -1078,6 +1095,10 @@ async function renderResults(s, seq) {
           " · REVISION HISTORY rows: " + latestPlan.revision_rows +
           " · TRANSACTION HISTORY rows: " + latestPlan.transaction_rows +
           " · Fits single workbook: " + (latestPlan.preflight?.fits_single_workbook ? "Yes" : "Partition required")));
+        for(const [name,fields] of [["INDEX",latestPlan.index_fields],["REVISION HISTORY",latestPlan.revision_fields],["TRANSACTION HISTORY",latestPlan.transaction_fields]]){
+          const detail=el("details");detail.append(el("summary",name+" columns ("+(fields||[]).length+")"),el("p",(fields||[]).join(" · ")));planBox.append(detail);
+        }
+        if(latestPlan.ambiguity_flags?.length)planBox.append(el("p","Revision chronology warnings: "+latestPlan.ambiguity_flags.length+" — review ambiguous revision ordering before relying on latest values."));
       }),
       button("2. Download Multi-Sheet XLSX", async () => {
         const p = new URLSearchParams({ explorer: expCheck.checked ? "1" : "0" });
@@ -1130,18 +1151,21 @@ async function renderResults(s, seq) {
 
   if (resultsTab === "update") {
     const uCard = card("Update Existing Compatible Workbook (Key-Preserving)");
-    uCard.append(el("p", "Preserves user-added columns strictly by canonical key (never row number), archives orphaned notes, blocks unverified XLSM in-place overwrites, and creates a verified backup before replacing.", "muted"));
+    uCard.append(el("p", "In-place updates are temporarily blocked pending preservation verification. A separate data-only XLSX copy retains supported cell values by canonical key; formulas, formatting, macros and advanced workbook features are not guaranteed in the copy. The original workbook remains unchanged.", "muted"));
     const pathInp = el("input"); pathInp.placeholder = "Full path to existing NMDC .xlsx or .xlsm workbook";
     const infoBox = el("div");
-    const modeSel = select([["update", "Safe In-Place Update (macro-free .xlsx only)"], ["versioned_copy", "Create Safe Versioned .xlsx Copy"]], "update", () => {});
-    const polSel = select([["keep_approved", "Keep Approved Values (report conflicts)"], ["preserve_user_edits", "Preserve User Edits"]], "keep_approved", () => {});
+    const modeSel = select([["versioned_copy", "Create separate data-only .xlsx copy"]], "versioned_copy", () => {});
+    const polSel = select([["keep_approved", "Keep Approved Values (report conflicts)"], ["preserve_user_edits", "Retain prior values in separate columns"]], "keep_approved", () => {});
     const uBar = toolbar(uCard);
     uBar.append(
       button("Inspect Workbook", async () => {
         const res = await api("/api/export-inspect", { path: pathInp.value });
         infoBox.replaceChildren(el("p", "Status: " + res.status + " — " + res.reason));
       }),
-      button("Run Safe Update", async () => {
+      button("Create versioned copy", async () => {
+        const inspected=await api("/api/export-inspect",{path:pathInp.value});
+        if(inspected.status==="UNSUPPORTED")throw Error(inspected.reason);
+        if(!confirm("Create a separate data-only copy? The original is unchanged. Existing formulas, formatting and advanced workbook features may not carry into the copy."))return;
         const res = await api("/api/export-update", { path: pathInp.value, mode: modeSel.value, reconcile_policy: polSel.value });
         infoBox.replaceChildren(el("p", "Updated: " + res.output_path + " · Backup: " + res.backup_path + " · Conflicts: " + res.managed_conflicts_count + " · Orphans archived: " + res.archived_orphans_count));
         notice("Workbook updated safely.");
@@ -1279,12 +1303,12 @@ async function renderSettings(s, seq) {
   }
 
   if (settingsTab === "updates") {
-    const uCard = card("Verify Signed / Manifested Update Package (No Code Execution)");
+    const uCard = card("Inspect update package integrity (not trusted installation)");
     const uPath = el("input"); uPath.placeholder = "Full path to update .zip package";
     const uOut = el("div");
     uCard.append(uPath, button("Verify Package Integrity", async () => {
       const res = await api("/api/support/verify-update", { path: uPath.value.trim() });
-      uOut.replaceChildren(el("p", "VERIFIED: " + res.version + " (" + res.channel + ") · " + res.files_verified + " file(s) matched SHA-256."));
+      uOut.replaceChildren(el("p", "Checksums matched: " + res.files_verified + " file(s). Version: " + res.version + ". Publisher trust and installed-version compatibility are not verified; installation is unavailable."));
     }, "primary"), uOut);
     return;
   }
