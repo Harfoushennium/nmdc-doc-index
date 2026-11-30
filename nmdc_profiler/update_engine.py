@@ -670,6 +670,9 @@ def approve_stage(state_dir: Path, run_id: str | None = None, *, allow_conflicts
     studio_config = stage_dir / "classification_studio.json"
     if studio_config.is_file():
         shutil.copy2(studio_config, version_dir / studio_config.name)
+    custom_config=stage_dir/"custom_fields.json"
+    if custom_config.is_file():
+        shutil.copy2(custom_config,version_dir/custom_config.name)
     coverage=stage_dir/"coverage-evidence.json"
     if coverage.is_file():
         # Evidence describes the staged proposal. Deferred contributions are
