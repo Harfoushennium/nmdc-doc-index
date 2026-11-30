@@ -685,7 +685,7 @@ async function renderClassification(s, seq) {
         const td=el("td");td.append(check);
         const n=(r.conditions||[]).reduce((a,c)=>a+(Array.isArray(c.terms)?c.terms.length:0),0);
         const action=el("td");action.append(button("Edit",()=>{state.selectedRule=i;rerender();}));
-        const count=el("td","—");countCells.push(count);
+        const count=el("td","—");count.dataset.ruleMatchIndex=String(i);count.setAttribute("aria-label","Rule "+(i+1)+" match count");countCells.push(count);
         tr.append(td,el("td",combined?"Condition "+(i+1):r.assigned_value||"(Not set)"),el("td",String(n)),el("td",String(r.priority??10)),count,action);
         body.append(tr);
       });
