@@ -527,6 +527,9 @@ class App:
         return [] if self.settings.get("workflow_mode")=="new" else build_document_rows(self.approved()["records"])
     def save_classification_studio(self,body):
         self.idle(); self.require_clean_review()
+        legacy={x["Field Name"].casefold() for x in self.custom_fields()["fields"]}
+        if any(str(f.get("heading") or f.get("name","")).casefold() in legacy for f in body.get("fields",[])):
+            raise ValueError("Classification output heading collides with an existing derived field.")
         saved=classification_studio.save_studio(self.config,body)
         self.settings["requires_rescan"]=True
         self.save_settings()
@@ -984,7 +987,8 @@ class App:
         return custom_fields.validate(read_json(path,{}),list(OUTPUT_FIELDS)+[k for fields in CORE.values() for k in fields])
     def save_custom_fields(self,body):
         self.idle();self.require_clean_review()
-        payload=custom_fields.validate(body,list(OUTPUT_FIELDS)+[k for fields in CORE.values() for k in fields])
+        studio_cols=[f.get("heading") or f.get("name","") for f in self.classification_studio_config().get("fields",[])]
+        payload=custom_fields.validate(body,list(OUTPUT_FIELDS)+[k for fields in CORE.values() for k in fields]+studio_cols)
         path=self.config/"custom_fields.json"
         if path.exists():
             history=self.root/"config-history";history.mkdir(exist_ok=True)
