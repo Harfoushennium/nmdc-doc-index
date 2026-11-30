@@ -1,6 +1,6 @@
 """Windows CI browser acceptance of the packaged candidate, using a disposable synthetic stage."""
 
-import os, sys, tempfile, subprocess, zipfile
+import os, sys, tempfile, subprocess, zipfile, hashlib, json
 
 from pathlib import Path
 
@@ -11,7 +11,26 @@ from nmdc_profiler.update_engine import stage_update
 from v2.launcher import App
 
 
+def verify_packaged_ui(exe):
+    """The shipped UI must equal the exact source checked out by this build."""
+    package=Path(exe).resolve().parent
+    manifest=json.loads((package/"manifest.json").read_text(encoding="utf-8"))
+    expected_commit=os.environ.get("GITHUB_SHA")
+    if expected_commit:
+        assert manifest["commit"]==expected_commit, ("Manifest build revision mismatch",manifest["commit"],expected_commit)
+    entries={entry["path"]:entry for entry in manifest["files"]}
+    source=Path(__file__).resolve().parent
+    for name in ("app.js","index.html","style.css","grid.js","desktop_bridge.js"):
+        rel="_internal/v2/"+name
+        shipped=(package/rel).read_bytes()
+        original=(source/name).read_bytes()
+        assert shipped==original, ("Stale or incorrect packaged UI asset",name)
+        assert hashlib.sha256(shipped).hexdigest()==entries[rel]["sha256"], ("UI asset manifest hash mismatch",name)
+    print("Exact packaged UI source/manifest parity PASS:",manifest["commit"])
+
+
 def test(exe):
+    verify_packaged_ui(exe)
     with tempfile.TemporaryDirectory(prefix="nmdc-ui-") as tmp, tempfile.TemporaryDirectory(prefix="nmdc-reports-") as reports:
         root = Path(tmp); workspace = root / "workspace"; data = root / "DATA"; data.mkdir()
         (data / "register.xlsx").write_bytes(b"synthetic")
@@ -41,6 +60,11 @@ def test(exe):
                 page.on("dialog", lambda dialog: dialog.accept("Browser saved" if dialog.type == "prompt" else ""))
                 page.goto(url)
                 expect(page.locator("#title")).to_have_text("Dashboard")
+                expect(page.get_by_role("button",name="New Search (fresh source selection)",exact=True)).to_be_visible()
+                expect(page.get_by_role("button",name="Update Existing Index (incremental from approved snapshot)",exact=True)).to_be_visible()
+                page.locator("#help-report").click()
+                expect(page.get_by_text("Optional reviewed evidence and GitHub references",exact=True)).to_be_visible()
+                page.get_by_role("button",name="Cancel",exact=True).click()
 
                 page.locator("nav").get_by_role("button", name="Review", exact=True).click()
                 page.get_by_text("Inspect record differences", exact=True).click()
@@ -93,6 +117,21 @@ def test(exe):
                 expect(page.get_by_text("Documents by Source Family", exact=True)).to_be_visible()
 
                 page.locator("nav").get_by_role("button", name="Classification", exact=True).click()
+                page.get_by_role("button", name="+ Add Classification (6-stage wizard)", exact=True).click()
+                page.get_by_placeholder("Classification name").fill("Package UX regression")
+                page.get_by_role("button",name="Next →",exact=True).click()
+                page.get_by_role("button",name="Next →",exact=True).click()
+                page.get_by_placeholder("Keywords (comma separated)").fill("Synthetic")
+                page.get_by_placeholder("Assigned value").fill("Smoke")
+                page.get_by_role("button",name="Preview rule matches",exact=True).click()
+                expect(page.get_by_text("Counts include overlaps before priority or manual assignment.",exact=True)).to_be_visible()
+                page.get_by_role("button",name="Next →",exact=True).click()
+                page.get_by_role("button",name="Next →",exact=True).click()
+                page.get_by_role("button",name="Run Live Preview",exact=True).click()
+                expect(page.get_by_text("Matched: 1 / 1",exact=False)).to_be_visible()
+                page.locator("select").filter(has=page.locator("option[value=hierarchy]")).select_option("hierarchy")
+                expect(page.get_by_label("Classification hierarchy")).to_be_visible()
+                page.get_by_role("button",name="Cancel Wizard",exact=True).click()
                 page.get_by_role("button", name="Rules & Mappings", exact=True).click()
                 rules = page.locator("table").first
                 old_note = rules.locator("tbody tr").first.locator("input").nth(17).input_value()
