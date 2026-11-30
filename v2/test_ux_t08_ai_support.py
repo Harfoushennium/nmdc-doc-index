@@ -47,12 +47,13 @@ class UxT08AiSupportTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     ai_support.update_support_status(app, {"report_id": "SUP-0001", "status": "verified_closed"})
 
-                # Succeeds once retry_verified=True
-                closed = ai_support.update_support_status(app, {
-                    "report_id": "SUP-0001", "status": "verified_closed", "retry_verified": True
-                })
-                self.assertEqual(closed["status"], "verified_closed")
-                self.assertTrue(closed["retry_verified"])
+                # A client cannot fabricate actual retry evidence by sending a boolean.
+                with self.assertRaisesRegex(ValueError, "recorded engine retry evidence"):
+                    ai_support.update_support_status(app, {
+                        "report_id": "SUP-0001", "status": "verified_closed", "retry_verified": True
+                    })
+                self.assertEqual(ai_support.load_support_register(app)[0]["status"], "reported")
+                self.assertTrue((folder / "AI_REPAIR_REQUEST.md").is_file())
 
                 # Second report cross-references SUP-0001 without duplicate linkage
                 rep2 = ai_support.create_support_report(app, {
@@ -103,7 +104,9 @@ class UxT08AiSupportTests(unittest.TestCase):
                     "files": {"app/config.json": {"sha256": sha, "bytes": len(payload)}},
                 }))
             res = ai_support.verify_update_package(good)
-            self.assertTrue(res["verified"])
+            self.assertTrue(res["verified"])  # checksum integrity only
+            self.assertFalse(res["publisher_verified"])
+            self.assertFalse(res["installable"])
             self.assertEqual(res["files_verified"], 1)
 
             # 2. Tampered hash rejected
