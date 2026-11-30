@@ -121,5 +121,32 @@ class UxT02FilesAndCoverageTests(unittest.TestCase):
             changed=[dict(r,**{"Event Status":""}) for r in rows]
             self.assertTrue(any(i["code"]=="COVERAGE_EVENT_MISMATCH" and i["row"]==2 for i in audit_model(model,layout,changed)["issues"]))
 
+    def test_explicit_serial_placeholders_not_confused_with_unknown_document_rows(self):
+        from nmdc_profiler.extractor import read_sheet_model, discover_layout, extract_model, SentinelCase
+        from nmdc_profiler.coverage import audit_model
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td);source=root/"METHODS"/"2701_Register.xlsx";source.parent.mkdir()
+            with xlsxwriter.Workbook(str(source)) as wb:
+                ws=wb.add_worksheet("Procedures")
+                ws.write_row(0,0,["Sr. No.","Document No.","Document Title","Revision","Date","Ref","Status"])
+                ws.write_row(1,0,[1,"2701-PR-001","Test procedure","01","2026-01-02","TR-01","IFR"])
+                ws.write(2,0,2)
+                ws.write(3,1,123456)
+                ws.write(4,0,3);ws.write(4,2,"Orphan title")
+                ws.write(5,0,4);ws.write(5,4,"2026-01-03")
+                ws.write_formula(6,0,"=5",None,5)
+            model=read_sheet_model(source,root,"Procedures")
+            layout,_=discover_layout(model)
+            rows,_=extract_model(SentinelCase("TEST","METHODS/2701_Register.xlsx","Procedures","INCLUDE"),model,[])
+            audit=audit_model(model,layout,rows)
+            self.assertEqual([x["row"] for x in audit["structural_evidence"] if x["reason"]=="SERIAL_ONLY_EMPTY_REGISTER_ROW"],[3])
+            self.assertEqual({x["row"] for x in audit["issues"] if x["code"]=="COVERAGE_UNKNOWN_ROW"},{4,5,6,7})
+            self.assertEqual(len(rows),1)
+            # The same numeric cell with an ambiguous header must not be assumed structural.
+            model.cells[(1,1)]="Unspecified number"
+            audit=audit_model(model,layout,rows)
+            self.assertIn(3,{x["row"] for x in audit["issues"] if x["code"]=="COVERAGE_UNKNOWN_ROW"})
+
+
 if __name__ == "__main__":
     unittest.main()
