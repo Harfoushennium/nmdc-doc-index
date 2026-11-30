@@ -368,6 +368,8 @@ class App:
         if scope not in views:
             raw=a["records"]
             rows=[dict(r) for r in (raw if scope=="events" else build_document_rows(raw) if scope=="documents" else build_revision_rows(raw))]
+            if scope=="documents":
+                classification_studio.enrich_documents(rows,self.approved_studio_config())
             source_root=a.get("manifest",{}).get("data_dir","")
             migration = read_json(self.root / "migration-manifest.json", {})
             remap = migration.get("source_remap", {}) if migration.get("approved_run") == a["run_id"] else {}
@@ -385,7 +387,6 @@ class App:
                     r["Document Link"] = resolve_document_target(r["Document Link"], source_file, workbook_root)
             if scope=="documents":
                 custom_fields.enrich(rows,self.custom_fields())
-                classification_studio.enrich_documents(rows,self.approved_studio_config())
             views[scope]=rows
         return views[scope]
     def view_fields(self,scope,rows=None):
@@ -740,6 +741,9 @@ class App:
                 raise ValueError(f"{blockers} unresolved classification decision(s); correct the classifications and restage before approval.")
         self.backup("Before approval")
         result=approve_stage(self.state,p["run"],require_file_review=True,allow_conflicts=False,review_removals=True)
+        if self.settings.get("workflow_mode")=="new":
+            self.settings["workflow_mode"]="update"
+            self.save_settings()
         self.invalidate()
         try:self.prepare_views()
         except (ValueError,OSError,MemoryError) as error:
@@ -990,8 +994,13 @@ class App:
         if cf_cfg.get("fields"):
             datasets["index_rows"]=custom_fields.enrich(datasets["index_rows"],cf_cfg)
         if studio_cfg.get("fields"):
-            enriched,_=classification_studio.enrich_documents(datasets["index_rows"],studio_cfg)
-            datasets["index_rows"]=enriched
+            # Reuse the approved document evaluation, including validated manual
+            # decisions, rather than evaluating against a differently shaped export row.
+            approved_values={str(r.get("Global Document Key") or r.get("Global_Document_Key")):r for r in self.view("documents")}
+            for row in datasets["index_rows"]:
+                source=approved_values.get(str(row.get("Global_Document_Key")), {})
+                for heading in dyn_headings:
+                    row[heading]=source.get(heading,"")
         return datasets
     def multisheet_plan(self, query):
         filters=json.loads(query.get("filters","{}")) if isinstance(query.get("filters"),str) else (query.get("filters") or {})
