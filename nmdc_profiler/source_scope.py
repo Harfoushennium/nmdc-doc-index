@@ -63,6 +63,8 @@ def inventory(primary: Path, additional=()):
 
 def original_location(identity: str, manifest: dict):
     """Resolve a staged/approved identity using its pinned manifest, not live settings."""
+    if not identity:
+        return "", ""
     relative = Path(identity)
     if relative.is_absolute() or not relative.parts or ".." in relative.parts:
         raise ValueError("Invalid source identity.")
