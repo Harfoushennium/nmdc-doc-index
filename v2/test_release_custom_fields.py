@@ -121,9 +121,16 @@ class CustomFieldAcceptance(unittest.TestCase):
                 self.assertTrue(app.settings["requires_rescan"])
                 self.assertEqual(app.view("documents")[0]["Derived"],"First")
                 self.assertEqual(app.multisheet_datasets()["index_rows"][0]["Derived"],"First")
+                first=app.approved()["run_id"]
                 scan_approve()
+                second=app.approved()["run_id"]
                 self.assertEqual(app.view("documents")[0]["Derived"],"Second")
                 self.assertEqual(app.multisheet_datasets()["index_rows"][0]["Derived"],"Second")
+                comparison=app.compare_snapshots(first,second)
+                self.assertEqual(comparison["configuration"]["custom_fields"]["status"],"CHANGED")
+                self.assertEqual(comparison["configuration"]["classification_studio"]["status"],"UNCHANGED")
+                app.save_custom_fields({"fields":[field()],"mappings":[mapping("Alpha","Third")]})
+                self.assertEqual(app.compare_snapshots(first,second)["configuration"],comparison["configuration"])
             finally:app.invalidate();app.lock.close()
     def test_classification_save_reject_and_restore(self):
         import copy
