@@ -137,7 +137,13 @@ class UxT05ExcelMultisheetTests(unittest.TestCase):
             for idx in (1, 2, 3):
                 self.assertNotIn(b"<f>", zf.read(f"xl/worksheets/sheet{idx}.xml"))
             # Explorer sheet (sheet4) has live lookup formula and fallback values.
-            self.assertIn(b"<f>", zf.read("xl/worksheets/sheet4.xml"))
+            explorer=zf.read("xl/worksheets/sheet4.xml")
+            self.assertIn(b"<f>", explorer)
+            self.assertEqual(explorer.count(b"FILTER("),2)
+            self.assertIn(b"NMDC_DOCUMENT_KEYS",explorer)
+            self.assertIn("NMDC_DOCUMENT_KEYS",wb_xml)
+            self.assertIn(b"REVISION HISTORY",explorer)
+            self.assertIn(b"TRANSACTION HISTORY",explorer)
 
         # Zero-row workbook must still produce 3 valid native Excel tables.
         empty_ds = excel_multisheet.normalize_multisheet_datasets([])
@@ -193,6 +199,17 @@ class UxT05ExcelMultisheetTests(unittest.TestCase):
                 self.assertEqual(plan["revision_rows"], 4)
                 self.assertEqual(plan["transaction_rows"], 4)
                 self.assertTrue(plan["preflight"]["fits_single_workbook"])
+                self.assertEqual(len(plan["sample"]["index_rows"]),2)
+                selected={key:list(reversed(plan[key])) for key in ("index_fields","revision_fields","transaction_fields")}
+                profile=app.multisheet_profile({"name":"Reordered","columns":selected,"explorer":True})
+                self.assertEqual(profile["columns"],selected)
+                reused=app.multisheet_plan({"profile":"Reordered","explorer":"1"})
+                self.assertEqual(reused["index_fields"],selected["index_fields"])
+                self.assertEqual(reused["revision_fields"],selected["revision_fields"])
+                with self.assertRaises(ValueError):
+                    app.multisheet_plan({"columns":json.dumps(dict(selected,index_fields=selected["index_fields"][:-1]))})
+                with self.assertRaises(ValueError):
+                    app.multisheet_export({"explorer":"1","columns":json.dumps(selected),"preview":plan["preview"]})
 
                 # Wrong preview token must be rejected.
                 with self.assertRaises(ValueError):

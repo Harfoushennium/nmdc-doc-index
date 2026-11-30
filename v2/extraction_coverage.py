@@ -94,10 +94,14 @@ def discover_sources(
     exclusions = owner_exclusions or {}
     items: list[dict] = []
 
+    from nmdc_profiler.source_scope import root_namespace
+    enabled_index = 0
     for root_entry in roots:
         if not root_entry.get("enabled", True):
             continue
         root_path = Path(root_entry["path"])
+        prefix = "" if enabled_index == 0 else root_namespace(root_path) + "/"
+        enabled_index += 1
         if not root_path.is_dir():
             items.append({
                 "id": f"unavail::{root_entry['path']}",
@@ -118,7 +122,8 @@ def discover_sources(
         for wb in sorted(root_path.rglob("*")):
             if not wb.is_file() or wb.suffix.lower() not in EXCEL_EXTS:
                 continue
-            rel = wb.relative_to(root_path).as_posix()
+            original_rel = wb.relative_to(root_path).as_posix()
+            rel = prefix + original_rel
             if wb.name.startswith("~$"):
                 items.append({
                     "id": f"{root_entry['id']}::{rel}",
@@ -136,10 +141,10 @@ def discover_sources(
                     "explicit_remove": False,
                 })
                 continue
-            project, group = _infer_project_and_group(rel)
+            project, group = _infer_project_and_group(original_rel)
             modified, mod_src = _extract_core_modified(wb)
             read_status, read_reason = _inspect_readability(wb)
-            excl = exclusions.get(rel)
+            excl = exclusions.get(rel.casefold()) or exclusions.get(rel)
             status = "READY"
             reason = read_reason
             included = True
@@ -164,7 +169,7 @@ def discover_sources(
                 "included": included,
                 "approved_rows": approved_counts.get(rel, 0),
                 "explicit_remove": False,
-                "_logical_key": _logical_register_key(rel),
+                "_logical_key": root_entry["id"] + "::" + _logical_register_key(rel),
             })
 
     # Apply newest-only deduplication within confirmed logical register groups (never conflating distinct registers).
@@ -259,6 +264,15 @@ def audit_workbook_coverage(workbook_path: Path, relative_path: str, extracted_r
                         "unaccounted_rows": None,
                         "status": "UNKNOWN",
                     })
+                    flags.append({
+                        "issue_category": "EXTRACTION", "Flag Level": "BLOCKING",
+                        "Flag Code": "WORKSHEET_STRUCTURE_UNKNOWN", "Source File": relative_path,
+                        "Worksheet Name": name, "Source Row": "", "Source Cell": "",
+                        "Expected": "Readable worksheet XML", "Actual": "Worksheet relationship target missing",
+                        "Affected Count": "UNKNOWN",
+                        "Plain-English Problem": f"Worksheet '{name}' could not be inspected.",
+                        "Recommended User Action": "Report parser issue and inspect the source structure.",
+                    })
                     continue
                 ws_xml = ET.fromstring(zf.read(target))
                 merges = ws_xml.findall(f".//{{{NS_MAIN}}}mergeCell")
@@ -280,7 +294,7 @@ def audit_workbook_coverage(workbook_path: Path, relative_path: str, extracted_r
                 total_non_empty += len(data_rows)
                 total_unaccounted += len(unaccounted)
 
-                sheet_status = "VERIFIED" if not unaccounted else ("PARTIAL" if extracted_set else "SKIPPED_OR_UNKNOWN")
+                sheet_status = "ROW_COVERAGE_ONLY" if not unaccounted else ("PARTIAL" if extracted_set else "SKIPPED_OR_UNKNOWN")
                 sheets_report.append({
                     "worksheet": name,
                     "non_empty_rows": len(data_rows),
@@ -329,7 +343,12 @@ def audit_workbook_coverage(workbook_path: Path, relative_path: str, extracted_r
             }],
         }
 
-    overall = "VERIFIED" if total_unaccounted == 0 else ("PARTIAL" if len(extracted_rows) > 0 else "UNKNOWN")
+    # Row presence is not proof of correct column values, revision/event
+    # extraction, or intentional structural/exclusion semantics.
+    unknown = not sheets_report or any(sheet["status"] == "UNKNOWN" for sheet in sheets_report)
+    overall = ("UNKNOWN" if unknown else
+               "ROW_COVERAGE_ONLY" if total_unaccounted == 0 else
+               "PARTIAL" if extracted_rows else "UNKNOWN")
     return {
         "source_file": relative_path,
         "coverage_status": overall,

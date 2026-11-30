@@ -12,11 +12,47 @@ Prerequisites: Windows x64 with **.NET Framework 4.7.2+** and **Microsoft Edge W
 
 The default workspace is `%LOCALAPPDATA%\NMDCIndexV2` and the embedded WebView2 profile is stored separately under `%LOCALAPPDATA%\NMDCIndexV2-WebView` (the extracted portable folder stays read-only). For acceptance testing, use `Run-UAT.ps1` and `UAT-GUIDE.md` to verify every file checksum, record environment details, and launch an isolated workspace (`Launch.exe --workspace "path"`). This candidate is not production approved; keep V1 and Candidate 09 available.
 
-Select a read-only `DATA` folder using the native folder picker in **Sources & jobs**, scan, review before/after differences, save exact file choices and flag decisions, then explicitly approve. Cancelling any native picker leaves prior settings and approved records unchanged. Deferred sources retain their previously approved records. Changed or unavailable inputs, dirty drafts, and stale concurrent reviews prevent unsafe approval. Correct blocking parser flags and retry; marking a flag resolved cannot override a parser failure.
+## Guided workflow — RC-NMDC-UX-001
 
-The approved Events/Documents/Revisions views support search, exact/AND/exclusion terms, filters, groups, paging, column order, saved views, and themes. Rules and mappings apply through validated editors with configuration history. Custom fields are derived Document columns; unsupported legacy wildcard constructs are explicitly rejected. Dashboard totals use the approved views.
+Check the running Build revision in the left sidebar against `manifest.json`.
+The package manifest pins the exact source commit and UI asset checksums. An
+older build is not interchangeable with the UX-upgraded candidate.
 
-Export defaults to full event history and saves locally through an owned Windows **Save As** dialog (cancelling Save As writes no file; write failures remove incomplete output and report the error clearly). Each XLSX has one `INDEX` sheet and one native table, including empty results. Both hyperlink columns and literal original targets are mandatory. Native hyperlink eligibility verifies syntax, not target availability. The preview includes unsupported-target exceptions with source provenance; inspect actual links in Microsoft Excel on both PCs. Excel's 65,530 native-link limit requires explicit partition consent for the full corpus. CSV neutralizes formula prefixes; JSON retains literal values. Exports require a preview bound to the exact snapshot, configuration, format, filters, and columns.
+1. **Dashboard:** choose New Search or Update Existing Index. Add source
+   folders using the native picker; check included folders, save the selection,
+   then Discover Files. Removing a folder from configuration does not delete it
+   from disk. New Search stages an isolated proposal while preserving the prior
+   approved snapshot.
+2. **Files:** review discovered workbooks, exclude unwanted files and save
+   changes before scanning. Inspect extraction coverage and exact source
+   exceptions. Unreadable inputs and unknown rows are not silently accepted.
+3. **Classification:** define a field in the six-stage wizard. Choose the
+   detection method, configure rules/lists, set requirements, preview/review
+   values and choose Excel output. Existing approved classifications remain
+   pinned until the proposed changes are restaged and approved.
+4. **Review:** inspect file-level differences and extraction issues, save
+   choices and flag decisions, then explicitly approve. Deferral retains prior
+   approved contributions where applicable. Correct unresolved parser issues
+   and rescan; generating a report does not prove that an issue was fixed.
+5. **Results:** select required information, preview the output, then Generate
+   & Save. The standard workbook has separate INDEX, REVISION HISTORY and
+   TRANSACTION HISTORY tables. INDEX presents the latest applicable revision;
+   history retains the original revision/event detail. Optional Explorer and
+   partitioned output are subject to preview and capacity checks. Native links
+   and real Excel behavior still require acceptance. Existing workbook updates
+   require a compatibility inspection, exact preview and verified backup;
+   unsupported features require a separate copy, not destructive replacement.
+
+History provides a compact operation table and approved snapshot comparison.
+Settings groups preferences, file locations, AI support, updates, recovery and
+advanced controls. Help / Report Issue is available from every page. Review
+and redact explicitly selected evidence before sharing a support report.
+
+Legacy event-grain exports and index query capabilities remain available as
+advanced/compatibility workflows; they are not the default standard workbook.
+This package remains a candidate until the recorded acceptance requirements
+have been verified. UI asset equality and hosted browser checks do not prove
+visual or physical desktop acceptance.
 
 Settings provides read-only legacy preview, confirmed side-by-side import into a new workspace (with optional verified moved-`DATA` remap), verified backup/isolated restore, undo, and reset. Unsupported or inaccessible legacy content blocks import instead of silently defaulting. Backups retain the newest ten verified bundles by default (Settings allows 1–100); preserve archival copies outside that managed folder before further operations. Reset retains settings and audit history after creating a verified backup. Launch an imported or restored workspace separately via `Launch.exe --workspace "path"`; the active workspace and legacy baseline are never overwritten.
 

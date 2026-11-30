@@ -33,6 +33,7 @@
         status: typeof reply.status === "string" ? reply.status : "failed",
         filename: typeof reply.filename === "string" ? reply.filename : dl.filename,
         error: typeof reply.error === "string" ? reply.error : "",
+        receipt: typeof reply.receipt === "string" ? reply.receipt : "",
       });
       return;
     }
@@ -69,6 +70,11 @@
       }
     });
     return { ...body, selected_path };
+  };
+
+  window.nmdcDesktopOpenDelivered = (receipt,action) => {
+    if(!bridge||!receipt)return false;
+    bridge.postMessage({type:"open-delivered-export",id:"open-"+(++sequence),receipt,action});return true;
   };
 
   window.nmdcDesktopSaveDownload = async (blob, filename, timeoutMs = 300000) => {

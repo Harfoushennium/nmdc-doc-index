@@ -8,7 +8,7 @@ def preview_token(app, query, fields):
     approved = app.approved()
     version = app.state / 'approved' / 'versions' / approved['run_id']
     files = [app.state / 'approved' / 'current.json']
-    files += [version / name for name in ('records.jsonl', 'manifest.json')]
+    files += [version / name for name in ('records.jsonl', 'manifest.json', 'classification_studio.json', 'custom_fields.json', 'approval.json')]
     files += sorted(p for p in app.config.glob('*') if p.is_file())
     identity = {
         'run': approved['run_id'],

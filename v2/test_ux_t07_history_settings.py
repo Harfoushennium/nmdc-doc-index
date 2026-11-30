@@ -73,6 +73,15 @@ class UxT07HistoryAndSettingsTests(unittest.TestCase):
                 self.assertEqual(cmp["removed_documents"], 0)
                 self.assertEqual(cmp["events_delta"], 1)
 
+                # Recover an earlier snapshot as a NEW version, retaining both originals.
+                old_bytes=(app.state/"approved"/"versions"/s1["run_id"]/"records.jsonl").read_bytes()
+                restored=app.restore_snapshot({"run_id":s1["run_id"],"confirm":"RESTORE"})
+                self.assertNotIn(restored["run_id"],(s1["run_id"],s2["run_id"]))
+                self.assertEqual(len(app.approved()["records"]),1)
+                self.assertEqual((app.state/"approved"/"versions"/s1["run_id"]/"records.jsonl").read_bytes(),old_bytes)
+                self.assertTrue((app.state/"approved"/"versions"/s2["run_id"]/"records.jsonl").is_file())
+                self.assertTrue(Path(restored["backup"]).is_file())
+                app.restore_snapshot({"run_id":s2["run_id"],"confirm":"RESTORE"})
                 # Cache rebuild preserves approved records and source files
                 src_sha = hashlib.sha256(src.read_bytes()).hexdigest()
                 rebuilt = app.rebuild_cache()

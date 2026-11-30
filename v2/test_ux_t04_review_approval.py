@@ -64,14 +64,16 @@ class UxT04ReviewAndApprovalTests(unittest.TestCase):
                 })
                 self.assertEqual(manual["Flag ID"], "MANUAL-0001")
                 prop2 = app.proposal()
-                self.assertTrue(any(f["Flag ID"] == "MANUAL-0001" for f in prop2["flags"]))
+                self.assertTrue(any(f.get("Manual Reference") == "MANUAL-0001" for f in prop2["flags"]))
+                self.assertGreater(prop2["flag_version"],prop["flag_version"])
+                self.assertTrue(prop2["draft_dirty"])
 
                 # Unsaved choices cannot be approved.
                 with self.assertRaises(ValueError):
                     app.approve({"run": prop2["run"], "draft_version": prop2["draft_version"], "flag_version": prop2["flag_version"]})
 
                 # Numbered parser report writes outside DATA & project root.
-                flag_id = next(f["Flag ID"] for f in prop2["flags"] if f["Flag Code"] == "UNRECOGNIZED_LAYOUT")
+                flag_id = next(f["Flag ID"] for f in prop2["flags"] if f.get("Manual Reference") == "MANUAL-0001")
                 rep = app.report_flags({"run": prop2["run"], "flag_version": prop2["flag_version"], "ids": [flag_id], "comment": "Fix layout"})
                 self.assertEqual(rep["request_sequence"], "0001")
                 self.assertTrue(Path(rep["fix_request_folder"]).is_relative_to(reports.resolve()))

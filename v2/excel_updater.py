@@ -7,18 +7,20 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import os
 import re
 import shutil
 import xml.etree.ElementTree as ET
 import zipfile
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
 import xlsxwriter
 
-from v2 import excel_multisheet
+from v2 import excel_multisheet, workbook_patch
 
 MANAGED_SHEETS = {
     "INDEX": ("NMDC_INDEX", "Global_Document_Key", "index_rows", "index_fields"),
@@ -49,7 +51,7 @@ def _col_letters_to_index(ref: str) -> int:
     return idx - 1
 
 
-def _read_ooxml_sheets(path: Path) -> dict[str, list[list[Any]]]:
+def _read_ooxml_sheets(path: Path | io.BytesIO) -> dict[str, list[list[Any]]]:
     """Read all worksheet grids from an .xlsx/.xlsm archive using stdlib XML parsing."""
     with zipfile.ZipFile(path, "r") as zf:
         shared: list[str] = []
@@ -200,8 +202,8 @@ def inspect_target_workbook(target_path: str | Path) -> dict[str, Any]:
     return {
         "path": str(p),
         "exists": True,
-        "status": "COMPATIBLE_IN_PLACE",
-        "reason": "Compatible macro-free NMDC workbook ready for safe key-preserving update.",
+        "status": "VERSIONED_COPY_REQUIRED",
+        "reason": "Data-only reconstruction cannot preserve every workbook feature. In-place replacement is blocked pending preservation verification; use a separate versioned XLSX copy." ,
         "has_macros": False,
         "has_activex": False,
         "has_pivots": False,
@@ -211,7 +213,7 @@ def inspect_target_workbook(target_path: str | Path) -> dict[str, Any]:
     }
 
 
-def _read_existing_workbook_state(target_path: Path) -> tuple[dict[str, dict[str, Any]], dict[str, list[list[Any]]]]:
+def _read_existing_workbook_state(target_path: Path | io.BytesIO) -> tuple[dict[str, dict[str, Any]], dict[str, list[list[Any]]]]:
     sheets = _read_ooxml_sheets(target_path)
     managed_data: dict[str, dict[str, Any]] = {}
     unrelated_data: dict[str, list[list[Any]]] = {}
@@ -222,19 +224,26 @@ def _read_existing_workbook_state(target_path: Path) -> tuple[dict[str, dict[str
             headers = [str(h).strip() if h is not None else "" for h in all_rows[0]]
             _, key_col, _, _ = MANAGED_SHEETS[sname]
             if key_col not in headers:
-                continue
+                raise ValueError(f"Managed sheet {sname} has no canonical identity column; preserve the original workbook and correct its structure.")
+            named=[h.casefold() for h in headers if h]
+            if len(named)!=len(set(named)):
+                raise ValueError(f"Duplicate managed headers in {sname}; no safe key-preserving update.")
             key_idx = headers.index(key_col)
             rows_by_key: dict[str, dict[str, Any]] = {}
             for raw_row in all_rows[1:]:
-                if key_idx >= len(raw_row):
-                    continue
-                key_val = raw_row[key_idx]
+                key_val = raw_row[key_idx] if key_idx < len(raw_row) else ""
                 if key_val in (None, ""):
+                    if any(v not in (None,"") for v in raw_row):
+                        raise ValueError(f"Unkeyed user content in {sname}; assign a canonical identity or move it outside the managed sheet before updating.")
                     continue
+                if any(v not in (None,"") and (i>=len(headers) or not headers[i]) for i,v in enumerate(raw_row)):
+                    raise ValueError(f"Unnamed user columns in {sname}; name them before updating.")
                 row_dict = {headers[i]: (raw_row[i] if i < len(raw_row) else "") for i in range(len(headers)) if headers[i]}
+                if str(key_val) in rows_by_key:
+                    raise ValueError(f"Duplicate canonical key in {sname}; no safe key-preserving update.")
                 rows_by_key[str(key_val)] = row_dict
             managed_data[sname] = {"headers": headers, "rows_by_key": rows_by_key}
-        elif sname not in ("DOCUMENT EXPLORER", "ARCHIVED_USER_NOTES"):
+        elif sname != "DOCUMENT EXPLORER":
             unrelated_data[sname] = all_rows
     return managed_data, unrelated_data
 
@@ -252,6 +261,98 @@ def _write_static_sheet(book: xlsxwriter.Workbook, name: str, grid: list[list[An
                 ws.write_string(r_idx, c_idx, str(val), fmt)
 
 
+def _preview_token(target_sha, datasets, mode, policy, explorer):
+    material={"target":target_sha,"datasets":datasets,"mode":mode,"policy":policy,"explorer":bool(explorer)}
+    return hashlib.sha256(json.dumps(material,sort_keys=True,ensure_ascii=False,default=str).encode("utf-8")).hexdigest()
+
+
+def preview_workbook_update(target_path, datasets, *, target_fn, reconcile_policy="keep_approved", include_explorer=False):
+    """Read-only comparison pinned to exact workbook bytes and approved dataset."""
+    target=Path(target_path).resolve()
+    info=inspect_target_workbook(target)
+    if info["status"]=="UNSUPPORTED":return info
+    raw=target.read_bytes()
+    target_sha=hashlib.sha256(raw).hexdigest()
+    existing,_=_read_existing_workbook_state(io.BytesIO(raw))
+    counts={}
+    differences=[]
+    total=0
+    for name,(_,key,rows_key,fields_key) in MANAGED_SHEETS.items():
+        old=existing.get(name,{}).get("rows_by_key",{})
+        new={str(row[key]):row for row in datasets[rows_key]}
+        if len(new)!=len(datasets[rows_key]):raise ValueError("Duplicate approved canonical identity.")
+        changed=0
+        for identity in old.keys() & new.keys():
+            for field in datasets[fields_key]:
+                if field==key or field not in old[identity]:continue
+                a,b=old[identity][field],new[identity].get(field,"")
+                if str(a if a is not None else "")!=str(b if b is not None else ""):
+                    changed+=1
+                    if len(differences)<200:differences.append({"sheet":name,"key":identity,"field":field,"existing_value":a,"approved_value":b})
+        total+=changed
+        counts[name]={"existing":len(old),"added":len(new.keys()-old.keys()),"removed":len(old.keys()-new.keys()),"changed_cells":changed}
+    compatible=False
+    reason=info["reason"]
+    patch=None
+    if include_explorer:
+        reason="Adding or rebuilding the Document Explorer requires a separate versioned copy."
+    if target.suffix.lower()==".xlsx" and not any(info.get(k) for k in ("has_macros","has_activex","has_pivots")) and reconcile_policy=="keep_approved" and not include_explorer:
+        try:
+            generated=excel_multisheet.build_multisheet_workbook(datasets,target_fn=target_fn)
+            _,patch=workbook_patch.prepare_patch(raw,generated,MANAGED_SHEETS)
+            compatible=True
+            reason="Compatible managed native tables; original workbook package parts retained. Existing row order and user cells are preserved."
+        except (workbook_patch.UnsupportedUpdate,ValueError,KeyError,IndexError,ET.ParseError,zipfile.BadZipFile) as exc:
+            reason=str(exc)
+    if compatible:
+        counts=patch["sheets"];differences=patch["changes"];total=patch["changed_cells"]
+    if _sha256_file(target)!=target_sha:
+        raise ValueError("Workbook changed during preview; inspect it again.")
+    return {**info,"status":"COMPATIBLE_IN_PLACE" if compatible else "VERSIONED_COPY_REQUIRED",
+            "reason":reason,"sha256":target_sha,"counts":counts,"differences":differences,
+            "changed_cells":total,"differences_truncated":total>len(differences),
+            "tokens":{mode:_preview_token(target_sha,datasets,mode,reconcile_policy,include_explorer)
+                      for mode in (("update","versioned_copy") if compatible else ("versioned_copy",))}}
+
+
+def _publish_preserving_patch(target,datasets,target_fn,backup_dir,expected_preview):
+    if target.suffix.lower()!=".xlsx":
+        raise ValueError("In-place replacement is disabled for unverified XLSM workbooks.")
+    raw=target.read_bytes()
+    original_sha=hashlib.sha256(raw).hexdigest()
+    if not expected_preview or expected_preview!=_preview_token(original_sha,datasets,"update","keep_approved",False):
+        raise ValueError("Inspect and confirm the current workbook and approved data before in-place update.")
+    generated=excel_multisheet.build_multisheet_workbook(datasets,target_fn=target_fn)
+    payload,report=workbook_patch.prepare_patch(raw,generated,MANAGED_SHEETS)
+    # Re-open and re-evaluate the exact proposed archive. A second patch must
+    # find no changes or additional rows; otherwise publication is forbidden.
+    _,verified=workbook_patch.prepare_patch(payload,generated,MANAGED_SHEETS)
+    if verified["changed_cells"] or any(x["added"] for x in verified["sheets"].values()):
+        raise OSError("Managed table value/link reconciliation failed.")
+    bdir=Path(backup_dir).resolve();bdir.mkdir(parents=True,exist_ok=True)
+    tag=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")+"_"+uuid.uuid4().hex
+    backup=bdir/f"{target.stem}_backup_{tag}{target.suffix}"
+    with backup.open("xb") as h:
+        h.write(raw);h.flush();os.fsync(h.fileno())
+    if _sha256_file(backup)!=original_sha:raise OSError("Backup verification failed.")
+    temp=target.with_name("."+target.name+"."+uuid.uuid4().hex+".tmp")
+    try:
+        with temp.open("xb") as h:
+            h.write(payload);h.flush();os.fsync(h.fileno())
+        if _sha256_file(temp)!=hashlib.sha256(payload).hexdigest():raise OSError("Staged output verification failed.")
+        if _sha256_file(target)!=original_sha:raise ValueError("Existing workbook changed after preview; inspect again.")
+        # Excel's normal Windows sharing lock rejects replacement of an open workbook.
+        os.replace(temp,target)
+    finally:
+        temp.unlink(missing_ok=True)
+    return {"mode":"update","output_path":str(target),"backup_path":str(backup),
+            "backup_sha256":original_sha,"output_sha256":_sha256_file(target),
+            "preserved_columns":{name:r["preserved_user_columns"] for name,r in report["sheets"].items()},
+            "unrelated_sheets_preserved":inspect_target_workbook(target).get("unrelated_sheets",[]),
+            "archived_orphans_count":0,"managed_conflicts_count":report["changed_cells"],
+            "managed_conflicts":report["changes"],"preservation":"original_package_managed_table_patch"}
+
+
 def safe_update_workbook(
     target_path: str | Path,
     datasets: dict[str, Any],
@@ -261,6 +362,7 @@ def safe_update_workbook(
     mode: str = "update",
     reconcile_policy: str = "keep_approved",
     include_explorer: bool = False,
+    expected_preview: str | None = None,
 ) -> dict[str, Any]:
     """Safely update an existing compatible workbook or create a versioned copy while preserving user columns by stable key."""
     if mode not in ("update", "versioned_copy"):
@@ -272,20 +374,25 @@ def safe_update_workbook(
     info = inspect_target_workbook(target)
     if info["status"] == "UNSUPPORTED":
         raise ValueError(info["reason"])
-    if mode == "update" and info["status"] != "COMPATIBLE_IN_PLACE":
-        raise ValueError(info["reason"])
-
+    if mode == "update":
+        if reconcile_policy!="keep_approved" or include_explorer:
+            raise ValueError("Choose a separate copy for schema changes or prior-value columns.")
+        return _publish_preserving_patch(target,datasets,target_fn,backup_dir,expected_preview)
     bdir = Path(backup_dir).resolve()
     bdir.mkdir(parents=True, exist_ok=True)
     orig_sha = _sha256_file(target)
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    if expected_preview and expected_preview!=_preview_token(orig_sha,datasets,mode,reconcile_policy,include_explorer):
+        raise ValueError("Workbook or approved data changed after preview; inspect again.")
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "_" + uuid.uuid4().hex
     backup_path = bdir / f"{target.stem}_backup_{stamp}{target.suffix}"
     shutil.copy2(target, backup_path)
     if _sha256_file(backup_path) != orig_sha:
         backup_path.unlink(missing_ok=True)
         raise OSError("Backup verification failed; aborting workbook update.")
 
-    managed_existing, unrelated_sheets = _read_existing_workbook_state(target)
+    # The copy is built from the exact verified backup, not from a second
+    # mutable read of the user's live workbook.
+    managed_existing, unrelated_sheets = _read_existing_workbook_state(backup_path)
 
     merged = {
         "index_rows": [dict(r) for r in datasets["index_rows"]],
@@ -307,6 +414,7 @@ def safe_update_workbook(
         old_headers = managed_existing[sname]["headers"]
         old_by_key = managed_existing[sname]["rows_by_key"]
         managed_field_set = set(merged[fields_key])
+        merged[fields_key]=[h for h in old_headers if h in managed_field_set]+[h for h in merged[fields_key] if h not in old_headers]
         extra_cols = [h for h in old_headers if h and h not in managed_field_set]
         if extra_cols:
             merged[fields_key].extend(extra_cols)
@@ -338,7 +446,14 @@ def safe_update_workbook(
                         "resolution": reconcile_policy,
                     })
                     if reconcile_policy == "preserve_user_edits":
-                        row[mcol] = old_row[mcol]
+                        # Keep approved values authoritative. Preserve the prior value separately.
+                        note_col = "Prior user value - " + mcol
+                        while note_col in managed_field_set or note_col in extra_cols:
+                            note_col += " (previous)"
+                        if note_col not in merged[fields_key]:
+                            merged[fields_key].append(note_col)
+                            preserved_columns.setdefault(sname, []).append(note_col)
+                        row[note_col] = old_row[mcol]
 
         if extra_cols:
             for old_key, old_row in old_by_key.items():
@@ -353,6 +468,12 @@ def safe_update_workbook(
                         "Archived User Columns": "; ".join(f"{c}={v}" for c, v in notes.items()),
                     })
 
+    prior_archive=unrelated_sheets.pop("ARCHIVED_USER_NOTES",[])
+    if prior_archive:
+        hdr=[str(h) for h in prior_archive[0]]
+        for row in prior_archive[1:]:
+            if any(v not in (None,"") for v in row):
+                archived_orphans.append({h:row[i] if i<len(row) else "" for i,h in enumerate(hdr)})
     preflight = excel_multisheet.capacity_preflight(merged, target_fn=target_fn)
     if not preflight["fits_single_workbook"]:
         raise ValueError("Updated workbook exceeds Excel limits after preserving user columns: " + "; ".join(preflight["reasons"]))
@@ -377,7 +498,7 @@ def safe_update_workbook(
                 book, merged["index_rows"], merged["index_fields"], header_fmt=header_fmt
             )
         if archived_orphans:
-            orphan_fields = ["Source Sheet", "Canonical Key", "Document No.", "Archived User Columns"]
+            orphan_fields = list(dict.fromkeys(["Source Sheet", "Canonical Key", "Document No.", "Archived User Columns"]+[h for row in archived_orphans for h in row]))
             excel_multisheet._write_table_sheet(
                 book,
                 "ARCHIVED_USER_NOTES",
@@ -401,10 +522,17 @@ def safe_update_workbook(
     else:
         dest = target
 
-    tmp_path = dest.with_name(f".{dest.name}.{os.getpid()}.tmp")
+    tmp_path = dest.with_name(f".{dest.name}.{uuid.uuid4().hex}.tmp")
     try:
-        tmp_path.write_bytes(wb_bytes)
-        os.replace(tmp_path, dest)
+        with tmp_path.open("xb") as handle:
+            handle.write(wb_bytes)
+            handle.flush()
+            os.fsync(handle.fileno())
+        if _sha256_file(target) != orig_sha:
+            raise ValueError("Existing workbook changed after backup; inspect it again.")
+        # Atomic publication without replacing any pre-existing file. If the destination
+        # filesystem cannot support a hard link, fail safely rather than overwrite.
+        os.link(tmp_path, dest)
     finally:
         tmp_path.unlink(missing_ok=True)
 
