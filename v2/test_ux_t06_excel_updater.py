@@ -250,6 +250,38 @@ class UxT06ExcelUpdaterTests(unittest.TestCase):
             self.assertTrue(res["output_path"].endswith(".xlsx"))
             self.assertEqual(hashlib.sha256(xlsm.read_bytes()).hexdigest(), before_sha)
 
+    def test_preview_rejects_unkeyed_user_notes_and_offers_explorer_copy_only(self):
+        import xml.etree.ElementTree as ET
+        from v2 import workbook_patch
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);target=root/"index.xlsx"
+            ds=excel_multisheet.normalize_multisheet_datasets(_make_events())
+            _write_user_edited_workbook(target,ds)
+            plan=excel_updater.preview_workbook_update(target,ds,target_fn=excel_target,include_explorer=True)
+            self.assertEqual(plan["status"],"VERSIONED_COPY_REQUIRED")
+            self.assertNotIn("update",plan["tokens"])
+            with zipfile.ZipFile(target) as z:
+                original={n:z.read(n) for n in z.namelist()}
+                part=workbook_patch._sheet_parts(z)["INDEX"]
+            ws=ET.fromstring(original[part])
+            data=ws.find(workbook_patch.M+"sheetData")
+            from xlsxwriter.utility import xl_col_to_name
+            note_col=xl_col_to_name(len(ds["index_fields"]))
+            row=ET.SubElement(data,workbook_patch.M+"row",{"r":"4"})
+            cell=ET.SubElement(row,workbook_patch.M+"c",{"r":note_col+"4","t":"inlineStr"})
+            inline=ET.SubElement(cell,workbook_patch.M+"is")
+            ET.SubElement(inline,workbook_patch.M+"t").text="Unkeyed user note must not disappear"
+            original[part]=workbook_patch._emit(ws)
+            with zipfile.ZipFile(target,"w") as z:
+                for n,b in original.items():z.writestr(n,b)
+            before=target.read_bytes()
+            with self.assertRaisesRegex(ValueError,"Unkeyed"):
+                excel_updater.preview_workbook_update(target,ds,target_fn=excel_target)
+            with self.assertRaisesRegex(ValueError,"Unkeyed"):
+                excel_updater.safe_update_workbook(target,ds,target_fn=excel_target,backup_dir=root/"backup",mode="versioned_copy")
+            self.assertEqual(target.read_bytes(),before)
+            self.assertEqual(list(root.glob("*_updated_*.xlsx")),[])
+
     def test_app_rejects_output_inside_data_or_workspace(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
