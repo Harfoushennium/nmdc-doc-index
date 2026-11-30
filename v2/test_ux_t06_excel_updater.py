@@ -115,14 +115,18 @@ class UxT06ExcelUpdaterTests(unittest.TestCase):
 
             orig_sha = hashlib.sha256(target.read_bytes()).hexdigest()
             info = excel_updater.inspect_target_workbook(target)
-            self.assertEqual(info["status"], "COMPATIBLE_IN_PLACE")
+            self.assertEqual(info["status"], "VERSIONED_COPY_REQUIRED")
             self.assertIn("Owner Remark", info["user_columns"]["INDEX"])
             self.assertIn("My Custom Notes", info["unrelated_sheets"])
 
-            # Update with reversed row order and DOC-ORPHAN removed.
+            # Until lossless workbook preservation is implemented, even a simple keyed
+            # workbook must not be overwritten. Exercise the safe versioned-copy path.
             ds2 = excel_multisheet.normalize_multisheet_datasets(_make_events(order="reversed", include_doc3=False))
+            with self.assertRaisesRegex(ValueError, "In-place replacement is disabled"):
+                excel_updater.safe_update_workbook(target, ds2, target_fn=excel_target, backup_dir=backup_dir, mode="update")
+            self.assertEqual(hashlib.sha256(target.read_bytes()).hexdigest(), orig_sha)
             res = excel_updater.safe_update_workbook(
-                target, ds2, target_fn=excel_target, backup_dir=backup_dir, mode="update", reconcile_policy="keep_approved"
+                target, ds2, target_fn=excel_target, backup_dir=backup_dir, mode="versioned_copy", reconcile_policy="keep_approved"
             )
             self.assertEqual(res["backup_sha256"], orig_sha)
             self.assertTrue(Path(res["backup_path"]).is_file())
@@ -130,7 +134,8 @@ class UxT06ExcelUpdaterTests(unittest.TestCase):
             self.assertGreaterEqual(res["managed_conflicts_count"], 1)
             self.assertIn("My Custom Notes", res["unrelated_sheets_preserved"])
 
-            sheets = excel_updater._read_ooxml_sheets(target)
+            self.assertEqual(hashlib.sha256(target.read_bytes()).hexdigest(), orig_sha)
+            sheets = excel_updater._read_ooxml_sheets(Path(res["output_path"]))
             self.assertIn("ARCHIVED_USER_NOTES", sheets)
             self.assertIn("My Custom Notes", sheets)
             self.assertEqual(sheets["My Custom Notes"][1][0], "Do not delete")
