@@ -70,6 +70,7 @@ def test(exe):
                 page.on("dialog", lambda dialog: dialog.accept("Browser saved" if dialog.type == "prompt" else ""))
                 page.goto(url)
                 expect(page.locator("#title")).to_have_text("Dashboard")
+                expect(page.locator("#build-identity")).to_have_text("Build "+manifest["commit"][:12])
                 expect(page.get_by_role("button",name="New Search (fresh source selection)",exact=True)).to_be_visible()
                 expect(page.get_by_role("button",name="Update Existing Index (incremental from approved snapshot)",exact=True)).to_be_visible()
                 capture("01-dashboard")
