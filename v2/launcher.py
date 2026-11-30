@@ -29,6 +29,7 @@ from v2.export_policy import preview_token, link_exceptions, date_exceptions
 from v2.flag_review import FlagReview, fingerprint
 from v2.native_dialogs import pick_path
 from v2 import source_roots
+from nmdc_profiler import source_scope
 from v2 import extraction_coverage
 from v2 import classification_studio
 from v2 import excel_multisheet
@@ -276,12 +277,17 @@ class App:
             raise ValueError('Save or explicitly discard the current review draft before continuing.')
         if run and read_json(self.state/'staging'/run/'flag_review.json',{}).get('dirty'):
             raise ValueError('Save the current flag review draft before continuing.')
+    def additional_source_roots(self):
+        enabled=[Path(r["path"]).resolve() for r in self.list_source_roots() if r.get("enabled")]
+        if not enabled:
+            return []
+        if enabled[0]!=self.source():
+            raise ValueError("Primary source configuration changed; review selected folders.")
+        for root in enabled:
+            if root==self.root or self.root in root.parents or root in self.root.parents:
+                raise ValueError("Source and workspace must be separate.")
+        return enabled[1:]
     def require_supported_scan_scope(self):
-        # Temporary fail-closed boundary: the inherited engine accepts one root.
-        # Never report a multi-root or isolated new search as complete when the
-        # runtime cannot yet stage it safely. Preserve the existing index.
-        if sum(bool(r.get("enabled")) for r in self.list_source_roots()) > 1:
-            raise ValueError("Multiple enabled source folders are not yet supported by the extraction engine. Do not scan until multi-root staging is implemented.")
         if self.settings.get("workflow_mode") == "new":
             return
         prior_root = self.approved().get("manifest", {}).get("data_dir", "")
@@ -299,7 +305,9 @@ class App:
         full=bool(full or new_search)
         was_dirty=bool(self.settings.get("requires_rescan")) or studio_at_start!=self.approved_studio_config()
         self.settings["requires_rescan"]=True;self.save_settings()
-        try:src=self.source()
+        try:
+            src=self.source(); extra_roots=self.additional_source_roots()
+            source_scope.scope_map(src,extra_roots)
         except (OSError,ValueError) as exc:
             self.save_job({"status":"error","message":str(exc)})
             raise
@@ -315,16 +323,16 @@ class App:
                 checkpoint("Verify source identity",0,0)
                 result=None
                 if not full and not was_dirty:
-                    result=unchanged.check(self.state,src,self.config,build)
+                    result=unchanged.check(self.state,src,self.config,build,extra_roots)
                 if result is None:
-                    before=unchanged.inputs(src,self.config,build)
+                    before=unchanged.inputs(src,self.config,build,extra_roots)
                     proof_state={"after":None,"input_proof":False,"requires_rescan":False}
                     def pre_publish(stage_dir,summary):
                         _write_json_atomic(stage_dir / "classification_studio.json", studio_at_start)
                         if self.classification_studio_config()!=studio_at_start:
                             proof_state["requires_rescan"]=True
                         try:
-                            after=unchanged.inputs(src,self.config,build)
+                            after=unchanged.inputs(src,self.config,build,extra_roots)
                             proof_state["after"]=after
                             proof_state["input_proof"]=unchanged.stage_proof(self.state,str(summary.get("run_id","") or stage_dir.name),before,after,self.config)
                         except (OSError,ValueError,KeyError,TypeError):
@@ -332,7 +340,7 @@ class App:
                         if before!=proof_state["after"]:
                             proof_state["requires_rescan"]=True
                         return summary
-                    result=stage_runtime_update(data_dir=src,state_dir=self.state,config_dir=self.config,full_rescan=full,reuse_raw_profiles=True,checkpoint=checkpoint,verify_source_content=True,extraction_workers=min(4,os.cpu_count() or 1),finalize_stage=pre_publish,new_search=new_search)
+                    result=stage_runtime_update(data_dir=src,state_dir=self.state,config_dir=self.config,full_rescan=full,reuse_raw_profiles=True,checkpoint=checkpoint,verify_source_content=True,extraction_workers=min(4,os.cpu_count() or 1),finalize_stage=pre_publish,new_search=new_search,additional_roots=extra_roots)
                     result["input_proof"]=proof_state["input_proof"]
                     if proof_state["requires_rescan"]:
                         result["requires_rescan"]=True
@@ -386,10 +394,11 @@ class App:
                     if not r.get("Document Link"):r["Document Link"]=orig.get("Document Link","")
             for r in rows:
                 source_file = str(r.get("Source File", ""))
-                workbook_root = remap["root"] if source_file in remap.get("workbooks", {}) else source_root
-                r["Source Workbook Path"] = str(Path(workbook_root) / source_file) if workbook_root else source_file
+                workbook_root, original_rel = source_scope.original_location(source_file,a.get("manifest",{}))
+                if source_file in remap.get("workbooks", {}): workbook_root=remap["root"]
+                r["Source Workbook Path"] = str(Path(workbook_root) / original_rel) if workbook_root else source_file
                 if r.get("Document Link"):
-                    r["Document Link"] = resolve_document_target(r["Document Link"], source_file, workbook_root)
+                    r["Document Link"] = resolve_document_target(r["Document Link"], original_rel, workbook_root)
             if scope=="documents":
                 custom_fields.enrich(rows,self.custom_fields())
             views[scope]=rows
@@ -480,13 +489,13 @@ class App:
             staged_jsonl=latest["stage_dir"]/"records.jsonl"
             if staged_jsonl.is_file():records=_read_jsonl(staged_jsonl)
         results=[]
-        for r in roots:
-            if not r.get("enabled"):continue
-            rp=Path(r["path"])
+        enabled=[Path(r["path"]) for r in roots if r.get("enabled")]
+        for i,rp in enumerate(enabled):
             if not rp.is_dir():continue
+            prefix="" if i==0 else source_scope.root_namespace(rp)+"/"
             for wb in sorted(p for p in rp.rglob("*") if p.is_file() and p.suffix.lower() in extraction_coverage.EXCEL_EXTS):
                 if wb.name.startswith("~$"):continue
-                rel=wb.relative_to(rp).as_posix()
+                rel=prefix+wb.relative_to(rp).as_posix()
                 results.append(extraction_coverage.audit_workbook_coverage(wb,rel,records))
         return {"workbooks":results,"total":len(results),"issues":sum(len(w["flags"]) for w in results)}
     def classification_studio_config(self):
@@ -608,7 +617,7 @@ class App:
             has_blocker=sf in blocking_sources
             f["Has Blocker"]=has_blocker
             f["Eligible For Bulk Accept"]=not has_blocker and f.get("Change Type")!="REMOVED"
-            if has_blocker and not valid and not dirty:f["Accept Update?"]=False
+            if (has_blocker or f.get("Change Type")=="REMOVED") and not valid and not dirty:f["Accept Update?"]=False
         grouped={}
         for fl in all_flags:
             code=str(fl.get("Flag Code","UNKNOWN"))
@@ -770,7 +779,9 @@ class App:
             from nmdc_profiler.update_engine import fingerprint_paths
             manifest=load_latest_stage(self.state)["manifest"]
             try:
-                current=unchanged.inputs(self.source(),self.config,unchanged.build_identity())
+                current=unchanged.inputs(self.source(),self.config,unchanged.build_identity(),self.additional_source_roots())
+                expected_scope=manifest.get("active_source_roots",{"":manifest.get("data_dir")})
+                if expected_scope!=current["source_roots"]:raise ValueError("Source scope changed")
                 expected={r["relative_path"]:[r["sha256"],r["size"]] for r in manifest["files"]}
                 if expected!={k:v[:2] for k,v in current["source"].items()}:raise ValueError("Source changed")
                 fingerprint=manifest.get("config_fingerprint")
@@ -821,7 +832,7 @@ class App:
         except (ValueError,OSError,MemoryError) as error:
             result["index_warning"]="Approved snapshot saved; derived view preparation failed: "+str(error)
         if self.settings.get("data_dir"):
-            try:result["verified_unchanged_eligible"]=unchanged.certify(self.state,self.source(),self.config,unchanged.build_identity())
+            try:result["verified_unchanged_eligible"]=unchanged.certify(self.state,self.source(),self.config,unchanged.build_identity(),self.additional_source_roots())
             except (OSError,ValueError,KeyError,TypeError):result["verified_unchanged_eligible"]=False
         return result
 
@@ -1051,6 +1062,7 @@ class App:
         parent=Path(parent or self.settings.get("report_parent") or self.root.parent/"NMDC_V2_Reports").resolve()
         def overlap(a,b):return a==b or a in b.parents or b in a.parents
         sources=[Path(r["path"]).resolve() for r in self.list_source_roots() if r.get("path")]
+        sources.extend(Path(p).resolve() for p in self.approved().get("manifest",{}).get("source_roots",{}).values())
         for name in ("PARSER_FIX_REPORTS","SUPPORT_REPORTS"):
             root=(parent/name).resolve()
             if overlap(root,self.root.resolve()):
@@ -1156,6 +1168,8 @@ class App:
         for r in self.list_source_roots():
             if r.get("path") and overlap(p,Path(r["path"]).resolve()):
                 raise ValueError("Output workbook cannot overwrite or live inside a read-only source folder.")
+        for root in self.approved().get("manifest",{}).get("source_roots",{}).values():
+            if overlap(p,Path(root).resolve()):raise ValueError("Output cannot overwrite an original approved source folder.")
         if self.settings.get("data_dir") and overlap(p,Path(self.settings["data_dir"]).resolve()):
             raise ValueError("Output workbook cannot overwrite or live inside DATA.")
         return p
