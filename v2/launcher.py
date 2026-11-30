@@ -486,8 +486,21 @@ class App:
         records=[] if self.settings.get("workflow_mode")=="new" else self.approved()["records"]
         latest=load_latest_stage(self.state)
         if latest.get("run_id") and latest.get("decision",{}).get("decision","") not in ("APPROVED","REJECTED"):
+            evidence=latest["stage_dir"]/"coverage-evidence.json"
+            if evidence.is_file():return read_json(evidence,{})
             staged_jsonl=latest["stage_dir"]/"records.jsonl"
             if staged_jsonl.is_file():records=_read_jsonl(staged_jsonl)
+        approved_run=self.approved().get("run_id")
+        if approved_run and self.settings.get("workflow_mode")!="new":
+            version=self.state/"approved"/"versions"/approved_run
+            evidence=version/"coverage-evidence.json"
+            if evidence.is_file():
+                report=read_json(evidence,{})
+                deferred=read_json(version/"approval.json",{}).get("deferred_files",[])
+                report["deferred_files"]=deferred
+                for workbook in report["workbooks"]:
+                    if workbook["source_file"] in deferred:workbook["coverage_status"]="DEFERRED_PROPOSAL"
+                return report
         results=[]
         enabled=[Path(r["path"]) for r in roots if r.get("enabled")]
         for i,rp in enumerate(enabled):
@@ -785,7 +798,9 @@ class App:
                 expected={r["relative_path"]:[r["sha256"],r["size"]] for r in manifest["files"]}
                 if expected!={k:v[:2] for k,v in current["source"].items()}:raise ValueError("Source changed")
                 fingerprint=manifest.get("config_fingerprint")
-                if fingerprint and fingerprint!=fingerprint_paths([]) and fingerprint!=fingerprint_paths([self.config/"classification_rules.csv",self.config/"project_identity_overrides.csv"]):
+                parser_cfg=self.config/"parser_profiles.json"
+                config_paths=[self.config/"classification_rules.csv",self.config/"project_identity_overrides.csv"]+([parser_cfg] if parser_cfg.is_file() else [])
+                if fingerprint and fingerprint!=fingerprint_paths([]) and fingerprint!=fingerprint_paths(config_paths):
                     raise ValueError("Configuration changed")
                 stage_hashes_path=self.state/"staging"/p["run"]/"stage_config_hashes.json"
                 if stage_hashes_path.exists():
