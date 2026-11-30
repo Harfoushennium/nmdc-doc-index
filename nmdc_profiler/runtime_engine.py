@@ -360,6 +360,7 @@ def stage_runtime_update(
     finalize_stage=None,
     new_search: bool = False,
     additional_roots=(),
+    audit_coverage: bool = False,
 ) -> Dict[str, Any]:
     if new_search:
         full_rescan = True
@@ -419,25 +420,28 @@ def stage_runtime_update(
         _write_json_atomic(manifest_path, manifest)
         _suppress_expected_owner_selection_flag(state_dir, run_id, catalog.owner_excluded_sources)
         _write_json_atomic(stage_dir / "stage_config_hashes.json", staged_config_hashes)
-        from .coverage import stage_coverage
-        from .update_engine import _read_json
-        previous_run=str(prior_manifest.get("run_id","")) if not new_search else ""
-        prior_evidence=_read_json(state_dir/"approved"/"versions"/previous_run/"coverage-evidence.json",{}) if previous_run else {}
-        coverage,coverage_flags=stage_coverage(catalog,stage_dir,manifest,catalog.coverage_scope,prior_evidence,checkpoint)
-        _write_json_atomic(stage_dir/"coverage-evidence.json",coverage)
-        flags_path=stage_dir/"flags.json";flags=_read_json(flags_path,[])
-        flags.extend(coverage_flags)
-        _write_json_atomic(flags_path,flags)
         updated = dict(summary)
         summary_path = stage_dir / "summary.json"
         if summary_path.exists():
             with summary_path.open(encoding="utf-8") as handle:
                 updated = json.load(handle)
-        updated["review_flags"]=sum(f.get("level")=="REVIEW" for f in flags)
-        updated["blocking_flags"]=sum(f.get("level")=="CONFLICT" for f in flags)
-        updated["coverage_issues"]=coverage["issues"]
-        updated["coverage_unknown_workbooks"]=sum(w["coverage_status"]=="UNKNOWN" for w in coverage["workbooks"])
-        _write_json_atomic(summary_path,updated)
+        # The V2 review workflow owns coverage findings. Preserve the existing
+        # V1 parser/exchange contract for callers that do not request the audit.
+        if audit_coverage:
+            from .coverage import stage_coverage
+            from .update_engine import _read_json
+            previous_run=str(prior_manifest.get("run_id","")) if not new_search else ""
+            prior_evidence=_read_json(state_dir/"approved"/"versions"/previous_run/"coverage-evidence.json",{}) if previous_run else {}
+            coverage,coverage_flags=stage_coverage(catalog,stage_dir,manifest,catalog.coverage_scope,prior_evidence,checkpoint)
+            _write_json_atomic(stage_dir/"coverage-evidence.json",coverage)
+            flags_path=stage_dir/"flags.json";flags=_read_json(flags_path,[])
+            flags.extend(coverage_flags)
+            _write_json_atomic(flags_path,flags)
+            updated["review_flags"]=sum(f.get("level")=="REVIEW" for f in flags)
+            updated["blocking_flags"]=sum(f.get("level")=="CONFLICT" for f in flags)
+            updated["coverage_issues"]=coverage["issues"]
+            updated["coverage_unknown_workbooks"]=sum(w["coverage_status"]=="UNKNOWN" for w in coverage["workbooks"])
+            _write_json_atomic(summary_path,updated)
         if finalize_stage is not None:
             extra = finalize_stage(stage_dir, updated)
             if isinstance(extra, Mapping):
