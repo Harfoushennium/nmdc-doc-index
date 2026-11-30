@@ -39,6 +39,23 @@ from collections import Counter
 
 ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
 WEB = ROOT / "v2"
+
+
+def package_identity():
+    """Display the delivered package's declared identity, never a workspace setting."""
+    if not getattr(sys,"frozen",False):
+        return {"revision":"","contract":"RC-NMDC-UX-001","kind":"source/test"}
+    path=Path(sys.executable).resolve().parent/"manifest.json"
+    try:
+        manifest=json.loads(path.read_text(encoding="utf-8"))
+        revision=str(manifest.get("commit",""))
+        if not re.fullmatch(r"[a-f0-9]{40}",revision):
+            raise ValueError("invalid package commit")
+        return {"revision":revision,"contract":str(manifest.get("ux_contract","UNSPECIFIED")),"kind":"packaged candidate"}
+    except (OSError,ValueError,TypeError,AttributeError):
+        return {"revision":"","contract":"UNVERIFIED","kind":"unidentified build"}
+
+
 CORE = {"events": ["Project No.", "Document No.", "Revision", "Event_Key", "Source File", "Source Sheet", "Source Row", "Original_Hyperlink_Target", "Source Workbook Path", "Document Link"],
         "documents": ["Project No.", "Document No.", "Global Document Key", "Source File", "Source Sheet", "Source Row", "Source Workbook Path", "Original_Hyperlink_Target", "Document Link"],
         "revisions": ["Project No.", "Document No.", "Revision", "Revision Key", "Source File", "Source Sheet", "Source Row", "Source Workbook Path", "Original_Hyperlink_Target", "Document Link"]}
@@ -1451,7 +1468,7 @@ def server_for(app):
                 with app.guard:
                     if path=="/api/status":
                         a=app.approved()
-                        return self.send(200,{"job":app.job,"settings":app.settings,"approved_run":a["run_id"],"events":len(a["records"])})
+                        return self.send(200,{"job":app.job,"settings":app.settings,"approved_run":a["run_id"],"events":len(a["records"]),"package":package_identity()})
                     if path=="/api/review":return self.send(200,app.proposal())
                     if path=="/api/dashboard":return self.send(200,app.dashboard())
                     if path=="/api/export-protection":return self.send(200,{"roots":app.export_protected_roots()})
