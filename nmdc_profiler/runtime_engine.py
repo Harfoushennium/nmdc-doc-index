@@ -6,7 +6,7 @@ import os
 import sys
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Sequence
 
@@ -20,6 +20,8 @@ from .rules import Rule, load_rules
 from .selection import assign_selection
 from .source_cache import prepare_local_source_cache
 from .source_scope import scope_map
+from .parser_profiles import load_profiles, select_flat_profile
+from .core import col_number
 from .source_selection import apply_source_exclusions
 from .update_engine import (
     DEFAULT_PARSER_VERSION,
@@ -167,6 +169,7 @@ def build_runtime_catalog(
     exclusions_path: Path,
     profile_output_dir: Path,
     *, profile_cache_dir: Path | None = None, profile_cache_version: str = "", timings: dict | None = None, refresh_profiles: bool = False,
+    parser_config_dir: Path | None = None,
 ) -> RuntimeCatalog:
     data_dir = Path(data_dir).resolve()
     rules = load_rules(rules_path)
@@ -216,6 +219,20 @@ def build_runtime_catalog(
     inventory_rows = [_inventory_row(workbook) for workbook in workbooks]
     items, selected_inventory, workbook_review = build_full_worklist(inventory_rows, discovery)
     items, _override_audit = apply_project_identity_overrides(items, _normalized_overrides(overrides_path))
+    profiles=load_profiles(parser_config_dir)
+    if any(p.layout_kind=="flat_event" for p in profiles):
+        by_sheet={(w["relative_path"],s["sheet_name"]):s for w in workbooks for s in w.get("sheets",[])}
+        routed=[]
+        for item in items:
+            sheet=by_sheet.get((item.source_file,item.worksheet),{})
+            rows={int(r["row"]):{col_number(c["ref"]):c["value"] for c in r["cells"]} for r in sheet.get("sample_rows",[])}
+            try:
+                match=select_flat_profile(profiles,item.source_family,item.worksheet,rows)
+            except ValueError as exc:
+                duplicate_flags.append({"level":"REVIEW","code":"PARSER_PROFILE_AMBIGUOUS","source":item.source_file,"source_sheet":item.worksheet,"message":str(exc),"recommended_action":"Correct overlapping parser profile signatures."})
+                continue
+            routed.append(replace(item,parser_profile=match[0]) if match else item)
+        items=routed
 
     by_source: Dict[str, List[FullWorkItem]] = {}
     for item in items:
@@ -374,6 +391,7 @@ def stage_runtime_update(
         profile_cache_version="raw-v1:"+parser_version,
         timings=phase_times,
         refresh_profiles=full_rescan,
+        parser_config_dir=Path(config_dir),
     )
     phase_times["catalog_seconds"]=round(time.perf_counter()-start,3)
     start=time.perf_counter()
@@ -406,7 +424,7 @@ def stage_runtime_update(
         processor=processor,
         # Owner source inclusion/exclusion is selection metadata, not parser
         # configuration. It intentionally does not invalidate extraction caches.
-        config_paths=[rules_path, overrides_path],
+        config_paths=[rules_path, overrides_path]+([Path(config_dir)/"parser_profiles.json"] if (Path(config_dir)/"parser_profiles.json").is_file() else []),
         parser_version=parser_version,
         full_rescan=full_rescan,
         selection_statuses=catalog.selection_statuses,
