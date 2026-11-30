@@ -137,7 +137,13 @@ class UxT05ExcelMultisheetTests(unittest.TestCase):
             for idx in (1, 2, 3):
                 self.assertNotIn(b"<f>", zf.read(f"xl/worksheets/sheet{idx}.xml"))
             # Explorer sheet (sheet4) has live lookup formula and fallback values.
-            self.assertIn(b"<f>", zf.read("xl/worksheets/sheet4.xml"))
+            explorer=zf.read("xl/worksheets/sheet4.xml")
+            self.assertIn(b"<f>", explorer)
+            self.assertEqual(explorer.count(b"FILTER("),2)
+            self.assertIn(b"NMDC_DOCUMENT_KEYS",explorer)
+            self.assertIn("NMDC_DOCUMENT_KEYS",wb_xml)
+            self.assertIn(b"REVISION HISTORY",explorer)
+            self.assertIn(b"TRANSACTION HISTORY",explorer)
 
         # Zero-row workbook must still produce 3 valid native Excel tables.
         empty_ds = excel_multisheet.normalize_multisheet_datasets([])
