@@ -249,7 +249,7 @@ async function navigate(p) {
   await render();
 }
 
-function openHelpModal() {
+function openHelpModal(target = null) {
   const existing = document.getElementById("support-modal");
   if (existing) existing.remove();
   const overlay = el("div", undefined, "modal-overlay");
@@ -272,21 +272,23 @@ function openHelpModal() {
   sumInp.placeholder = "Describe what happened and what you expected";
   sumInp.rows = 4;
   const expected=el("textarea");expected.placeholder="Expected result";expected.rows=2;
+  const diagnostics=el("input");diagnostics.type="checkbox";diagnostics.checked=true;
+  const diagLabel=el("label","Include environment diagnostics");diagLabel.prepend(diagnostics);
+  const previewArea=el("pre");
+  if(target?.flag_id){cat.value="extraction_issue";titleInp.value="Extraction issue: "+target.code;sumInp.value=target.message||"";}
+  const draft=()=>({category:cat.value,title:titleInp.value,summary:sumInp.value,actual:sumInp.value,expected:expected.value,screen:page,include_diagnostics:diagnostics.checked,...(target?.flag_id?{flag_id:target.flag_id,run:target.run}:{})});
   const bar = toolbar(box);
-  bar.append(
-    button("Generate Support Report", async () => {
-      const res = await api("/api/support/reports", {
-        category: cat.value,
-        title: titleInp.value,
-        summary: sumInp.value,
-        actual:sumInp.value,expected:expected.value,
-        screen: page,
-      });
-      overlay.remove();
-      notice("Support report created: " + res.report_id + " (" + res.folder + ")");
-    }, "primary"),
-    button("Cancel", () => overlay.remove())
-  );
+  let preview=null;
+  const generate=button("Generate Support Report",async()=>{
+    if(!preview)throw Error("Inspect the report preview first.");
+    const res=await api("/api/support/reports",{...draft(),preview_token:preview.token});
+    overlay.remove();notice("Support report created: "+res.report_id+" ("+res.folder+")");
+  },"primary");
+  generate.disabled=true;
+  const reset=()=>{preview=null;generate.disabled=true;previewArea.textContent="";};
+  for(const input of [cat,titleInp,sumInp,expected,diagnostics])input.addEventListener("input",reset);
+  bar.append(button("Preview privacy-redacted report",async()=>{preview=await api("/api/support/preview",draft());previewArea.textContent=JSON.stringify(preview.preview,null,2);generate.disabled=false;}),generate,button("Cancel",()=>overlay.remove()));
+  box.append(diagLabel,previewArea);
   box.append(el("label", "Category"), cat, el("label", "Title"), titleInp, el("label", "Details"), sumInp,el("label","Expected result"),expected, bar);
   overlay.append(box);
   document.body.append(overlay);
