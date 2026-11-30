@@ -68,6 +68,45 @@ class UxT08AiSupportTests(unittest.TestCase):
                 app.invalidate()
                 app.lock.close()
 
+    def test_selected_support_evidence_requires_exact_reviewed_preview(self):
+        import base64
+        import struct
+        import zlib
+        def chunk(kind,body):
+            return struct.pack(">I",len(body))+kind+body+struct.pack(">I",zlib.crc32(kind+body)&0xffffffff)
+        png=b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",1,1,8,2,0,0,0))+chunk(b"IDAT",zlib.compress(b"\0\xff\xff\xff"))+chunk(b"IEND",b"")
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);data=root/"project"/"DATA";data.mkdir(parents=True)
+            reports=root/"reports";reports.mkdir()
+            app=App(root/"workspace")
+            try:
+                app.select({"selected_path":str(data)})
+                app.select_report_directory({"selected_path":str(reports)})
+                evidence={"sample_text":"Synthetic header; password=do-not-copy","screenshot_png":base64.b64encode(png).decode(),
+                    "issue_url":"https://github.com/example/repo/issues/1","pull_url":"https://github.com/example/repo/pull/2"}
+                body={"title":"Selected evidence","summary":"Synthetic example","evidence":evidence,"include_diagnostics":False}
+                with self.assertRaisesRegex(ValueError,"reviewed"):
+                    ai_support.preview_support_report(app,body)
+                evidence["reviewed"]=True
+                preview=ai_support.preview_support_report(app,body)
+                self.assertNotIn("do-not-copy",json.dumps(preview))
+                self.assertEqual(len(preview["preview"]["attachments"]),2)
+                with self.assertRaisesRegex(ValueError,"preview"):
+                    ai_support.create_support_report(app,body)
+                with self.assertRaisesRegex(ValueError,"context changed"):
+                    ai_support.create_support_report(app,{**body,"preview_token":preview["token"],"evidence":{**evidence,"sample_text":"Changed sample"}})
+                with self.assertRaisesRegex(ValueError,"GitHub"):
+                    ai_support.preview_support_report(app,{**body,"evidence":{**evidence,"issue_url":"https://example.com/?token=bad"}})
+                result=ai_support.create_support_report(app,{**body,"preview_token":preview["token"]})
+                folder=Path(result["folder"])
+                self.assertEqual((folder/"REVIEWED_SCREENSHOT.png").read_bytes(),png)
+                self.assertIn("[REDACTED]",(folder/"SANITIZED_SAMPLE.txt").read_text())
+                self.assertNotIn("do-not-copy",(folder/"SANITIZED_SAMPLE.txt").read_text())
+                self.assertEqual(result["links"]["pull_url"],evidence["pull_url"])
+                self.assertEqual(len(ai_support.load_support_register(app)),1)
+            finally:
+                app.invalidate();app.lock.close()
+
     def test_structure_based_parser_profiles_onboarding(self):
         with tempfile.TemporaryDirectory() as tmp:
             cfg = Path(tmp)
