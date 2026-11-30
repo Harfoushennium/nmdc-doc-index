@@ -48,6 +48,7 @@ namespace NMDC.Desktop
         private Uri engineUrl;
         private bool ready, closing, allowClose, pickerOpen;
         private int activeDownloads;
+        private readonly Dictionary<string,string> deliveredExports = new Dictionary<string,string>();
         private TaskCompletionSource<string> pendingFlush;
         private string pendingFlushId;
 
@@ -233,6 +234,22 @@ namespace NMDC.Desktop
                     PostMessageSafe(new { id = id, error = "The application is closing. Retry after reopening it." });
                     return;
                 }
+                if (request.TryGetValue("type", out rawType) && (rawType as string) == "open-delivered-export")
+                {
+                    object rawReceipt,rawAction;
+                    string receipt=request.TryGetValue("receipt",out rawReceipt)?rawReceipt as string:"";
+                    string action=request.TryGetValue("action",out rawAction)?rawAction as string:"";
+                    string target;
+                    if(request.Count!=4 || String.IsNullOrEmpty(receipt) || !deliveredExports.TryGetValue(receipt,out target))
+                        throw new IOException("Unknown completed export.");
+                    ExportDelivery.Validate(target,ProtectedExportRoots());
+                    if(!File.Exists(target))throw new IOException("The delivered export no longer exists.");
+                    if(action=="folder")Process.Start(new ProcessStartInfo(Path.GetDirectoryName(target)){UseShellExecute=true});
+                    else if(action=="open" && Path.GetExtension(target).Equals(".xlsx",StringComparison.OrdinalIgnoreCase))
+                        Process.Start(new ProcessStartInfo(target){UseShellExecute=true});
+                    else throw new IOException("Unsupported export action.");
+                    return;
+                }
                 object rawPath;
                 string path = request.TryGetValue("path", out rawPath) ? rawPath as string : null;
                 if (request.Count != 2 || !ShellPolicy.DialogAllowed(path))
@@ -355,7 +372,12 @@ namespace NMDC.Desktop
                                 if (operation.State == CoreWebView2DownloadState.Interrupted)
                                     throw new IOException("Export download was interrupted (" + operation.InterruptReason + ").");
                                 delivery.Commit(ProtectedExportRoots());
-                                NotifyDownload("completed", uri, Path.GetFileName(delivery.TargetPath), "");
+                                string receipt=Guid.NewGuid().ToString("N");
+                                deliveredExports[receipt]=delivery.TargetPath;
+                                string auditWarning="";
+                                try { EngineRequest("POST","/api/export-delivered",json.Serialize(new {path=delivery.TargetPath})); }
+                                catch(Exception) { auditWarning="File saved, but delivery history could not be recorded."; }
+                                NotifyDownload("completed",uri,Path.GetFileName(delivery.TargetPath),auditWarning,receipt);
                             }
                             catch (Exception ex)
                             {
@@ -378,16 +400,18 @@ namespace NMDC.Desktop
         private string[] ProtectedExportRoots()
         {
             // Read current engine configuration at selection AND delivery; never trust a cached UI path.
-            var data = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(EngineRequest("GET", "/api/status", null));
-            var settings = data["settings"] as Dictionary<string, object>;
-            if (settings == null) throw new IOException("Could not verify protected source paths.");
-            object source;
-            return new[] { workspace, AppDomain.CurrentDomain.BaseDirectory,
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NMDCIndexV2-WebView"),
-                settings.TryGetValue("data_dir", out source) ? source as string : "" };
+            var data = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(EngineRequest("GET", "/api/export-protection", null));
+            object rawRoots;
+            if(data==null || !data.TryGetValue("roots",out rawRoots) || !(rawRoots is System.Collections.ArrayList))
+                throw new IOException("Could not verify protected source paths.");
+            var roots=new List<string>{workspace,AppDomain.CurrentDomain.BaseDirectory,
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"NMDCIndexV2-WebView")};
+            foreach(object root in (System.Collections.ArrayList)rawRoots)
+                if(root is string && !String.IsNullOrWhiteSpace((string)root))roots.Add((string)root);
+            return roots.ToArray();
         }
 
-        private void NotifyDownload(string status, string uri, string filename, string error)
+        private void NotifyDownload(string status, string uri, string filename, string error, string receipt = "")
         {
             PostMessageSafe(new
             {
@@ -395,6 +419,7 @@ namespace NMDC.Desktop
                 status = status,
                 uri = uri,
                 filename = filename,
+                receipt = receipt,
                 error = error
             });
         }
