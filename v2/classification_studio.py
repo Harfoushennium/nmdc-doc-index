@@ -405,6 +405,10 @@ def evaluate_field(rows: list[dict], field: dict, studio: dict) -> dict:
     applicable_count = 0
     results = []
     distribution = Counter()
+    rules = field.get("rules", []) if method in ("conditional_rules", "combined") else []
+    # Count matches before manual decisions and priority resolution so users can
+    # see overlapping rules, including rules that lose a priority conflict.
+    rule_counts = [0] * len(rules)
 
     for row in rows:
         doc_key = str(row.get("Global_Document_Key") or row.get("Global Document Key") or row.get("Document No.") or "")
@@ -422,8 +426,12 @@ def evaluate_field(rows: list[dict], field: dict, studio: dict) -> dict:
         if method == "search_list":
             value, evidence = _match_search_list(row, lists_by_id[field["search_list_id"]], field.get("search_fields", ["Document Title"]))
         elif method == "conditional_rules":
-            ordered_rules = sorted(field.get("rules", []), key=lambda r: int(r.get("priority", 100)))
-            matched_rules = [r for r in ordered_rules if _eval_rule(row, r)]
+            ordered_rules = sorted(enumerate(rules), key=lambda item: int(item[1].get("priority", 100)))
+            matched_rules = []
+            for index, rule in ordered_rules:
+                if _eval_rule(row, rule):
+                    rule_counts[index] += 1
+                    matched_rules.append(rule)
             unique_vals = list(dict.fromkeys(str(r.get("assigned_value") or "").strip() for r in matched_rules if str(r.get("assigned_value") or "").strip()))
             if len(unique_vals) > 1 and conflict_mode == "flag":
                 conflict = True
@@ -451,8 +459,10 @@ def evaluate_field(rows: list[dict], field: dict, studio: dict) -> dict:
         elif method == "manual":
             pass
         elif method == "combined":
-            gate_rules = field.get("rules", [])
-            gate_ok = True if not gate_rules else any(_eval_rule(row, r) for r in gate_rules)
+            matches = [_eval_rule(row, r) for r in rules]
+            for index, matched in enumerate(matches):
+                if matched:rule_counts[index] += 1
+            gate_ok = not rules or any(matches)
             if gate_ok:
                 value, evidence = _match_search_list(row, lists_by_id[field["search_list_id"]], field.get("search_fields", ["Document Title"]))
 
@@ -531,6 +541,7 @@ def evaluate_field(rows: list[dict], field: dict, studio: dict) -> dict:
         "blocking_count": missing_required_count + conflict_count + stale_count,
         "completion_pct": completion_pct,
         "distribution": [{"value": k, "count": v} for k, v in distribution.most_common(50)],
+        "rule_matches": [{"index": i, "priority": int(rule.get("priority",100)), "enabled": rule.get("enabled",True), "count": rule_counts[i]} for i,rule in enumerate(rules)],
         "rows": results,
     }
 
