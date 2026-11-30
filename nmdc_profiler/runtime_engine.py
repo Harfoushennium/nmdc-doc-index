@@ -243,7 +243,7 @@ def _config_hashes(config_dir: Path) -> Dict[str, str]:
         return {}
     return {
         path.name: sha256_file(path)
-        for path in sorted(config_dir.glob("*.csv"))
+        for path in sorted([*config_dir.glob("*.csv"), config_dir / "classification_studio.json", config_dir / "parser_profiles.json"])
         if path.is_file()
     }
 
