@@ -48,7 +48,8 @@ class ReceivingGuardTests(unittest.TestCase):
                 rows=app.view("events")
                 self.assertEqual({r["Document No."] for r in rows},{"2701-PR-001","2701-PR-002"})
                 self.assertEqual({r["Source Family"] for r in rows},{"METHODS"})
-                self.assertEqual({Path(r["Source Workbook Path"]) for r in rows},{a/rel,b/rel})
+                # Windows temporary directories may use an 8.3 alias; verify actual file identities.
+                self.assertEqual({Path(r["Source Workbook Path"]).resolve(strict=True) for r in rows},{(a/rel).resolve(strict=True),(b/rel).resolve(strict=True)})
                 self.assertEqual(len({r["Event_Key"] for r in rows}),2)
 
                 # Source unavailable is not a request to delete its records.
