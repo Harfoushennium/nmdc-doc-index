@@ -117,6 +117,22 @@ def update_source_roots(settings: dict, workspace_root: Path, action: str, ids: 
         settings["requires_rescan"] = True
         return normalize_roots(settings, workspace_root)
 
+    if action == "set_included":
+        # An empty list explicitly means exclude every configured folder.
+        # A missing, malformed, stale or unknown selection is never treated as all.
+        if not isinstance(ids,list) or any(not isinstance(i,str) for i in ids) or len(set(ids))!=len(ids):
+            raise ValueError("Provide the exact included source-folder identities.")
+        target_ids=set(ids)
+        if not target_ids.issubset({r["id"] for r in roots}):
+            raise ValueError("Source folder list changed; refresh the Dashboard.")
+        if any(r["enabled"]!=(r["id"] in target_ids) for r in roots):
+            _push_undo(settings,[dict(r) for r in roots])
+            for row in roots:
+                row["enabled"]=row["id"] in target_ids
+            _sync_primary_data_dir(settings,roots)
+            settings["requires_rescan"]=True
+        return normalize_roots(settings,workspace_root)
+
     target_ids = set(ids or [])
     if action == "toggle":
         if enabled is None:
