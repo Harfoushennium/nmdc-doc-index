@@ -87,6 +87,58 @@ class UxT08AiSupportTests(unittest.TestCase):
             self.assertIsNotNone(matched)
             self.assertEqual(matched["profile_id"], "client_custom_mdl")
 
+    def test_custom_flat_profile_runs_through_real_extraction_and_cache_invalidation(self):
+        import time
+        import xlsxwriter
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);data=root/"DATA";(data/"METHODS").mkdir(parents=True)
+            source=data/"METHODS"/"2701_Methods_Register.xlsx"
+            with xlsxwriter.Workbook(str(source)) as wb:
+                ws=wb.add_worksheet("Procedures")
+                ws.write_row(0,0,["Asset Record","Scope Description","Edition","Sent On","Dispatch Ref","Client Decision","Reviewer Notes"])
+                ws.write_row(1,0,["2701-PR-001","Test pipeline","01","2026-01-10","TR-101","IFC","Retain this note"])
+                ws.write_row(2,0,["2701-PR-001","Test pipeline","02","2026-01-20","TR-102","AFC","Second revision"])
+            before=hashlib.sha256(source.read_bytes()).hexdigest()
+            app=App(root/"workspace")
+            def scan():
+                app.start(False)
+                deadline=time.monotonic()+45
+                while app.job["status"]=="running" and time.monotonic()<deadline:time.sleep(.05)
+                self.assertEqual(app.job["status"],"complete",app.job)
+                return app.proposal()
+            try:
+                app.select({"selected_path":str(data)})
+                first=scan()
+                self.assertTrue(any("UNRECOGNIZED_LAYOUT" in f["Flag Code"] for f in first["flags"]),first["flags"])
+                profile={"profile_id":"flat-client-register","family":"METHODS","layout_kind":"flat_event",
+                         "required_headers":["Document No.","Document Title","Revision","Event Date","Event Reference","Event Status"],
+                         "column_aliases":{"Document No.":["Asset Record"],"Document Title":["Scope Description"],"Revision":["Edition"],
+                            "Event Date":["Sent On"],"Event Reference":["Dispatch Ref"],"Event Status":["Client Decision"]},
+                         "sheet_hints":["procedures"]}
+                cfg=app.config/"parser_profiles.json"
+                cfg.write_text(json.dumps({"profiles":[profile]}),encoding="utf-8")
+                second=scan()
+                self.assertFalse(any("UNRECOGNIZED_LAYOUT" in f["Flag Code"] or f["Flag Code"]=="PARSER_ERROR" for f in second["flags"]),second["flags"])
+                from nmdc_profiler.excel_bridge import load_latest_stage
+                rows=load_latest_stage(app.state)["records"]
+                self.assertEqual(len(rows),2)
+                self.assertEqual({r["Revision"] for r in rows},{"01","02"})
+                self.assertEqual({r["Event Reference"] for r in rows},{"TR-101","TR-102"})
+                self.assertEqual({r["Event Date"] for r in rows},{"2026-01-10","2026-01-20"})
+                self.assertEqual({r["Event Status"] for r in rows},{"IFC","AFC"})
+                self.assertTrue(all(r["Parser Profile ID"]=="flat-client-register" for r in rows))
+                self.assertIn("Retain this note",rows[0]["Row Metadata JSON"])
+                self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(),before)
+                app.save_choices(second);app.approve({"run":second["run"]})
+                self.assertEqual(len(app.approved()["records"]),2)
+                # Changed aliases must invalidate the existing extraction cache.
+                profile["column_aliases"]["Document No."]=["Unknown column"]
+                cfg.write_text(json.dumps({"profiles":[profile]}),encoding="utf-8")
+                third=scan()
+                self.assertTrue(any("UNRECOGNIZED_LAYOUT" in f["Flag Code"] for f in third["flags"]),third["flags"])
+                self.assertEqual(len(app.approved()["records"]),2)
+            finally:app.invalidate();app.lock.close()
+
     def test_verify_update_package_strict_security_checks(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
