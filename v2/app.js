@@ -1314,6 +1314,7 @@ async function renderHistory(s, seq) {
           detail.append(button("Compare with current index",async()=>{
             const cmp=await api("/api/history/compare?"+new URLSearchParams({a:r.snapshot_id,b:s.approved_run}));
             table(detail,[{Added:cmp.added_documents,Modified:cmp.changed_documents,Removed:cmp.removed_documents,"Event difference":cmp.events_delta}],["Added","Modified","Removed","Event difference"]);
+            showConfigComparison(detail,cmp);
           }),button("Restore as new snapshot",async()=>{
             const typed=prompt("This creates a new approved version from the selected snapshot, preserves history, and requires a rescan for subsequent changes. Type RESTORE to confirm.");
             if(typed!=="RESTORE")return;
@@ -1327,6 +1328,12 @@ async function renderHistory(s, seq) {
     table(c, rows, rows.length ? Object.keys(rows[0]) : ["operation", "ref", "status"]);
   }
 
+  function showConfigComparison(parent,comparison){
+    const names={parser_version:"Parser version",extraction_configuration:"Extraction rules",classification_studio:"Classification Studio",custom_fields:"Custom fields"};
+    const states={CHANGED:"Changed",UNCHANGED:"Unchanged",NOT_PINNED:"Historical evidence unavailable"};
+    const items=Object.entries(comparison.configuration||{}).map(([k,v])=>({Configuration:names[k]||k,Status:states[v.status]||v.status}));
+    if(items.length){parent.append(el("p","Configuration comparison (separate from record changes)","muted"));table(parent,items,["Configuration","Status"]);}
+  }
   // Snapshot compare (R24)
   const cmpCard = el("details",undefined,"card");cmpCard.append(el("summary","Compare other approved snapshots"));content.append(cmpCard);
   const runA = el("input"); runA.placeholder = "Snapshot Run ID A";
@@ -1339,6 +1346,7 @@ async function renderHistory(s, seq) {
       " · Changed docs: " + res.changed_documents +
       " · Removed docs: " + res.removed_documents +
       " · Event delta: " + res.events_delta));
+    showConfigComparison(cmpOut,res);
   }), cmpOut);
 
   const drafts = await api("/api/draft-history");
