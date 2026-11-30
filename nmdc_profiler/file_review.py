@@ -18,6 +18,8 @@ FIELDS = ["Accept Update?", "Project No.", "Source File", "Change Type",
 def affected_files(state_dir: Path, run_id: str) -> list[dict]:
     _, stage = _resolve_stage(state_dir, run_id)
     _, _, before = _load_approved_state(state_dir)
+    if _read_json(stage / "summary.json", {}).get("mode") == "NEW_SEARCH":
+        before = []
     after = _read_jsonl(stage / "records.jsonl")
     old, new = defaultdict(list), defaultdict(list)
     for rows, groups in ((before, old), (after, new)):
@@ -43,8 +45,15 @@ def affected_files(state_dir: Path, run_id: str) -> list[dict]:
 def _baseline(state_dir: Path, stage: Path) -> str:
     """Bind saved choices to both immutable proposal bytes and approved pointer."""
     digest = hashlib.sha256()
-    for path in (stage / "manifest.json", stage / "records.jsonl", stage / "source_decisions.json",
-                 Path(state_dir) / "approved" / "current.json"):
+    paths = [stage / "manifest.json", stage / "records.jsonl", stage / "source_decisions.json",
+             Path(state_dir) / "approved" / "current.json"]
+    # Preserve the legacy baseline for old proposals; bind the new mode and
+    # pinned Studio bytes whenever present on a V2 staged proposal.
+    if _read_json(stage / "summary.json", {}).get("mode") == "NEW_SEARCH":
+        paths.append(stage / "summary.json")
+    if (stage / "classification_studio.json").is_file():
+        paths.append(stage / "classification_studio.json")
+    for path in paths:
         digest.update(path.name.encode())
         digest.update(path.read_bytes() if path.exists() else b"MISSING")
     return digest.hexdigest()
@@ -134,6 +143,10 @@ def export_file_review(state_dir: Path, output_dir: Path, run_id: str) -> None:
 
 def merge_deferred_files(state_dir: Path, stage: Path, review: dict) -> tuple[dict, dict, list]:
     approved_manifest, approved_cache, approved_rows = _load_approved_state(state_dir)
+    if _read_json(stage / "summary.json", {}).get("mode") == "NEW_SEARCH":
+        # Deferring a file in a fresh search never imports the previous
+        # index's contribution, even when the relative filenames coincide.
+        approved_manifest, approved_cache, approved_rows = {}, {}, []
     manifest = _read_json(stage / "manifest.json", {})
     cache = _read_json(stage / "cache_index.json", {})
     rows = _read_jsonl(stage / "records.jsonl")
