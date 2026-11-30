@@ -353,7 +353,8 @@ def create_support_report(app: Any, body: dict[str, Any]) -> dict[str, Any]:
     if links or attachment_manifest:
         md_lines.extend(["","## Explicit evidence and references"])
         for kind,url in links.items():md_lines.append(f"- {kind}: {url}")
-        for attachment in attachment_manifest:md_lines.append(f"- {attachment[\'name\']} ({attachment[\'bytes\']} bytes; SHA-256 {attachment[\'sha256\']})")
+        for attachment in attachment_manifest:
+            md_lines.append("- {} ({} bytes; SHA-256 {})".format(attachment["name"],attachment["bytes"],attachment["sha256"]))
     for name,raw in attachments.items():
         (folder/name).write_bytes(raw)
     (folder / "SUPPORT_REPORT.md").write_text("\n".join(md_lines) + "\n", encoding="utf-8")
