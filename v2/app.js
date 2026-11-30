@@ -663,21 +663,48 @@ async function renderClassification(s, seq) {
     function rulesEditor(parent,combined=false) {
       if(!combined&&!f.rules.length)f.rules.push(newRule());
       const t=el("table"), head=el("thead"), hr=el("tr");
-      for(const label of ["Enabled",combined?"Gate":"Assign value","Keywords","Priority",""])hr.append(el("th",label));
+      for(const label of ["Enabled",combined?"Gate":"Assign value","Keywords","Priority","Matches",""])hr.append(el("th",label));
       head.append(hr);t.append(head);
       const body=el("tbody");
+      const ruleSignature=()=>JSON.stringify([f,draft.search_lists,draft.fields,draft.decisions]);
+      const countCells=[];
+      let dragRule=null;
+      function moveRule(from,to){
+        if(from===to||from<0||to<0||from>=f.rules.length||to>=f.rules.length)return;
+        const [moved]=f.rules.splice(from,1);f.rules.splice(to,0,moved);
+        f.rules.forEach((rule,k)=>rule.priority=(k+1)*10);state.selectedRule=to;state.rulePreview=null;rerender();
+      }
       f.rules.forEach((r,i)=>{
         const tr=el("tr"), check=el("input");check.type="checkbox";check.checked=r.enabled!==false;
         check.onchange=()=>{r.enabled=check.checked;};
+        tr.draggable=true;
+        tr.ondragstart=ev=>{dragRule=i;ev.dataTransfer?.setData("application/x-nmdc-rule",String(i));if(ev.dataTransfer)ev.dataTransfer.effectAllowed="move";};
+        tr.ondragend=()=>{dragRule=null;};
+        tr.ondragover=ev=>{if(dragRule!==null)ev.preventDefault();};
+        tr.ondrop=ev=>{ev.preventDefault();if(dragRule!==null&&ev.dataTransfer?.getData("application/x-nmdc-rule")===String(dragRule))moveRule(dragRule,i);dragRule=null;};
         const td=el("td");td.append(check);
         const n=(r.conditions||[]).reduce((a,c)=>a+(Array.isArray(c.terms)?c.terms.length:0),0);
         const action=el("td");action.append(button("Edit",()=>{state.selectedRule=i;rerender();}));
-        tr.append(td,el("td",combined?"Condition "+(i+1):r.assigned_value||"(Not set)"),el("td",String(n)),el("td",String(r.priority??10)),action);
+        const count=el("td","—");countCells.push(count);
+        tr.append(td,el("td",combined?"Condition "+(i+1):r.assigned_value||"(Not set)"),el("td",String(n)),el("td",String(r.priority??10)),count,action);
         body.append(tr);
       });
       t.append(body);const wrap=el("div",undefined,"scroll");wrap.append(t);parent.append(wrap,
         button("+ Add rule",()=>{const r=newRule();r.priority=(f.rules.length+1)*10;f.rules.push(r);state.selectedRule=f.rules.length-1;rerender();}));
       if(!f.rules.length)return;
+      const countLabel=el("span","Preview not run for this draft.","muted");
+      function refreshCounts(){
+        const current=state.rulePreview?.signature===ruleSignature();
+        countCells.forEach((cell,i)=>cell.textContent=current?String(state.rulePreview.matches.find(x=>x.index===i)?.count??0):"—");
+        countLabel.textContent=current?"Counts include overlaps before priority or manual assignment.":"Rules changed — refresh match counts.";
+      }
+      const countBar=toolbar(parent);
+      countBar.append(button("Preview rule matches",async()=>{
+        const signature=ruleSignature();
+        const result=await api("/api/classification/preview",{field:f,studio:draft});
+        state.rulePreview={signature,matches:result.rule_matches||[]};refreshCounts();
+      }),countLabel);
+      parent.addEventListener("input",refreshCounts);parent.addEventListener("change",refreshCounts);refreshCounts();
       const i=Math.max(0,Math.min(state.selectedRule,f.rules.length-1)),r=f.rules[i];state.selectedRule=i;
       const editor=card("Rule "+(i+1),parent);r.conditions||=[];r.exclusions||=[];
       if(!combined)textInput(editor,"Assign value",r.assigned_value,v=>r.assigned_value=v,"Assigned value");
@@ -685,7 +712,7 @@ async function renderClassification(s, seq) {
       conditionEditor(editor,r.conditions,"When");
       conditionEditor(editor,r.exclusions,"Advanced exclusions",true);
       const controls=toolbar(editor);
-      function move(delta){const j=i+delta;if(j<0||j>=f.rules.length)return;[f.rules[i],f.rules[j]]=[f.rules[j],f.rules[i]];f.rules.forEach((x,k)=>x.priority=(k+1)*10);state.selectedRule=j;rerender();}
+      function move(delta){moveRule(i,i+delta);}
       controls.append(button("Move up",()=>move(-1)),button("Move down",()=>move(1)),button("Delete rule",()=>{f.rules.splice(i,1);state.selectedRule=0;rerender();}));
       if(!combined)editor.append(el("label","When rules disagree"),select([["flag","Flag conflict for review"],["first_priority","First matching rule by priority"]],f.conflict_mode||"flag",v=>f.conflict_mode=v));
     }
@@ -758,13 +785,32 @@ async function renderClassification(s, seq) {
         const groupBar=toolbar(prevBox), filterBox=el("div"),host=el("div");
         prevBox.append(filterBox,host);
         const groupFields=[["source_family","Source family"],["project_no","Project"],["discipline","Discipline"],["category","Category"],["subcategory","Subcategory"],["value","Proposed value"],["status","Review status"],["impact","Change impact"]];
-        let visibleRows=allRows,groupKey=state.previewGroup||"status",groupValue=state.previewValue??null;
-        const groupSelect=select(groupFields,groupKey,v=>{groupKey=v;groupValue=null;state.previewGroup=v;state.previewValue=null;drawGroups();applyFilter();});
-        groupBar.append(el("label","Group by"),groupSelect,button("Show all",()=>{groupValue=null;state.previewValue=null;drawGroups();applyFilter();}));
+        const hierarchy=["source_family","project_no","discipline","category","subcategory"];
+        let visibleRows=allRows,groupKey=state.previewGroup||"status",groupValue=state.previewValue??null,groupPath=state.previewPath||[];
+        const groupSelect=select([["hierarchy","Classification hierarchy"],...groupFields],groupKey,v=>{groupKey=v;groupValue=null;groupPath=[];state.previewGroup=v;state.previewValue=null;state.previewPath=[];drawGroups();applyFilter();});
+        groupBar.append(el("label","Group by"),groupSelect,button("Show all",()=>{groupValue=null;groupPath=[];state.previewValue=null;state.previewPath=[];drawGroups();applyFilter();}));
         const grid=window.NmdcGrid.create(host,{rows:allRows,rowId:r=>r.doc_key,reorderable:true,
           columns:[{key:"document_no",label:"Document"},{key:"document_title",label:"Title"},{key:"project_no",label:"Project"},{key:"previous_value",label:"Approved value"},{key:"value",label:"Proposed value"},{key:"impact",label:"Impact"},{key:"status",label:"Status"}],
           renderDetail:(detail,r)=>detail.append(el("p",(r.evidence||[]).join(" · ")||"No matching evidence"),el("p",r.source_file||"","muted"))});
         function drawGroups(){
+          filterBox.replaceChildren();
+          if(groupKey==="hierarchy"){
+            const tree=el("div");tree.setAttribute("aria-label","Classification hierarchy");
+            function level(parent,rows,depth,path){
+              const groups=new Map(),key=hierarchy[depth];
+              for(const row of rows){const value=String(row[key]??"");if(!groups.has(value))groups.set(value,[]);groups.get(value).push(row);}
+              for(const [value,members] of [...groups].sort((a,b)=>a[0].localeCompare(b[0]))){
+                const current=[...path,value],node=el("details"),heading=el("summary",(value||"(Blank)")+" ("+members.length+")");
+                node.append(heading);node.style.marginLeft=depth?"12px":"0";parent.append(node);
+                node.append(button("View "+members.length+" documents",()=>{groupPath=current;state.previewPath=current;applyFilter();}));
+                if(depth<hierarchy.length-1){
+                  let populated=false;node.ontoggle=()=>{if(node.open&&!populated){populated=true;level(node,members,depth+1,current);}};
+                  if(groupPath.length>depth&&current.every((x,i)=>x===groupPath[i]))node.open=true;
+                }
+              }
+            }
+            level(tree,allRows,0,[]);filterBox.append(tree);return;
+          }
           const groups=new Map();for(const r of allRows){const k=String(r[groupKey]??"");groups.set(k,(groups.get(k)||0)+1);}
           filterBox.replaceChildren();
           const entries=[...groups.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
@@ -772,7 +818,7 @@ async function renderClassification(s, seq) {
           filterBox.append(groupPick);
         }
         function applyFilter(){
-          visibleRows=groupValue===null?allRows:allRows.filter(r=>String(r[groupKey]??"")===groupValue);
+          visibleRows=groupKey==="hierarchy"?allRows.filter(r=>groupPath.every((v,i)=>String(r[hierarchy[i]]??"")===v)):groupValue===null?allRows:allRows.filter(r=>String(r[groupKey]??"")===groupValue);
           grid.setRows(visibleRows);grid.setChecked([]);
           count.textContent=visibleRows.length+" of "+allRows.length+" documents";
         }
