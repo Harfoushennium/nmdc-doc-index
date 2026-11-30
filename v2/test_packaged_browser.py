@@ -137,8 +137,12 @@ def test(exe):
 
                 page.locator("nav").get_by_role("button", name="Results", exact=True).click()
                 page.get_by_role("button", name="Generate Multi-Sheet Excel & Exports", exact=True).click()
+                generate = page.get_by_role("button", name="3. Generate & Save", exact=True)
+                expect(generate).to_be_disabled()
+                page.get_by_role("button", name="2. Preview selected output", exact=True).click()
+                expect(generate).to_be_enabled()
                 with page.expect_download() as ms_dl:
-                    page.get_by_role("button", name="2. Download Multi-Sheet XLSX", exact=True).click()
+                    generate.click()
                 ms_path = root / "multisheet.xlsx"; ms_dl.value.save_as(ms_path)
                 with zipfile.ZipFile(ms_path) as z:
                     assert z.testzip() is None and len([n for n in z.namelist() if n.startswith("xl/tables/table")]) == 3
