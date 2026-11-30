@@ -18,7 +18,7 @@ from . import extractor
 from .parser_profiles import adapt_flat_model
 from .update_engine import _read_json, _read_jsonl, _write_json_atomic
 
-AUDIT_VERSION="mapped-coverage-v1"
+AUDIT_VERSION="mapped-coverage-v2"
 
 
 def _stable(value):
@@ -159,7 +159,12 @@ def stage_coverage(catalog,stage_dir,manifest,scope,prior=None,checkpoint=None):
             result["coverage_status"]="EXCLUDED" if entry["selection_status"]!="REVIEW_REQUIRED" and entry.get("readability")=="READABLE" else "UNKNOWN"
             result["unaccounted_rows"]=None if result["coverage_status"]=="UNKNOWN" else 0
             workbooks.append(result);continue
-        items={x.worksheet:x for x in catalog.work_items.get(source,[])}
+        from .full_extractor import resolve_sheet_name
+        items={}
+        for item in catalog.work_items.get(source,[]):
+            try:actual_name=resolve_sheet_name(catalog.data_dir/source,item.worksheet)
+            except (KeyError,OSError,zipfile.BadZipFile,ET.ParseError):continue
+            items[actual_name]=item
         sheet_records=defaultdict(list)
         for r in rows:sheet_records[str(r.get("Source Sheet",""))].append(r)
         for sheet in entry["sheets"]:
