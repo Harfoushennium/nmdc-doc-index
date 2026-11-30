@@ -322,7 +322,7 @@ async function renderDashboard(s, seq) {
   if (seq !== sequence) return;
   renderStepper(metrics?.workflow);
 
-  const mode = metrics?.workflow?.workflow_mode || s.settings.workflow_mode || "update";
+  const mode = metrics?.workflow?.workflow_mode || s.settings.workflow_mode || (s.approved_run?"update":"new");
   const modeCard = card("Start workflow — choose mode");
   const modeRow = el("div", undefined, "mode-row");
   const newBtn = button("New Search (fresh source selection)", async () => {
@@ -333,10 +333,70 @@ async function renderDashboard(s, seq) {
     await api("/api/workflow-mode", { mode: "update" });
     await render();
   }, mode === "update" ? "primary" : "");
+  updBtn.disabled=!s.approved_run;
+  if(updBtn.disabled)updBtn.title="Approve an initial index or import a verified existing workspace first.";
   modeRow.append(newBtn, updBtn);
   modeCard.append(modeRow, el("p", mode === "new"
     ? "New Search mode active: prior approved metrics are dimmed until you scan and approve the new selection."
     : "Update Existing Index mode active: starts from your verified approved snapshot.", "muted"));
+
+  // Multi-source folders grid (R06)
+  const roots = metrics?.source_roots || [];
+  const srcCard = card("Source folders (read-only DATA)");
+  srcCard.append(el("p", "Add one or more read-only project folders. Removing a folder here never deletes files on disk or approved index records.", "muted"));
+  const srcBar = toolbar(srcCard);
+  const discoverNext=button("Discover Files →", () => navigate("Files"), "primary");
+  discoverNext.disabled=!roots.some(r=>r.enabled&&r.status==="AVAILABLE");
+  srcBar.append(
+    button("Add source folder", async () => {
+      await api("/api/source-roots", { action: "add" });
+      await render();
+    }, "primary"),
+    button("Undo folder change", async () => {
+      await api("/api/source-roots", { action: "undo" });
+      await render();
+    }),
+    discoverNext
+  );
+  if (roots.length && window.NmdcGrid) {
+    const gridHost = el("div");
+    srcCard.append(gridHost);
+    const initial=new Set(roots.filter(r=>r.enabled).map(r=>r.id));
+    const save=button("Save folder selection",async()=>{
+      await api("/api/source-roots",{action:"set_included",ids:[...grid.getChecked()]});
+      await render();
+    },"primary");
+    save.disabled=true;
+    const grid = window.NmdcGrid.create(gridHost, {
+      rows: roots,
+      rowId: r => r.id,initialChecked:[...initial],label:"Source folders",reorderable:true,
+      onCheckedChange:ids=>{const pending=ids.size!==initial.size||[...ids].some(id=>!initial.has(id));save.disabled=!pending;discoverNext.disabled=pending||!roots.some(r=>ids.has(r.id)&&r.status==="AVAILABLE");if(pending)notice("Save the included folders before continuing.");},
+      columns: [
+        { key: "path", label: "Location" },
+        { key: "status", label: "Status" },
+        { key: "enabled", label: "Enabled" },
+      ],
+      onDeleteKey: async ids => {
+        if (!ids.length) return;
+        if(!save.disabled)throw Error("Save or undo folder inclusion changes before removing folders.");
+        await api("/api/source-roots", { action: "remove", ids: [...ids] });
+        await render();
+      },
+    });
+    const actBar = toolbar(srcCard);
+    actBar.append(
+      save,
+      button("Remove highlighted folders", async () => {
+        if(!save.disabled)throw Error("Save or undo folder inclusion changes before removing folders.");
+        const ids = [...grid.getHighlighted()];
+        if (!ids.length) throw Error("Highlight one or more folder rows first.");
+        await api("/api/source-roots", { action: "remove", ids });
+        await render();
+      })
+    );
+  } else {
+    srcCard.append(el("p", s.settings.data_dir || "No source folders selected yet."));
+  }
 
   const kpiWrap = el("div", undefined, "grid" + (mode === "new" ? " faded" : ""));
   content.append(kpiWrap);
@@ -364,59 +424,6 @@ async function renderDashboard(s, seq) {
         line.append(el("span", row.value + ": " + row.count), meter);
       }
     }
-  }
-
-  // Multi-source folders grid (R06)
-  const roots = metrics?.source_roots || [];
-  const srcCard = card("Source folders (read-only DATA)");
-  srcCard.append(el("p", "Add one or more read-only project folders. Removing a folder here never deletes files on disk or approved index records.", "muted"));
-  const srcBar = toolbar(srcCard);
-  srcBar.append(
-    button("Add source folder", async () => {
-      await api("/api/source-roots", { action: "add" });
-      await render();
-    }, "primary"),
-    button("Undo folder change", async () => {
-      await api("/api/source-roots", { action: "undo" });
-      await render();
-    }),
-    button("Discover Files →", () => navigate("Files"), "primary")
-  );
-  if (roots.length && window.NmdcGrid) {
-    const gridHost = el("div");
-    srcCard.append(gridHost);
-    const grid = window.NmdcGrid.create(gridHost, {
-      rows: roots,
-      rowId: r => r.id,
-      columns: [
-        { key: "path", label: "Location" },
-        { key: "status", label: "Status" },
-        { key: "enabled", label: "Enabled" },
-      ],
-      onDeleteKey: async ids => {
-        if (!ids.length) return;
-        await api("/api/source-roots", { action: "remove", ids });
-        await render();
-      },
-    });
-    const actBar = toolbar(srcCard);
-    actBar.append(
-      button("Toggle selected enabled", async () => {
-        const ids = [...grid.getChecked()];
-        if (!ids.length) throw Error("Check at least one folder first.");
-        const first = roots.find(r => r.id === ids[0]);
-        await api("/api/source-roots", { action: "toggle", ids, enabled: first ? !first.enabled : true });
-        await render();
-      }),
-      button("Remove selected", async () => {
-        const ids = [...grid.getChecked()];
-        if (!ids.length) throw Error("Check at least one folder first.");
-        await api("/api/source-roots", { action: "remove", ids });
-        await render();
-      })
-    );
-  } else {
-    srcCard.append(el("p", s.settings.data_dir || "No source folders selected yet."));
   }
 
   // Project portfolio (R05)
