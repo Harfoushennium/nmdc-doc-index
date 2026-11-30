@@ -1088,46 +1088,69 @@ async function renderResults(s, seq) {
 
   if (resultsTab === "generate") {
     const msCard = card("Standard Multi-Sheet Excel (INDEX + REVISION HISTORY + TRANSACTION HISTORY)");
-    const expCheck = el("input"); expCheck.type = "checkbox";
-    const expLabel = el("label", " Include optional macro-free DOCUMENT EXPLORER sheet");
-    expLabel.prepend(expCheck);
-    const planBox = el("div");
-    let latestPlan = null;
-    const msBar = toolbar(msCard);
-    msBar.append(
-      button("1. Preview Multi-Sheet Plan", async () => {
-        const p = new URLSearchParams({ explorer: expCheck.checked ? "1" : "0" });
-        latestPlan = await api("/api/export-multisheet-plan?" + p);
-        planBox.replaceChildren(el("p",
-          "Snapshot: " + (latestPlan.run || "None") +
-          " · INDEX rows: " + latestPlan.index_rows +
-          " · REVISION HISTORY rows: " + latestPlan.revision_rows +
-          " · TRANSACTION HISTORY rows: " + latestPlan.transaction_rows +
-          " · Fits single workbook: " + (latestPlan.preflight?.fits_single_workbook ? "Yes" : "Partition required")));
-        for(const [name,fields] of [["INDEX",latestPlan.index_fields],["REVISION HISTORY",latestPlan.revision_fields],["TRANSACTION HISTORY",latestPlan.transaction_fields]]){
-          const detail=el("details");detail.append(el("summary",name+" columns ("+(fields||[]).length+")"),el("p",(fields||[]).join(" · ")));planBox.append(detail);
-        }
-        if(latestPlan.ambiguity_flags?.length)planBox.append(el("p","Revision chronology warnings: "+latestPlan.ambiguity_flags.length+" — review ambiguous revision ordering before relying on latest values."));
-      }),
-      button("2. Download Multi-Sheet XLSX", async () => {
-        const p = new URLSearchParams({ explorer: expCheck.checked ? "1" : "0" });
-        const plan = latestPlan || await api("/api/export-multisheet-plan?" + p);
-        p.set("run", plan.run);
-        p.set("preview", plan.preview);
-        let filename = "NMDC_DOCUMENT_INDEX.xlsx";
-        if (!plan.preflight.fits_single_workbook) {
-          if (!confirm("Excel capacity limits exceeded. Confirm partitioned multi-workbook ZIP with Master Directory?")) return;
-          p.set("partition", "confirmed");
-          filename = "NMDC_DOCUMENT_INDEX_PARTS.zip";
-        }
-        const blob = await api("/api/export-multisheet?" + p, undefined, true);
-        const saved = await window.nmdcDesktopSaveDownload(blob, filename);
-        if (saved.status === "cancelled") { notice("Export save cancelled. No file was written."); return; }
-        if (saved.status !== "completed") throw Error(saved.error || "Export save failed.");
-        notice("Saved " + saved.filename + ".");
-      }, "primary")
-    );
-    msCard.append(expLabel, planBox);
+    const expCheck=el("input");expCheck.type="checkbox";
+    const expLabel=el("label"," Include optional macro-free DOCUMENT EXPLORER sheet");expLabel.prepend(expCheck);
+    const planBox=el("div"),columnsBox=el("div"),profileBar=el("div");
+    let latestPlan=null,selected=null,schema=null;
+    const profileSelect=select([["","Default columns"],...Object.keys(s.settings.multisheet_profiles||{}).map(n=>[n,n])],s.settings.last_multisheet_profile||"",async v=>{
+      const stored=s.settings.multisheet_profiles?.[v];
+      expCheck.checked=!!stored?.explorer;
+      await loadSchema(v);
+    });
+    const keys=[["INDEX","index_fields","index_rows"],["REVISION HISTORY","revision_fields","revision_rows"],["TRANSACTION HISTORY","transaction_fields","transaction_rows"]];
+    function clearPlan(){latestPlan=null;planBox.replaceChildren(el("p","Preview the current column selection before generating.","muted"));download.disabled=true;}
+    function params(){return new URLSearchParams({explorer:expCheck.checked?"1":"0",columns:JSON.stringify(selected)});}
+    function drawColumns(){
+      columnsBox.replaceChildren();
+      for(const [title,key] of keys){
+        const d=el("details");d.append(el("summary",title+" — "+selected[key].length+" columns"));
+        const required=new Set(schema.mandatory_columns[key]);
+        const ordered=[...selected[key],...schema.available_columns[key].filter(x=>!selected[key].includes(x))];
+        for(const field of ordered){
+          const line=el("div",undefined,"toolbar"),check=el("input");check.type="checkbox";check.checked=selected[key].includes(field);check.disabled=required.has(field);
+          const label=el("label",field+(required.has(field)?" (required)":""));label.prepend(check);line.append(label);
+          check.onchange=()=>{selected[key]=check.checked?[...selected[key],field]:selected[key].filter(x=>x!==field);clearPlan();drawColumns();};
+          for(const [direction,text] of [[-1,"↑"],[1,"↓"]]){
+            const move=button(text,()=>{const i=selected[key].indexOf(field),j=i+direction;if(i<0||j<0||j>=selected[key].length)return;[selected[key][i],selected[key][j]]=[selected[key][j],selected[key][i]];clearPlan();drawColumns();});
+            move.disabled=!check.checked||(selected[key].indexOf(field)+direction<0)||(selected[key].indexOf(field)+direction>=selected[key].length);
+            line.append(move);
+          }d.append(line);
+        }columnsBox.append(d);
+      }
+    }
+    async function loadSchema(profile=""){
+      clearPlan();const p=new URLSearchParams({explorer:expCheck.checked?"1":"0"});if(profile)p.set("profile",profile);
+      schema=await api("/api/export-multisheet-plan?"+p);
+      selected=Object.fromEntries(keys.map(([,key])=>[key,[...schema[key]]]));
+      drawColumns();
+      if(profile){const changes=Object.values(schema.unselected_columns||{}).flat(),missing=Object.values(schema.missing_profile_columns||{}).flat();if(changes.length||missing.length)columnsBox.prepend(el("p","Profile review: "+changes.length+" available unselected columns; "+missing.length+" unavailable saved columns.","muted"));}
+    }
+    const preview=button("2. Preview selected output",async()=>{
+      latestPlan=await api("/api/export-multisheet-plan?"+params());
+      planBox.replaceChildren(el("p","Snapshot: "+latestPlan.run+" · Documents: "+latestPlan.index_rows+" · Revisions: "+latestPlan.revision_rows+" · Transactions: "+latestPlan.transaction_rows+" · "+(latestPlan.preflight.fits_single_workbook?"Single workbook":"Partition required")));
+      for(const [title,key,rows] of keys){const d=el("details");d.append(el("summary",title+" — first five rows"));table(d,latestPlan.sample[rows],latestPlan[key]);planBox.append(d);}
+      if(latestPlan.ambiguity_flags?.length)planBox.append(el("p","Revision chronology warnings: "+latestPlan.ambiguity_flags.length+" — review before relying on latest values."));
+      download.disabled=false;
+    });
+    const download=button("3. Generate & Save",async()=>{
+      if(!latestPlan)throw Error("Preview current columns before generating.");
+      const p=params();p.set("run",latestPlan.run);p.set("preview",latestPlan.preview);
+      let filename="NMDC_DOCUMENT_INDEX.xlsx";
+      if(!latestPlan.preflight.fits_single_workbook){if(!confirm("Confirm partitioned workbook ZIP with Master Directory?"))return;p.set("partition","confirmed");filename="NMDC_DOCUMENT_INDEX_PARTS.zip";}
+      const blob=await api("/api/export-multisheet?"+p,undefined,true);
+      const saved=await window.nmdcDesktopSaveDownload(blob,filename);
+      if(saved.status==="cancelled"){notice("Export save cancelled. No file was written.");return;}
+      if(saved.status!=="completed")throw Error(saved.error||"Export save failed.");
+      notice("Saved "+saved.filename+".");
+    },"primary");
+    expCheck.onchange=clearPlan;download.disabled=true;
+    profileBar.append(el("span","1. Select information"),profileSelect,button("Save profile",async()=>{
+      const name=prompt("Multi-sheet export profile name",profileSelect.value);if(!name)return;
+      await api("/api/multisheet-profile",{name,columns:selected,explorer:expCheck.checked});notice("Profile saved.");await render();
+    }));
+    msCard.append(profileBar,expLabel,columnsBox,preview,download,planBox);
+    if(s.settings.last_multisheet_profile)expCheck.checked=!!s.settings.multisheet_profiles?.[s.settings.last_multisheet_profile]?.explorer;
+    await loadSchema(s.settings.last_multisheet_profile||"");
 
     // Classic single-table XLSX / CSV / JSON export (preserved for backward compatibility)
     const c = card("Approved export configuration (Single-table XLSX / CSV / JSON)");
