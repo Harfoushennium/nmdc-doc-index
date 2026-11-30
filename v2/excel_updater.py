@@ -12,6 +12,7 @@ import re
 import shutil
 import xml.etree.ElementTree as ET
 import zipfile
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
@@ -200,8 +201,8 @@ def inspect_target_workbook(target_path: str | Path) -> dict[str, Any]:
     return {
         "path": str(p),
         "exists": True,
-        "status": "COMPATIBLE_IN_PLACE",
-        "reason": "Compatible macro-free NMDC workbook ready for safe key-preserving update.",
+        "status": "VERSIONED_COPY_REQUIRED",
+        "reason": "Data-only reconstruction cannot preserve every workbook feature. In-place replacement is blocked pending preservation verification; use a separate versioned XLSX copy." ,
         "has_macros": False,
         "has_activex": False,
         "has_pivots": False,
@@ -272,13 +273,13 @@ def safe_update_workbook(
     info = inspect_target_workbook(target)
     if info["status"] == "UNSUPPORTED":
         raise ValueError(info["reason"])
-    if mode == "update" and info["status"] != "COMPATIBLE_IN_PLACE":
-        raise ValueError(info["reason"])
+    if mode == "update":
+        raise ValueError("In-place replacement is disabled pending workbook preservation verification. Create a versioned copy; the original workbook remains unchanged.")
 
     bdir = Path(backup_dir).resolve()
     bdir.mkdir(parents=True, exist_ok=True)
     orig_sha = _sha256_file(target)
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "_" + uuid.uuid4().hex
     backup_path = bdir / f"{target.stem}_backup_{stamp}{target.suffix}"
     shutil.copy2(target, backup_path)
     if _sha256_file(backup_path) != orig_sha:
@@ -338,7 +339,14 @@ def safe_update_workbook(
                         "resolution": reconcile_policy,
                     })
                     if reconcile_policy == "preserve_user_edits":
-                        row[mcol] = old_row[mcol]
+                        # Keep approved values authoritative. Preserve the prior value separately.
+                        note_col = "Prior user value - " + mcol
+                        while note_col in managed_field_set or note_col in extra_cols:
+                            note_col += " (previous)"
+                        if note_col not in merged[fields_key]:
+                            merged[fields_key].append(note_col)
+                            preserved_columns.setdefault(sname, []).append(note_col)
+                        row[note_col] = old_row[mcol]
 
         if extra_cols:
             for old_key, old_row in old_by_key.items():
@@ -401,10 +409,17 @@ def safe_update_workbook(
     else:
         dest = target
 
-    tmp_path = dest.with_name(f".{dest.name}.{os.getpid()}.tmp")
+    tmp_path = dest.with_name(f".{dest.name}.{uuid.uuid4().hex}.tmp")
     try:
-        tmp_path.write_bytes(wb_bytes)
-        os.replace(tmp_path, dest)
+        with tmp_path.open("xb") as handle:
+            handle.write(wb_bytes)
+            handle.flush()
+            os.fsync(handle.fileno())
+        if _sha256_file(target) != orig_sha:
+            raise ValueError("Existing workbook changed after backup; inspect it again.")
+        # Atomic publication without replacing any pre-existing file. If the destination
+        # filesystem cannot support a hard link, fail safely rather than overwrite.
+        os.link(tmp_path, dest)
     finally:
         tmp_path.unlink(missing_ok=True)
 
