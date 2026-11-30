@@ -1282,6 +1282,11 @@ async function renderHistory(s, seq) {
           detail.append(button("Compare with current index",async()=>{
             const cmp=await api("/api/history/compare?"+new URLSearchParams({a:r.snapshot_id,b:s.approved_run}));
             table(detail,[{Added:cmp.added_documents,Modified:cmp.changed_documents,Removed:cmp.removed_documents,"Event difference":cmp.events_delta}],["Added","Modified","Removed","Event difference"]);
+          }),button("Restore as new snapshot",async()=>{
+            const typed=prompt("This creates a new approved version from the selected snapshot, preserves history, and requires a rescan for subsequent changes. Type RESTORE to confirm.");
+            if(typed!=="RESTORE")return;
+            const result=await api("/api/restore-snapshot",{run_id:r.snapshot_id,confirm:typed});
+            notice("Restored as "+result.run_id+"; backup verified.");await render();
           }));
         }
       },
