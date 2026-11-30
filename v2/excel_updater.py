@@ -369,12 +369,11 @@ def safe_update_workbook(
         if reconcile_policy!="keep_approved" or include_explorer:
             raise ValueError("Choose a separate copy for schema changes or prior-value columns.")
         return _publish_preserving_patch(target,datasets,target_fn,backup_dir,expected_preview)
-    if expected_preview and expected_preview!=_preview_token(_sha256_file(target),datasets,mode,reconcile_policy,include_explorer):
-        raise ValueError("Workbook or approved data changed after preview; inspect again.")
-
     bdir = Path(backup_dir).resolve()
     bdir.mkdir(parents=True, exist_ok=True)
     orig_sha = _sha256_file(target)
+    if expected_preview and expected_preview!=_preview_token(orig_sha,datasets,mode,reconcile_policy,include_explorer):
+        raise ValueError("Workbook or approved data changed after preview; inspect again.")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "_" + uuid.uuid4().hex
     backup_path = bdir / f"{target.stem}_backup_{stamp}{target.suffix}"
     shutil.copy2(target, backup_path)
