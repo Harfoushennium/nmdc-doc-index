@@ -232,7 +232,7 @@ class App:
             if not dest.exists(): shutil.copy2(p,dest)
         self.settings_path=self.root/"settings.json"
         self.settings=read_json(self.settings_path, {})
-        self.guard=threading.RLock(); self.job_path=self.root/"job.json"; self.job=read_json(self.job_path,{"status":"idle"}); self.cache={}; self.token=secrets.token_urlsafe(32); self.cancel=threading.Event()
+        self.guard=threading.RLock(); self.job_path=self.root/"job.json"; self.job=read_json(self.job_path,{"status":"idle"}); self.cache={}; self.pending_exports={}; self.token=secrets.token_urlsafe(32); self.cancel=threading.Event()
         if self.job.get("status")=="running":
             self.settings["requires_rescan"]=True;self.save_settings()
             self.job={"status":"interrupted","message":"Previous scan interrupted. Run a new scan before approval."}
@@ -1245,6 +1245,29 @@ class App:
         )
         _append_log(self.state,{"event":"MULTISHEET_EXPORT_CREATED","at":utc_now(),"run_id":self.approved()["run_id"],"documents":len(datasets["index_rows"]),"revisions":len(datasets["revision_rows"]),"events":len(datasets["transaction_rows"]),"explorer":include_explorer})
         return data,"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","NMDC_DOCUMENT_INDEX.xlsx"
+    def export_protected_roots(self):
+        roots=[str(self.root.resolve())]
+        roots.extend(str(Path(r["path"]).resolve()) for r in self.list_source_roots() if r.get("path"))
+        roots.extend(str(Path(p).resolve()) for p in self.approved().get("manifest",{}).get("source_roots",{}).values())
+        if self.settings.get("data_dir"):roots.append(str(Path(self.settings["data_dir"]).resolve()))
+        return list(dict.fromkeys(roots))
+    def remember_generated_export(self,data,filename):
+        digest=hashlib.sha256(data).hexdigest()
+        self.pending_exports[digest]={"run_id":self.approved()["run_id"],"filename":filename,"bytes":len(data)}
+        while len(self.pending_exports)>20:self.pending_exports.pop(next(iter(self.pending_exports)))
+    def register_export_delivery(self,body):
+        if not self.native_host:raise ValueError("Native delivery evidence requires the desktop host.")
+        p=self._assert_safe_output_target(body.get("path",""))
+        if not p.is_file() or p.is_symlink() or p.suffix.lower() not in (".xlsx",".csv",".json",".zip"):
+            raise ValueError("Delivered export is not an allowed existing file.")
+        h=hashlib.sha256()
+        with p.open("rb") as stream:
+            for chunk in iter(lambda:stream.read(1024*1024),b""):h.update(chunk)
+        digest=h.hexdigest()
+        record=self.pending_exports.get(digest)
+        if not record:raise ValueError("File bytes do not match a generated export from this session.")
+        _append_log(self.state,{"event":"EXPORT_DELIVERED","at":utc_now(),"run_id":record["run_id"],"output_path":str(p),"sha256":digest,"bytes":record["bytes"],"note":"Native host confirmed completed export publication"})
+        return {"recorded":True}
     def _assert_safe_output_target(self, target):
         p=Path(target).resolve()
         def overlap(a,b): return a==b or a in b.parents or b in a.parents
@@ -1400,6 +1423,7 @@ def server_for(app):
                         return self.send(200,{"job":app.job,"settings":app.settings,"approved_run":a["run_id"],"events":len(a["records"])})
                     if path=="/api/review":return self.send(200,app.proposal())
                     if path=="/api/dashboard":return self.send(200,app.dashboard())
+                    if path=="/api/export-protection":return self.send(200,{"roots":app.export_protected_roots()})
                     if path=="/api/source-roots":return self.send(200,{"roots":app.list_source_roots()})
                     if path=="/api/discover":return self.send(200,app.discover_files())
                     if path=="/api/coverage":return self.send(200,app.coverage_report())
@@ -1423,6 +1447,7 @@ def server_for(app):
                     if path=="/api/export-multisheet-plan":return self.send(200,app.multisheet_plan(q))
                     if path=="/api/export-multisheet":
                         data,ctype,fname=app.multisheet_export(q)
+                        app.remember_generated_export(data,fname)
                         return self.send(200,data,ctype,fname)
                     if path in ("/api/index","/api/export","/api/export-plan"):
                         scope=q.get("scope","events");filters=json.loads(q.get("filters","{}"))
@@ -1445,8 +1470,10 @@ def server_for(app):
                             if date_exceptions(rows,selected) and (q.get("literal_dates")!="confirmed" or q.get("run")!=app.approved()["run_id"]):raise ValueError("Some date values precede the Excel date system and must remain literal. Review export preview and confirm.")
                         if fmt=="xlsx" and len(partition_plan(rows,selected))>1:
                             if q.get("partition")!="confirmed" or q.get("run")!=app.approved()["run_id"]:raise ValueError("Confirm partitioning for the current approved snapshot.")
-                            return self.send(200,partition_export(rows,selected),"application/zip","NMDC_INDEX_PARTS.zip")
+                            data=partition_export(rows,selected);app.remember_generated_export(data,"NMDC_INDEX_PARTS.zip")
+                            return self.send(200,data,"application/zip","NMDC_INDEX_PARTS.zip")
                         data=export_bytes(rows,selected,fmt)
+                        app.remember_generated_export(data,"NMDC_DOCUMENT_INDEX."+fmt)
                         return self.send(200,data,{"xlsx":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","csv":"text/csv","json":"application/json"}[fmt],"NMDC_DOCUMENT_INDEX."+fmt)
                     return self.send(404,{"error":"Unknown route"})
             except PermissionError as e:self.send(403,{"error":str(e)})
@@ -1490,6 +1517,7 @@ def server_for(app):
                     elif path=="/api/export-inspect":result=app.inspect_workbook(body)
                     elif path=="/api/export-update":result=app.update_existing_workbook(body)
                     elif path=="/api/index-view":result=app.save_view(body)
+                    elif path=="/api/export-delivered":result=app.register_export_delivery(body)
                     elif path=="/api/backup":result=app.backup("Manual recovery snapshot")
                     elif path=="/api/cache-rebuild":result=app.rebuild_cache()
                     elif path=="/api/support/preview":result=ai_support.preview_support_report(app,body)
