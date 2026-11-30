@@ -151,6 +151,15 @@ class UxT03ClassificationStudioTests(unittest.TestCase):
             "DOC-3": {"action": "accept_blank", "reason": "Geotech N/A", "fingerprint": by_doc["DOC-3"]["fingerprint"]},
         }
         ev2 = evaluate_field(SAMPLE_DOCS, field, studio)
+        # A required applicable field cannot be bypassed by accepting a blank.
+        self.assertEqual(ev2["blocking_count"], 2)
+        self.assertEqual(ev2["valid_blanks"], 0)
+        # Explicitly changing the field to optional requires fresh review decisions.
+        field["requirement"] = "optional"
+        fresh = evaluate_field(SAMPLE_DOCS, field, studio)
+        for row in fresh["rows"]:
+            studio["decisions"]["f-disc"][row["doc_key"]]["fingerprint"] = row["fingerprint"]
+        ev2 = evaluate_field(SAMPLE_DOCS, field, studio)
         self.assertEqual(ev2["blocking_count"], 0)
         self.assertEqual(ev2["valid_blanks"], 2)
         self.assertEqual(ev2["completion_pct"], 100.0)
