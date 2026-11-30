@@ -103,6 +103,23 @@ class UxT02FilesAndCoverageTests(unittest.TestCase):
             self.assertEqual(enc_res["flags"][0]["Flag Level"], "BLOCKING")
             self.assertEqual(enc_res["flags"][0]["Affected Count"], "UNKNOWN")
 
+    def test_mapped_audit_detects_changed_value_even_when_row_is_present(self):
+        from nmdc_profiler.extractor import read_sheet_model, discover_layout, extract_model, SentinelCase
+        from nmdc_profiler.coverage import audit_model
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td);source=root/"METHODS"/"2701_Register.xlsx";source.parent.mkdir()
+            with xlsxwriter.Workbook(str(source)) as wb:
+                ws=wb.add_worksheet("Procedures ")
+                ws.write_row(0,0,["Document No.","Document Title","Revision","Date","Ref","Status"])
+                ws.write_row(1,0,["2701-PR-001","Test procedure","01","2026-01-02","TR-01","IFR"])
+            model=read_sheet_model(source,root,"Procedures ")
+            layout,_=discover_layout(model)
+            self.assertIsNotNone(layout)
+            rows,_=extract_model(SentinelCase("TEST","METHODS/2701_Register.xlsx","Procedures ","INCLUDE"),model,[])
+            self.assertTrue(rows)
+            self.assertFalse(audit_model(model,layout,rows)["issues"])
+            changed=[dict(r,**{"Event Status":""}) for r in rows]
+            self.assertTrue(any(i["code"]=="COVERAGE_EVENT_MISMATCH" and i["row"]==2 for i in audit_model(model,layout,changed)["issues"]))
 
 if __name__ == "__main__":
     unittest.main()
