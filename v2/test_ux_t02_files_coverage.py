@@ -80,7 +80,7 @@ class UxT02FilesAndCoverageTests(unittest.TestCase):
                     {"Source File": "METHODS/register.xlsx", "Source Sheet": "UnknownLayout", "Source Row": 2},
                 ],
             )
-            self.assertEqual(full["coverage_status"], "VERIFIED")
+            self.assertEqual(full["coverage_status"], "ROW_COVERAGE_ONLY")
             self.assertEqual(full["flags"], [])
 
             # Missing row 3 in Procedures and entire UnknownLayout worksheet -> PARTIAL with exact worksheet/row flags.
