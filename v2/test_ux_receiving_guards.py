@@ -158,6 +158,13 @@ class ReceivingGuardTests(unittest.TestCase):
                 config["fields"][0]["rules"][0]["assigned_value"] = "SEP-750"
                 app.save_classification_studio(config)
                 self.assertEqual(app.multisheet_datasets()["index_rows"][0]["Vessel Name"], "SEP-650")
+                preview=app.preview_classification_field({"field":config["fields"][0],"studio":config})
+                self.assertEqual(preview["rows"][0]["previous_value"],"SEP-650")
+                self.assertEqual(preview["rows"][0]["value"],"SEP-750")
+                self.assertEqual(preview["rows"][0]["impact"],"CHANGED")
+                self.assertEqual(preview["impact_counts"]["CHANGED"],1)
+                self.assertTrue(preview["rows"][0]["applicable"])
+                self.assertEqual(app.multisheet_datasets()["index_rows"][0]["Vessel Name"],"SEP-650")
                 self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), source_hash)
             finally:
                 app.invalidate()
