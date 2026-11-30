@@ -402,11 +402,11 @@ namespace NMDC.Desktop
             // Read current engine configuration at selection AND delivery; never trust a cached UI path.
             var data = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(EngineRequest("GET", "/api/export-protection", null));
             object rawRoots;
-            if(data==null || !data.TryGetValue("roots",out rawRoots) || !(rawRoots is System.Collections.ArrayList))
+            if(data==null || !data.TryGetValue("roots",out rawRoots) || !(rawRoots is System.Collections.IEnumerable) || rawRoots is string)
                 throw new IOException("Could not verify protected source paths.");
             var roots=new List<string>{workspace,AppDomain.CurrentDomain.BaseDirectory,
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"NMDCIndexV2-WebView")};
-            foreach(object root in (System.Collections.ArrayList)rawRoots)
+            foreach(object root in (System.Collections.IEnumerable)rawRoots)
                 if(root is string && !String.IsNullOrWhiteSpace((string)root))roots.Add((string)root);
             return roots.ToArray();
         }
