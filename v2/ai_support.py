@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
+import io
+import tempfile
 import json
 import os
 import platform
@@ -125,11 +128,10 @@ def load_support_register(app: Any) -> list[dict[str, Any]]:
     p = _register_path(app)
     if not p.is_file():
         return []
-    try:
-        data = json.loads(p.read_text(encoding="utf-8"))
-        return data if isinstance(data, list) else []
-    except (OSError, json.JSONDecodeError):
-        return []
+    data = json.loads(p.read_text(encoding="utf-8"))
+    if not isinstance(data, list):
+        raise ValueError("Support register is invalid; recover it before generating reports.")
+    return data
 
 
 def _save_support_register(app: Any, entries: list[dict[str, Any]]) -> None:
@@ -139,10 +141,52 @@ def _save_support_register(app: Any, entries: list[dict[str, Any]]) -> None:
     os.replace(tmp, p)
 
 
-def _next_support_sequence(support_root: Path) -> str:
+def _next_support_sequence(support_root: Path, register: list[dict] | None = None) -> str:
     support_root.mkdir(parents=True, exist_ok=True)
     nums = [int(p.name) for p in support_root.iterdir() if p.is_dir() and p.name.isdigit()]
+    nums.extend(int(str(e.get("sequence"))) for e in (register or []) if str(e.get("sequence","")).isdigit())
     return f"{(max(nums, default=0) + 1):04d}"
+
+
+def preview_support_report(app, body):
+    """Preview exactly the local report context that will be written, without source rows."""
+    text_fields = ("category", "title", "summary", "screen", "expected", "actual", "root_issue_id")
+    payload = {key: redact_sensitive_text(str(body.get(key, "") or "").strip()) for key in text_fields}
+    payload["category"] = payload["category"] or "general_support"
+    if payload["category"] not in ALLOWED_CATEGORIES or not payload["title"] or not payload["summary"]:
+        raise ValueError("Choose a support category and provide a title and summary.")
+    from v2 import unchanged
+    payload["build_identity"] = unchanged.build_identity()
+    payload["approved_run"] = app.approved().get("run_id", "")
+    include = body.get("include_diagnostics", True)
+    if type(include) is not bool:raise ValueError("Invalid diagnostics selection.")
+    diagnostics = collect_health_diagnostics(app) if include else {"checks":[]}
+    diagnostics.pop("checked_at", None)
+    for check in diagnostics["checks"]:
+        check["detail"] = redact_sensitive_text(str(check.get("detail", "")))
+    payload["retry_target"]=_retry_target(app,body)
+    payload["diagnostics"] = diagnostics
+    # Omit volatile free-space measurements from the consent preview.
+    payload["diagnostics"]["checks"] = [c for c in diagnostics["checks"] if c.get("id") != "storage"]
+    payload["privacy"] = "No source workbook or document row is attached automatically. Inspect paths and text before sharing."
+    raw = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()
+    return {"preview":payload,"token":hmac.new(app.token.encode(),raw,hashlib.sha256).hexdigest()}
+
+
+def _retry_target(app, body):
+    flag_id=body.get("flag_id")
+    if not flag_id:return None
+    proposal=app.proposal()
+    flag=next((x for x in proposal.get("flags",[]) if x.get("Flag ID")==flag_id),None)
+    if not flag or body.get("run")!=proposal.get("run"):raise ValueError("Select an existing flag from the current proposal.")
+    source=flag.get("Source File","");sheet=flag.get("Worksheet Name","")
+    if not source or not sheet:raise ValueError("Retry tracking requires a source and worksheet.")
+    from nmdc_profiler.excel_bridge import load_latest_stage
+    stage=load_latest_stage(app.state)
+    files=stage["manifest"].get("files",[])
+    digest=next((x.get("sha256") for x in files if x.get("relative_path")==source),None)
+    if not digest:raise ValueError("Source identity unavailable for the selected flag.")
+    return {"run":proposal["run"],"source":source,"worksheet":sheet,"code":flag["Flag Code"],"source_sha256":digest}
 
 
 def create_support_report(app: Any, body: dict[str, Any]) -> dict[str, Any]:
@@ -156,15 +200,21 @@ def create_support_report(app: Any, body: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("Support report requires both a title and summary.")
     active_screen = redact_sensitive_text(str(body.get("screen") or "Unknown").strip())
     root_issue_id = str(body.get("root_issue_id") or "").strip()
+    expected = redact_sensitive_text(str(body.get("expected") or "").strip())
+    actual = redact_sensitive_text(str(body.get("actual") or summary).strip())
+    register = load_support_register(app)
+    target=_retry_target(app,body)
+    preview=preview_support_report(app,body)
+    if body.get("preview_token") is not None and not hmac.compare_digest(str(body["preview_token"]),preview["token"]):
+        raise ValueError("Report context changed; inspect the privacy preview again.")
 
     report_parent = app.report_directory()
     support_root = report_parent / "SUPPORT_REPORTS"
-    seq = _next_support_sequence(support_root)
+    seq = _next_support_sequence(support_root, register)
     folder = support_root / seq
     folder.mkdir(parents=True, exist_ok=False)
 
-    diagnostics = collect_health_diagnostics(app)
-    register = load_support_register(app)
+    diagnostics = preview["preview"]["diagnostics"]
 
     # Cross-reference root issue without creating duplicate linkage.
     linked_root = ""
@@ -181,6 +231,11 @@ def create_support_report(app: Any, body: dict[str, Any]) -> dict[str, Any]:
         "category": category,
         "title": title,
         "summary": summary,
+        "expected": expected,
+        "actual": actual,
+        "approved_run": app.approved().get("run_id", ""),
+        "build_identity":preview["preview"]["build_identity"],
+        "retry_target":target,
         "screen": active_screen,
         "root_issue_id": linked_root,
         "status": "reported",
@@ -188,8 +243,8 @@ def create_support_report(app: Any, body: dict[str, Any]) -> dict[str, Any]:
         "diagnostics": diagnostics,
         "privacy": {
             "raw_source_rows_included": False,
-            "credentials_redacted": True,
-            "auth_tokens_excluded": True,
+            "known_secret_patterns_redacted": True,
+            "manual_privacy_review_required_before_sharing": True,
         },
     }
 
@@ -207,8 +262,12 @@ def create_support_report(app: Any, body: dict[str, Any]) -> dict[str, Any]:
         "",
         summary,
         "",
-        "## Privacy Guarantee",
-        "- No raw document rows, source workbooks, passwords, or auth tokens are included.",
+        "## Expected and actual",
+        f"Expected: {expected or 'Not supplied'}",
+        f"Actual: {actual}",
+        "",
+        "## Privacy review",
+        "- No source workbooks or raw document rows are automatically collected. Known secret patterns are redacted; review all text and paths before sharing.",
         "",
         "## Environment Diagnostics",
     ]
@@ -217,6 +276,16 @@ def create_support_report(app: Any, body: dict[str, Any]) -> dict[str, Any]:
 
     (folder / "SUPPORT_REPORT.md").write_text("\n".join(md_lines) + "\n", encoding="utf-8")
     (folder / "diagnostics.json").write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+    (folder / "AI_REPAIR_REQUEST.md").write_text(
+        f"# NMDC controlled repair request {report_id}\n\n"
+        "Read AGENTS.md, RC-NMDC-UX-001 and the current implementation PR. "
+        "Review SUPPORT_REPORT.md and diagnostics.json only after the owner has reviewed privacy. "
+        "Reproduce the exact issue using a sanitized synthetic fixture. Prefer configuration, then "
+        "parser profile, then isolated adapter, then shared core only if necessary. Preserve DATA "
+        "and approved snapshots. Use a separate branch, add permanent negative regression tests, "
+        "provide exact source/build identity, actual test evidence, a trusted update and rollback plan. "
+        "Do not merge or release without explicit owner approval. Do not mark the report verified "
+        "until the original operation is actually retested.\n", encoding="utf-8")
 
     entry = {
         "report_id": report_id,
@@ -229,6 +298,7 @@ def create_support_report(app: Any, body: dict[str, Any]) -> dict[str, Any]:
         "status": "reported",
         "retry_verified": False,
         "folder": str(folder),
+        "retry_target":target,
     }
     register.append(entry)
     _save_support_register(app, register)
@@ -239,17 +309,14 @@ def update_support_status(app: Any, body: dict[str, Any]) -> dict[str, Any]:
     """Advance a support report lifecycle state; refuse verified_closed without retry verification."""
     report_id = str(body.get("report_id") or "").strip()
     new_status = str(body.get("status") or "").strip()
-    retry_verified = bool(body.get("retry_verified"))
+    if body.get("retry_verified") or new_status in ("installed","verified_closed"):
+        raise ValueError("Verified closure requires recorded engine retry evidence; caller-supplied confirmation is not accepted.")
     if new_status not in LIFECYCLE_STATES:
         raise ValueError(f"Invalid lifecycle state: {new_status}")
     register = load_support_register(app)
     for entry in register:
         if entry.get("report_id") == report_id:
-            if new_status == "verified_closed" and not (retry_verified or entry.get("retry_verified")):
-                raise ValueError("Cannot mark support issue verified_closed before actual retry verification passes.")
             entry["status"] = new_status
-            if retry_verified:
-                entry["retry_verified"] = True
             entry["updated_at"] = _utc_now()
             _save_support_register(app, register)
             return entry
@@ -268,16 +335,14 @@ def verify_update_package(zip_path: str | Path, *, expected_schema: str = "nmdc-
 
     try:
         with zipfile.ZipFile(p, "r") as zf:
-            if zf.testzip() is not None:
-                raise ValueError("Update package ZIP archive is corrupted.")
             infos = zf.infolist()
             if len(infos) > MAX_UPDATE_FILES:
                 raise ValueError("Update package exceeds maximum allowed file count.")
             if sum(i.file_size for i in infos) > MAX_UPDATE_BYTES:
                 raise ValueError("Update package uncompressed size exceeds maximum limit.")
             names = [i.filename for i in infos]
-            if len(names) != len(set(names)):
-                raise ValueError("Update package contains duplicate entries.")
+            if len(names) != len({n.casefold() for n in names}):
+                raise ValueError("Update package contains duplicate or case-colliding entries.")
             if "package-manifest.json" not in names:
                 raise ValueError("Update package is missing package-manifest.json.")
 
@@ -287,9 +352,12 @@ def verify_update_package(zip_path: str | Path, *, expected_schema: str = "nmdc-
                     raise ValueError(f"Update package contains forbidden symlink entry: {info.filename}")
                 if info.filename.startswith("/") or "\\" in info.filename or ":" in info.filename:
                     raise ValueError(f"Update package contains unsafe path: {info.filename}")
-                if any(part in ("..", "") for part in info.filename.rstrip("/").split("/")):
+                if any(part in (".", "..", "") or part.endswith((".", " ")) for part in info.filename.rstrip("/").split("/")):
                     raise ValueError(f"Update package contains path traversal: {info.filename}")
 
+            # All count, expansion and path checks precede any decompression.
+            if zf.getinfo("package-manifest.json").file_size > 4 * 1024 * 1024:
+                raise ValueError("Update package manifest exceeds maximum size.")
             manifest = json.loads(zf.read("package-manifest.json").decode("utf-8"))
             if not isinstance(manifest, dict):
                 raise ValueError("Invalid package manifest format.")
@@ -310,13 +378,18 @@ def verify_update_package(zip_path: str | Path, *, expected_schema: str = "nmdc-
                 if not isinstance(meta, dict) or not isinstance(meta.get("sha256"), str):
                     raise ValueError(f"Invalid manifest metadata for {rel_name}")
                 raw = zf.read(rel_name)
-                if "bytes" in meta and len(raw) != meta["bytes"]:
+                if type(meta.get("bytes")) is not int or len(raw) != meta["bytes"]:
                     raise ValueError(f"Byte length mismatch for {rel_name}")
                 if hashlib.sha256(raw).hexdigest().lower() != meta["sha256"].lower():
                     raise ValueError(f"SHA-256 verification failed for {rel_name}")
 
             return {
-                "verified": True,
+                "kind":str(manifest.get("kind","")),
+                "target_parser_version":str(manifest.get("target_parser_version","")),
+                "verified": True,  # integrity only, for compatibility
+                "publisher_verified": False,
+                "compatibility_verified": False,
+                "installable": False,
                 "path": str(p),
                 "schema": manifest["schema"],
                 "version": str(manifest.get("version", "")),
@@ -326,3 +399,92 @@ def verify_update_package(zip_path: str | Path, *, expected_schema: str = "nmdc-
             }
     except (zipfile.BadZipFile, json.JSONDecodeError, UnicodeDecodeError, KeyError) as exc:
         raise ValueError(f"Invalid update package: {exc}") from exc
+
+def apply_profile_update(app, body):
+    """Install only data-only profile configuration bound to an independently obtained digest.
+    Executable updates remain a separately controlled release operation.
+    """
+    app.idle();app.require_clean_review()
+    if body.get("confirm") is not True:raise ValueError("Confirm the reviewed configuration update.")
+    expected=str(body.get("expected_sha256","")).lower().strip()
+    if not re.fullmatch(r"[a-f0-9]{64}",expected):raise ValueError("Enter the package SHA-256 from an independently trusted release record.")
+    path=Path(body.get("path","")).resolve()
+    if not path.is_file() or path.suffix.lower()!=".zip" or path.stat().st_size>8*1024*1024:
+        raise ValueError("Select a data-only parser update ZIP (maximum 8 MiB).")
+    raw=path.read_bytes()
+    if hashlib.sha256(raw).hexdigest()!=expected:raise ValueError("Package does not match the independently supplied digest.")
+    entries=load_support_register(app)
+    entry=next((e for e in entries if e.get("report_id")==body.get("report_id")),None)
+    if not entry or not entry.get("retry_target") or entry.get("status")=="verified_closed":
+        raise ValueError("Select an open extraction report with a tracked source/worksheet flag.")
+    from nmdc_profiler.update_engine import DEFAULT_PARSER_VERSION,_write_json_atomic
+    with tempfile.TemporaryDirectory() as d:
+        local=Path(d)/"update.zip";local.write_bytes(raw)
+        info=verify_update_package(local)
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            if set(z.namelist())!={"package-manifest.json","parser_profiles.json"}:
+                raise ValueError("Only parser profile configuration packages can be installed here.")
+            manifest=json.loads(z.read("package-manifest.json"))
+            if info["kind"]!="parser-profile-config" or info["target_parser_version"]!=DEFAULT_PARSER_VERSION:
+                raise ValueError("Package is not compatible with this parser version.")
+            if manifest.get("report_id")!=entry["report_id"] or not str(manifest.get("test_evidence","")).strip():
+                raise ValueError("Package must reference the selected report and its test evidence.")
+            payload=z.read("parser_profiles.json")
+            if len(payload)>2*1024*1024:raise ValueError("Profile configuration exceeds size limit.")
+        candidate=json.loads(payload)
+        if not isinstance(candidate,dict) or set(candidate)!={"profiles"} or not isinstance(candidate["profiles"],list):
+            raise ValueError("Invalid profile configuration schema.")
+        ids=[p.get("profile_id") for p in candidate["profiles"] if isinstance(p,dict)]
+        if len(ids)!=len(candidate["profiles"]) or not ids or any(not isinstance(i,str) or not i for i in ids) or len(set(ids))!=len(ids):
+            raise ValueError("Profile identifiers must be unique and nonempty.")
+        (Path(d)/"parser_profiles.json").write_bytes(payload)
+        loaded={p.profile_id:p for p in parser_profiles.load_profiles(d)}
+        if not set(ids)<=set(loaded):raise ValueError("A supplied profile was rejected.")
+    backup=app.backup("Before data-only parser profile update")
+    app.settings["requires_rescan"]=True;app.save_settings()
+    target=app.config/"parser_profiles.json"
+    if target.is_file():
+        history=app.root/"config-history";history.mkdir(exist_ok=True)
+        previous=target.read_bytes()
+        archive=history/("parser_profiles-"+hashlib.sha256(previous).hexdigest()+".json")
+        if not archive.exists():archive.write_bytes(previous)
+    _write_json_atomic(target,candidate)
+    entry["status"]="installed";entry["retry_verified"]=False
+    entry["installation"]={"package_sha256":expected,"config_sha256":hashlib.sha256(target.read_bytes()).hexdigest(),"backup":backup,"test_evidence":str(manifest["test_evidence"]),"installed_at":_utc_now()}
+    _save_support_register(app,entries);app.invalidate()
+    return entry
+
+
+def verify_support_retry(app, body):
+    """Close only a machine-checkable source retry backed by a newer real run."""
+    app.idle()
+    entries=load_support_register(app)
+    entry=next((e for e in entries if e.get("report_id")==body.get("report_id")),None)
+    if not entry or not entry.get("installation") or not entry.get("retry_target"):
+        raise ValueError("No recorded installation and source retry target.")
+    target=entry["retry_target"]
+    from nmdc_profiler.excel_bridge import load_latest_stage
+    stage=load_latest_stage(app.state);run=stage.get("run_id","")
+    if not run or run==target["run"]:raise ValueError("Run a new extraction before verifying the repair.")
+    folder=stage["stage_dir"]
+    evidence_path=folder/"coverage-evidence.json"
+    if not evidence_path.is_file():raise ValueError("No run-bound mapped coverage evidence.")
+    evidence=json.loads(evidence_path.read_text(encoding="utf-8"))
+    cfg=json.loads((folder/"stage_config_hashes.json").read_text(encoding="utf-8"))
+    if evidence.get("run_id")!=run or cfg.get("parser_profiles.json")!=entry["installation"]["config_sha256"]:
+        raise ValueError("Retry evidence does not match the installed configuration.")
+    source=next((x for x in stage["manifest"]["files"] if x["relative_path"]==target["source"]),None)
+    if not source or source.get("sha256")!=target["source_sha256"]:raise ValueError("Original source bytes changed; this retry cannot prove the parser repair.")
+    workbook=next((x for x in evidence["workbooks"] if x["source_file"]==target["source"]),None)
+    sheet=next((x for x in (workbook or {}).get("worksheets",[]) if x["worksheet"]==target["worksheet"]),None)
+    if not sheet or sheet.get("status")!="MAPPED_VALUES_RECONCILED" or not sheet.get("extracted_events") or sheet.get("issues"):
+        raise ValueError("Selected worksheet is not fully reconciled with extracted events.")
+    if workbook.get("coverage_status")!="MAPPED_VALUES_RECONCILED":
+        raise ValueError("Workbook still contains unresolved coverage issues.")
+    routine={"SOURCE_NEW","SOURCE_CHANGED","PARSER_VERSION_CHANGED","CONFIG_CHANGED","CACHE_MISSING","SOURCE_REMOVED"}
+    if any(f.get("source")==target["source"] and f.get("code") not in routine for f in stage.get("flags",[])):
+        raise ValueError("Retry retains unresolved flags for this workbook.")
+    entry["retry_verified"]=True;entry["status"]="verified_closed"
+    entry["retry_evidence"]={"run":run,"coverage_sha256":hashlib.sha256(evidence_path.read_bytes()).hexdigest(),"records_sha256":hashlib.sha256((folder/"records.jsonl").read_bytes()).hexdigest(),"events":sheet["extracted_events"],"verified_at":_utc_now()}
+    _save_support_register(app,entries)
+    return entry

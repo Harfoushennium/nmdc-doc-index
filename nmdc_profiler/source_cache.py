@@ -8,6 +8,7 @@ import time
 import uuid
 from pathlib import Path
 from typing import Any, Dict, Tuple
+from .source_scope import inventory
 
 
 _CACHE_INDEX = "index.json"
@@ -64,7 +65,7 @@ def _copy_with_retries(source: Path, target: Path) -> None:
     ) from last_error
 
 
-def prepare_local_source_cache(data_dir: Path, cache_root: Path, *, verify_content: bool = False) -> Tuple[Path, Dict[str, int]]:
+def prepare_local_source_cache(data_dir: Path, cache_root: Path, *, verify_content: bool = False, additional_roots=()) -> Tuple[Path, Dict[str, int]]:
     """Build/reuse a local mirror of the source tree for production scanning.
 
     The original DATA folder is only opened when a workbook is new, changed or the
@@ -88,16 +89,7 @@ def prepare_local_source_cache(data_dir: Path, cache_root: Path, *, verify_conte
         old_index = {}
 
     new_index: Dict[str, Dict[str, int]] = {}
-    source_files = sorted(
-        (
-            path
-            for path in data_dir.rglob("*")
-            if path.is_file()
-            and path.suffix.lower() in {".xlsx", ".xlsm"}
-            and not path.name.startswith("~$")
-        ),
-        key=lambda path: path.relative_to(data_dir).as_posix().casefold(),
-    )
+    source_files = inventory(data_dir, additional_roots)
 
     def digest(path):
         h=hashlib.sha256()
@@ -107,8 +99,7 @@ def prepare_local_source_cache(data_dir: Path, cache_root: Path, *, verify_conte
 
     reused = 0
     copied = 0
-    for source in source_files:
-        rel = source.relative_to(data_dir).as_posix()
+    for rel, source in source_files:
         stat = source.stat()
         size = int(stat.st_size)
         modified_ns = int(stat.st_mtime_ns)

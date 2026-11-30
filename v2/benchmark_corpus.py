@@ -27,7 +27,7 @@ def run():
         with tempfile.TemporaryDirectory(prefix="nmdc-v2-benchmark-") as d:
             app=App(Path(d)/"workspace")
             try:
-                result,elapsed=measure(lambda:stage_runtime_update(data_dir=root,state_dir=app.state,config_dir=app.config,full_rescan=True,reuse_raw_profiles=True))
+                result,elapsed=measure(lambda:stage_runtime_update(data_dir=root,state_dir=app.state,config_dir=app.config,full_rescan=True,reuse_raw_profiles=True,audit_coverage=True))
                 s=load_latest_stage(app.state);rows=s["records"]
                 ids=[r.get("Event_Key") for r in rows]
                 report.update({"status":"MEASURED","full_stage_seconds":elapsed,"full_stage_phases":result.get("phase_times"),"events":len(rows),
@@ -35,6 +35,10 @@ def run():
                     "legacy_event_view_count":len(build_event_rows(rows)),"unique_event_keys":len(set(ids)),
                     "all_keys_nonempty":all(ids),"blocking_flags":result.get("blocking_flags"),"review_flags":result.get("review_flags"),
                     "source_counts":result.get("source_counts")})
+                evidence=json.loads((s["stage_dir"]/"coverage-evidence.json").read_text(encoding="utf-8"))
+                from collections import Counter
+                report["mapped_coverage"]={"workbook_statuses":dict(Counter(w["coverage_status"] for w in evidence["workbooks"])),"issue_count":evidence["issues"],"issue_codes":dict(Counter(issue["code"] for w in evidence["workbooks"] for sh in w["worksheets"] for issue in sh.get("issues",[]))),"scope":evidence["scope_note"]}
+                report["scratch_approval_scope"]="Parser benchmark only; bypasses V2 review acceptance. Coverage findings remain unresolved."
                 # Disposable benchmark state, no owner production state is read or written.
                 if not result.get("blocking_flags") and rows and all(ids) and len(ids)==len(set(ids)):
                     files=affected_files(app.state,result["run_id"])

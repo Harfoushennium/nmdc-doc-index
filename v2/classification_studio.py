@@ -3,7 +3,9 @@ reusable search lists, completeness decisions, and dynamic output columns (T03 /
 Zero routine LLM dependency."""
 from __future__ import annotations
 
+import base64
 import csv
+import zipfile
 import hashlib
 import io
 import json
@@ -59,15 +61,13 @@ def load_studio(config_dir: Path) -> dict:
     path = config_dir / "classification_studio.json"
     if not path.is_file():
         return default_studio_config()
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            base = default_studio_config()
-            base.update(data)
-            return base
-    except Exception:
-        pass
-    return default_studio_config()
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("Invalid classification configuration; restore a verified version.")
+    base = default_studio_config()
+    base.update(data)
+    validate_studio(base)
+    return base
 
 
 def save_studio(config_dir: Path, studio: dict) -> dict:
@@ -130,6 +130,81 @@ def import_search_list_text(text: str, list_id: str, name: str) -> dict:
     return validate_search_list({"id": list_id, "name": name, "items": items})
 
 
+def import_search_list_xlsx(encoded, list_id, name, worksheet=""):
+    """Read an explicitly selected small .xlsx without running formulas/macros."""
+    from . import workbook_patch as x
+    if not isinstance(encoded,str) or len(encoded)>1_700_000:
+        raise ValueError("Search-list workbook is too large; use CSV or paste smaller lists.")
+    try:
+        raw=base64.b64decode(encoded,validate=True)
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            infos=z.infolist()
+            if len(infos)>500 or sum(i.file_size for i in infos)>16*1024*1024 or len({i.filename for i in infos})!=len(infos):
+                raise ValueError("Unsupported search-list workbook size or structure.")
+            sheets=x._sheet_parts(z)
+            if not sheets:raise ValueError("Workbook has no worksheets.")
+            if not worksheet and len(sheets)>1:return {"worksheets":list(sheets)}
+            if worksheet and worksheet not in sheets:raise ValueError("Unknown worksheet.")
+            sheet=worksheet or next(iter(sheets))
+            strings=x._strings(z)
+            root=x._xml(z,sheets[sheet])
+            rows=[]
+            for row in root.findall(".//"+x.M+"row"):
+                cells=row.findall(x.M+"c")
+                if any(c.find(x.M+"f") is not None for c in cells):
+                    raise ValueError("Formula cells are unsupported in a search-list import. Paste values first.")
+                if len(cells)>100 or len(rows)>=10000:raise ValueError("Search-list row or column limit exceeded.")
+                values={c.get("r",""):x._value(c,strings)[1] for c in cells}
+                canonical=next((v for a,v in values.items() if re.fullmatch(r"A[0-9]+",a)),"")
+                if not canonical.strip():
+                    if any(v.strip() for v in values.values()):raise ValueError("Each alias row needs a canonical name in column A.")
+                    continue
+                aliases=[v for a,v in values.items() if not re.fullmatch(r"A[0-9]+",a)]
+                rows.append([canonical,*aliases])
+            out=io.StringIO();csv.writer(out).writerows(rows)
+            result=import_search_list_text(out.getvalue(),list_id,name)
+            if not result["items"]:raise ValueError("Selected worksheet contains no reusable names.")
+            return result
+    except (zipfile.BadZipFile,KeyError,IndexError,TypeError) as exc:
+        raise ValueError("Invalid search-list workbook.") from exc
+
+
+def ordered_enabled_fields(studio):
+    fields=sorted((f for f in studio.get("fields",[]) if f.get("enabled",True)),key=lambda f:int(f.get("position",100)))
+    by_id={f["id"]:f for f in fields}
+    by_heading={str(f.get("heading") or f["name"]):f["id"] for f in studio.get("fields",[])}
+    done=set();visiting=set();out=[]
+    def visit(f):
+        fid=f["id"]
+        if fid in done:return
+        if fid in visiting:raise ValueError("Circular dependency detected in classification field: "+fid)
+        visiting.add(fid)
+        refs=set(f.get("search_fields",[]))
+        if f.get("source_field"):refs.add(f["source_field"])
+        refs.update(c.get("field") for c in f.get("applicability_conditions",[]))
+        for rule in f.get("rules",[]):
+            refs.update(c.get("field") for c in [*rule.get("conditions",[]),*rule.get("exclusions",[])])
+        deps=set(f.get("depends_on",[]))|{by_heading[r] for r in refs if r in by_heading}
+        for dep in sorted(deps):
+            if dep not in by_id:raise ValueError("Classification dependency is missing or disabled: "+str(dep))
+            visit(by_id[dep])
+        visiting.remove(fid);done.add(fid);out.append(f)
+    for f in fields:visit(f)
+    return out
+
+
+def evaluate_with_dependencies(rows, field, studio):
+    working=[dict(r) for r in rows]
+    for prior in ordered_enabled_fields(studio):
+        result=evaluate_field(working,prior,studio)
+        if prior["id"]==field["id"]:return result
+        values={r["doc_key"]:r["value"] for r in result["rows"]}
+        for row in working:
+            key=str(row.get("Global_Document_Key") or row.get("Global Document Key") or row.get("Document No.") or "")
+            row[result["heading"]]=values.get(key,"")
+    return evaluate_field(working,field,studio)
+
+
 def _validate_pattern(pattern_name: str, custom_regex: str) -> re.Pattern:
     if pattern_name and pattern_name in NAMED_PATTERNS:
         return re.compile(NAMED_PATTERNS[pattern_name], re.IGNORECASE)
@@ -148,6 +223,10 @@ def _validate_pattern(pattern_name: str, custom_regex: str) -> re.Pattern:
 def validate_studio(studio: dict) -> None:
     if not isinstance(studio, dict):
         raise ValueError("Studio config must be a JSON object.")
+    from nmdc_profiler.extractor import OUTPUT_FIELDS
+    from v2.custom_fields import DOC_COLUMNS
+    from v2.excel_multisheet import INDEX_BASE_FIELDS, REVISION_BASE_FIELDS, TRANSACTION_BASE_FIELDS
+    protected=MANDATORY_PROTECTED|{str(k).casefold() for k in (*OUTPUT_FIELDS,*DOC_COLUMNS,*INDEX_BASE_FIELDS,*REVISION_BASE_FIELDS,*TRANSACTION_BASE_FIELDS)}
     lists = studio.get("search_lists", [])
     list_ids = set()
     for sl in lists:
@@ -170,11 +249,19 @@ def validate_studio(studio: dict) -> None:
         if fid in field_ids:
             raise ValueError(f"Duplicate field id: {fid}")
         field_ids.add(fid)
-        if heading.casefold() in seen_headings or heading.casefold() in MANDATORY_PROTECTED:
+        if heading.casefold() in seen_headings or heading.casefold() in protected or heading.casefold().startswith("__nmdc_"):
             raise ValueError(f"Duplicate or protected Excel heading: {heading}")
         seen_headings.add(heading.casefold())
         if method not in DETECTION_METHODS:
             raise ValueError(f"Unsupported detection method: {method}")
+        if f.get("requirement","optional") not in ("optional","conditional","required"):
+            raise ValueError("Invalid classification requirement.")
+        if f.get("requirement")=="conditional" and not f.get("applicability_conditions"):
+            raise ValueError("Define conditions for a conditionally required field.")
+        if type(f.get("position",100)) is not int or f.get("position",100)<0:
+            raise ValueError("Excel column position must be a nonnegative integer.")
+        if method in ("search_list","combined","pattern") and not f.get("search_fields",["Document Title"]):
+            raise ValueError("Select at least one source field to search.")
         if method in ("search_list", "combined") and f.get("search_list_id") not in list_ids:
             raise ValueError(f"Unknown search_list_id for field '{name}'.")
         if method == "pattern":
@@ -204,6 +291,7 @@ def validate_studio(studio: dict) -> None:
 
     for fid in field_ids:
         dfs(fid)
+    ordered_enabled_fields(studio)
 
 
 def _eval_condition(row: dict, cond: dict) -> bool:
@@ -238,7 +326,7 @@ def _eval_rule(row: dict, rule: dict) -> bool:
         return False
     logic = str(rule.get("logic") or "AND").upper()
     results = [_eval_condition(row, c) for c in conditions]
-    matched = all(results) if logic == "AND" else any(results)
+    matched = any(results) if logic == "OR" else all(results)
     if not matched:
         return False
     exclusions = rule.get("exclusions", [])
@@ -288,17 +376,15 @@ def _apply_derived(row: dict, field: dict) -> str:
     raise ValueError(f"Unsupported derived operation: {op}")
 
 
-def _row_fingerprint(row: dict, field: dict) -> str:
-    payload = {
-        "doc": row.get("Global_Document_Key") or row.get("Global Document Key") or row.get("Document No."),
-        "title": row.get("Document Title", ""),
-        "family": row.get("Source Family", ""),
-        "sheet": row.get("Source Sheet", ""),
-        "method": field.get("method"),
-        "rules": field.get("rules", []),
-        "list": field.get("search_list_id", ""),
-    }
-    return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
+def _row_fingerprint(row: dict, field: dict, studio: dict) -> str:
+    # Bind decisions to all evaluated input fields, the complete field definition,
+    # and actual search-list content, not merely its stable ID.
+    linked_list = next((sl for sl in studio.get("search_lists", [])
+                        if sl.get("id") == field.get("search_list_id")), None)
+    evaluated = {k:v for k,v in field.items() if k not in ("name","heading","position","include_excel","blank_display")}
+    payload = {"row": row, "field": evaluated, "search_list": linked_list}
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False,
+                                     default=str).encode("utf-8")).hexdigest()
 
 
 def evaluate_field(rows: list[dict], field: dict, studio: dict) -> dict:
@@ -371,15 +457,20 @@ def evaluate_field(rows: list[dict], field: dict, studio: dict) -> dict:
                 value, evidence = _match_search_list(row, lists_by_id[field["search_list_id"]], field.get("search_fields", ["Document Title"]))
 
         # Apply persisted manual / valid-blank decision and check staleness.
-        fp = _row_fingerprint(row, field)
+        fp = _row_fingerprint(row, field, studio)
         dec = decisions.get(doc_key)
         status = "FOUND" if value else "BLANK"
         if dec:
-            if dec.get("fingerprint") and dec["fingerprint"] != fp:
+            action = dec.get("action")
+            invalid = (not str(dec.get("reason") or "").strip()
+                       or action not in ("assign", "accept_blank")
+                       or (action == "assign" and not str(dec.get("value") or "").strip())
+                       or (action == "accept_blank" and applicable and req_mode in ("required", "conditional")))
+            if dec.get("fingerprint") != fp or invalid:
                 stale = True
                 stale_count += 1
                 status = "STALE_DECISION"
-                evidence.append("Source or rule changed since manual decision; review required.")
+                evidence.append("Decision lacks evidence, is no longer applicable, or its source/rule changed; review required.")
             elif dec.get("action") == "assign":
                 value = str(dec.get("value") or "").strip()
                 conflict = False
@@ -418,7 +509,7 @@ def evaluate_field(rows: list[dict], field: dict, studio: dict) -> dict:
         })
 
     resolved = found_count + valid_blank_count
-    completion_pct = round((resolved / applicable_count) * 100, 1) if applicable_count else 100.0
+    completion_pct = round((resolved / len(rows)) * 100, 1) if rows else 100.0
     return {
         "field_id": field["id"],
         "name": field["name"],
@@ -441,7 +532,7 @@ def evaluate_field(rows: list[dict], field: dict, studio: dict) -> dict:
 def enrich_documents(rows: list[dict], studio: dict) -> tuple[list[dict], list[dict]]:
     """Enrich document rows with enabled studio fields in order (preserving 1 row per document)."""
     summaries = []
-    for field in sorted(studio.get("fields", []), key=lambda f: int(f.get("position", 100))):
+    for field in ordered_enabled_fields(studio):
         if not field.get("enabled", True):
             continue
         ev = evaluate_field(rows, field, studio)

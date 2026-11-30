@@ -131,7 +131,7 @@ def _flag(
     return flag
 
 
-def scan_sources(data_dir: Path) -> Tuple[List[Dict[str, Any]], List[Dict[str, str]]]:
+def scan_sources(data_dir: Path, *, additional_roots=None) -> Tuple[List[Dict[str, Any]], List[Dict[str, str]]]:
     """Scan an arbitrary user-selected folder without modifying it."""
     data_dir = Path(data_dir)
     entries: List[Dict[str, Any]] = []
@@ -149,8 +149,12 @@ def scan_sources(data_dir: Path) -> Tuple[List[Dict[str, Any]], List[Dict[str, s
         ),
         key=lambda p: p.relative_to(data_dir).as_posix().casefold(),
     )
-    for path in files:
-        rel = path.relative_to(data_dir).as_posix()
+    if additional_roots is not None:
+        from .source_scope import inventory
+        sources = inventory(data_dir, additional_roots)
+    else:
+        sources = [(p.relative_to(data_dir).as_posix(), p) for p in files]
+    for rel, path in sources:
         stat = path.stat()
         entry: Dict[str, Any] = {
             "relative_path": rel,
@@ -380,11 +384,19 @@ def stage_update(
     post_process_flags: FlagProvider | None = None,
     checkpoint: Callable[[str, int, int], None] | None = None,
     finalize_stage: Callable[[Path, Dict[str, Any]], Mapping[str, Any] | None] | None = None,
+    new_search: bool = False,
 ) -> Dict[str, Any]:
     """Create a proposed update without changing the approved dataset."""
     data_dir = Path(data_dir)
     state_dir = Path(state_dir)
     approved_manifest, approved_cache_index, approved_rows = _load_approved_state(state_dir)
+    approved_base_run_id = str(approved_manifest.get("run_id", ""))
+    # New Search is a fresh proposal, not a series of removals from the
+    # previous approved index. Keep the actual pointer for optimistic approval
+    # validation; do not reuse old rows or approved extraction decisions.
+    if new_search:
+        approved_manifest, approved_cache_index, approved_rows = {}, {}, []
+        full_rescan = True
 
     run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
     config_fingerprint = fingerprint_paths([Path(p) for p in config_paths])
@@ -569,7 +581,7 @@ def stage_update(
     _write_json(stage_dir / "flags.json", flags)
     summary = {
         "run_id": run_id,
-        "mode": "FULL_RESCAN" if full_rescan else "INCREMENTAL",
+        "mode": "NEW_SEARCH" if new_search else ("FULL_RESCAN" if full_rescan else "INCREMENTAL"),
         "status": "REVIEW_REQUIRED" if blocking else "STAGED",
         "blocking_flags": blocking,
         "review_flags": sum(1 for f in flags if f.get("level") == "REVIEW"),
@@ -580,7 +592,7 @@ def stage_update(
         "record_counts": record_changes["counts"],
         "staged_records": len(staged_rows),
         "approved_records_before": len(approved_rows),
-        "approved_base_run_id": str(approved_manifest.get("run_id", "")),
+        "approved_base_run_id": approved_base_run_id,
     }
     _write_json(stage_dir / "summary.json", summary)
     if finalize_stage is not None:
@@ -653,6 +665,19 @@ def approve_stage(state_dir: Path, run_id: str | None = None, *, allow_conflicts
         if not src.exists():
             raise FileNotFoundError(f"Staged package is incomplete: {name}")
         shutil.copy2(src, version_dir / name)
+    # Optional V2 studio configuration is published with the snapshot, before
+    # the atomic current pointer. Legacy stages need not contain this file.
+    studio_config = stage_dir / "classification_studio.json"
+    if studio_config.is_file():
+        shutil.copy2(studio_config, version_dir / studio_config.name)
+    custom_config=stage_dir/"custom_fields.json"
+    if custom_config.is_file():
+        shutil.copy2(custom_config,version_dir/custom_config.name)
+    coverage=stage_dir/"coverage-evidence.json"
+    if coverage.is_file():
+        # Evidence describes the staged proposal. Deferred contributions are
+        # expressly identified in approval.json; it is not a new data store.
+        shutil.copy2(coverage,version_dir/coverage.name)
     if merged:
         manifest, cache, rows = merged
         _write_json(version_dir / "manifest.json", manifest)
@@ -664,6 +689,8 @@ def approve_stage(state_dir: Path, run_id: str | None = None, *, allow_conflicts
         "decision": "APPROVED",
         "approved_at": utc_now(),
         "allow_conflicts": bool(allow_conflicts),
+        "mode": summary.get("mode", ""),
+        "previous_approved_run_id": summary.get("approved_base_run_id", ""),
         **({"reviewed_removals": [f["source"] for f in flags if f.get("code")=="SOURCE_REMOVED"]} if review_removals else {}),
         "deferred_files": [source for source, choice in review.get("choices", {}).items() if not choice["accept"]],
     }
