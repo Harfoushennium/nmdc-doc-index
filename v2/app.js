@@ -219,6 +219,8 @@ function renderStepper(workflow) {
 async function status() {
   currentStatus = await api("/api/status");
   $("status").textContent = "Job: " + currentStatus.job.status + " · Approved events: " + currentStatus.events.toLocaleString();
+  const identity=currentStatus.package||{};
+  const build=$("build-identity");if(build){build.textContent=identity.revision?"Build "+identity.revision.slice(0,12):identity.kind||"Unidentified build";build.title=(identity.contract||"Unspecified UX contract")+(identity.revision?" · "+identity.revision:"");}
   document.body.classList.toggle("dark", currentStatus.settings.theme === "dark");
   document.body.classList.toggle("compact", currentStatus.settings.density === "compact");
   return currentStatus;
