@@ -1177,7 +1177,10 @@ class App:
         path=body.get("path") or ""
         if not path: raise ValueError("Target workbook path is required.")
         p=self._assert_safe_output_target(path)
-        return excel_updater.inspect_target_workbook(p)
+        if not body.get("compare"):return excel_updater.inspect_target_workbook(p)
+        if not self.approved().get("run_id"):raise ValueError("Approve an index before preparing an Excel update.")
+        datasets=self.multisheet_datasets(body.get("q",""),body.get("column",""),body.get("sort",""),bool(body.get("desc")),body.get("filters") or {})
+        return excel_updater.preview_workbook_update(p,datasets,target_fn=excel_target,reconcile_policy=body.get("reconcile_policy","keep_approved"),include_explorer=bool(body.get("explorer")))
     def update_existing_workbook(self, body):
         path=body.get("path") or ""
         if not path: raise ValueError("Target workbook path is required.")
@@ -1185,6 +1188,9 @@ class App:
         datasets=self.multisheet_datasets(
             body.get("q",""),body.get("column",""),body.get("sort",""),bool(body.get("desc")),body.get("filters") or {}
         )
+        self.idle()
+        if not self.approved().get("run_id"):raise ValueError("Approve an index before Excel update.")
+        if not body.get("preview"):raise ValueError("Inspect and confirm the workbook update preview.")
         result=excel_updater.safe_update_workbook(
             p,
             datasets,
@@ -1193,6 +1199,7 @@ class App:
             mode=body.get("mode","update"),
             reconcile_policy=body.get("reconcile_policy","keep_approved"),
             include_explorer=bool(body.get("explorer")),
+            expected_preview=body["preview"],
         )
         _append_log(self.state,{
             "event":"WORKBOOK_UPDATED",
