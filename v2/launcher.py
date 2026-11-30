@@ -10,7 +10,7 @@ from urllib.parse import urlsplit, parse_qs
 import xlsxwriter
 from nmdc_profiler.excel_bridge import load_approved_state, load_latest_stage, build_document_rows, build_revision_rows, build_flag_rows, build_history_rows, resolve_document_target
 from nmdc_profiler.extractor import OUTPUT_FIELDS
-from nmdc_profiler.file_review import affected_files, save_file_review, validated_review, _baseline
+from nmdc_profiler.file_review import affected_files, save_file_review, validated_review, _baseline, merge_deferred_files
 from nmdc_profiler.update_engine import approve_stage, reject_stage, hold_stage, _write_json_atomic, stage_update, _read_jsonl, _index_records, _canonical_record, _append_log, utc_now
 from nmdc_profiler.runtime_engine import stage_runtime_update
 from nmdc_profiler.runtime_admin import undo_last_approval, reset_runtime_state
@@ -273,10 +273,26 @@ class App:
             raise ValueError('Save or explicitly discard the current review draft before continuing.')
         if run and read_json(self.state/'staging'/run/'flag_review.json',{}).get('dirty'):
             raise ValueError('Save the current flag review draft before continuing.')
+    def require_supported_scan_scope(self):
+        # Temporary fail-closed boundary: the inherited engine accepts one root.
+        # Never report a multi-root or isolated new search as complete when the
+        # runtime cannot yet stage it safely. Preserve the existing index.
+        if sum(bool(r.get("enabled")) for r in self.list_source_roots()) > 1:
+            raise ValueError("Multiple enabled source folders are not yet supported by the extraction engine. Do not scan until multi-root staging is implemented.")
+        if self.settings.get("workflow_mode") == "new" and self.approved().get("run_id"):
+            raise ValueError("New Search requires a separate empty workspace when an approved index exists. Use Update Existing Index or an isolated workspace.")
+        prior_root = self.approved().get("manifest", {}).get("data_dir", "")
+        selected = self.settings.get("data_dir", "")
+        if prior_root and selected and Path(prior_root).resolve() != Path(selected).resolve():
+            migration = read_json(self.root / "migration-manifest.json", {})
+            remap = migration.get("source_remap", {}) if migration.get("approved_run") == self.approved().get("run_id") else {}
+            if not remap.get("root") or Path(remap["root"]).resolve() != Path(selected).resolve():
+                raise ValueError("Selected source differs from the approved index source. Use an isolated workspace; do not reinterpret prior records as removals.")
     def start(self,full):
-        self.idle(); self.require_clean_review()
+        self.idle(); self.require_clean_review(); self.require_supported_scan_scope()
         self.cancel.clear()
-        was_dirty=bool(self.settings.get("requires_rescan"))
+        studio_at_start=self.classification_studio_config()
+        was_dirty=bool(self.settings.get("requires_rescan")) or studio_at_start!=self.approved_studio_config()
         self.settings["requires_rescan"]=True;self.save_settings()
         try:src=self.source()
         except (OSError,ValueError) as exc:
@@ -299,6 +315,9 @@ class App:
                     before=unchanged.inputs(src,self.config,build)
                     proof_state={"after":None,"input_proof":False,"requires_rescan":False}
                     def pre_publish(stage_dir,summary):
+                        _write_json_atomic(stage_dir / "classification_studio.json", studio_at_start)
+                        if self.classification_studio_config()!=studio_at_start:
+                            proof_state["requires_rescan"]=True
                         try:
                             after=unchanged.inputs(src,self.config,build)
                             proof_state["after"]=after
@@ -366,13 +385,13 @@ class App:
                     r["Document Link"] = resolve_document_target(r["Document Link"], source_file, workbook_root)
             if scope=="documents":
                 custom_fields.enrich(rows,self.custom_fields())
-                classification_studio.enrich_documents(rows,self.classification_studio_config())
+                classification_studio.enrich_documents(rows,self.approved_studio_config())
             views[scope]=rows
         return views[scope]
     def view_fields(self,scope,rows=None):
         fields=ordered_fields(self.view(scope) if rows is None else rows,scope)
         if scope=="documents":
-            studio_cols=[str(f.get("heading") or f.get("name")) for f in sorted(self.classification_studio_config().get("fields",[]),key=lambda x:int(x.get("position",100))) if f.get("enabled",True)]
+            studio_cols=[str(f.get("heading") or f.get("name")) for f in sorted(self.approved_studio_config().get("fields",[]),key=lambda x:int(x.get("position",100))) if f.get("enabled",True)]
             fields=list(dict.fromkeys(fields+[f["Field Name"] for f in self.custom_fields()["fields"]]+studio_cols))
         return fields
     def query_page(self,scope,query="",column="",sort="",desc=False,filters=None,page=0,group=""):
@@ -450,9 +469,21 @@ class App:
         return {"workbooks":results,"total":len(results),"issues":sum(len(w["flags"]) for w in results)}
     def classification_studio_config(self):
         return classification_studio.load_studio(self.config)
+    def approved_studio_config(self):
+        run=self.approved().get("run_id","")
+        if not run:
+            return classification_studio.default_studio_config()
+        return classification_studio.load_studio(self.state / "approved" / "versions" / run)
+    def studio_preview_documents(self):
+        stage=load_latest_stage(self.state)
+        if stage.get("run_id") and stage.get("decision",{}).get("decision","") not in ("APPROVED","REJECTED"):
+            return build_document_rows(stage["records"])
+        return build_document_rows(self.approved()["records"])
     def save_classification_studio(self,body):
-        self.idle()
+        self.idle(); self.require_clean_review()
         saved=classification_studio.save_studio(self.config,body)
+        self.settings["requires_rescan"]=True
+        self.save_settings()
         self.invalidate()
         _append_log(self.state,{"event":"CLASSIFICATION_STUDIO_SAVED","at":utc_now(),"fields":len(saved.get("fields",[])),"lists":len(saved.get("search_lists",[]))})
         return saved
@@ -461,7 +492,7 @@ class App:
         studio=body.get("studio") if isinstance(body.get("studio"),dict) else self.classification_studio_config()
         field=body.get("field")
         if not isinstance(field,dict):raise ValueError("Provide a classification field definition to preview.")
-        rows=self.view("documents")
+        rows=self.studio_preview_documents()
         return classification_studio.evaluate_field(rows,field,studio)
     def import_classification_list(self,body):
         self.idle()
@@ -660,7 +691,7 @@ class App:
         if not proposal.get("run") or body.get("run")!=proposal["run"] or any(type(body.get(k)) is not int or body[k]!=proposal[k] for k in ("draft_version","flag_version")):
             raise ValueError("Displayed review version changed; reload and confirm the current saved choices.")
     def approve(self,body,*,require_versions=False):
-        self.idle(); p=self.proposal()
+        self.idle(); self.require_supported_scan_scope(); p=self.proposal()
         if self.settings.get("requires_rescan"): raise ValueError("Configuration or source state changed; rescan before approval.")
         if self.settings.get("data_dir"):self.source()
         if not p["run"] or body.get("run")!=p["run"]: raise ValueError("Proposal changed")
@@ -691,6 +722,22 @@ class App:
         routine={"SOURCE_NEW","SOURCE_CHANGED","PARSER_VERSION_CHANGED","CONFIG_CHANGED","CACHE_MISSING","SOURCE_REMOVED"}
         if any(f["Flag Code"] not in routine or f.get("User Decision") in ("HOLD FOR REVIEW","NEEDS SOURCE CORRECTION","NEEDS PARSER/MAPPING FIX") for f in p["flags"]):
             raise ValueError("Unresolved flags require correction; candidate does not provide override.")
+        # Classifications are part of the approval boundary, not a mutable export overlay.
+        stage=load_latest_stage(self.state)
+        stage_dir=stage["stage_dir"]
+        pinned=classification_studio.load_studio(stage_dir)
+        if pinned!=self.classification_studio_config():
+            raise ValueError("Classification configuration changed; restage before approval.")
+        review=validated_review(self.state,p["run"],required=True)
+        if pinned!=self.approved_studio_config() and any(not c["accept"] for c in review.get("choices",{}).values()):
+            raise ValueError("Classification configuration changed with deferred contributions; resolve or retain the previous configuration before approval.")
+        if pinned.get("fields"):
+            _,_,merged=merge_deferred_files(self.state,stage_dir,review)
+            docs=build_document_rows(merged)
+            _,summaries=classification_studio.enrich_documents(docs,pinned)
+            blockers=sum(x["blocking_count"] for x in summaries)
+            if blockers:
+                raise ValueError(f"{blockers} unresolved classification decision(s); correct the classifications and restage before approval.")
         self.backup("Before approval")
         result=approve_stage(self.state,p["run"],require_file_review=True,allow_conflicts=False,review_removals=True)
         self.invalidate()
@@ -934,7 +981,7 @@ class App:
         events=self.view("events")
         fields=self.view_fields("events",events)
         filtered=apply_filters(filter_rows(events,q,column,sort,desc),filters or {},fields)
-        studio_cfg=self.classification_studio_config()
+        studio_cfg=self.approved_studio_config()
         cf_cfg=self.custom_fields()
         dyn_headings=[f.get("heading") or f.get("name","") for f in studio_cfg.get("fields",[]) if f.get("enabled",True) and (f.get("heading") or f.get("name"))]
         custom_names=[f.get("Field Name","") for f in cf_cfg.get("fields",[]) if f.get("Enabled?",True) and f.get("Field Name")]
@@ -1135,7 +1182,7 @@ def server_for(app):
                     if path=="/api/coverage":return self.send(200,app.coverage_report())
                     if path=="/api/classification/studio":
                         st=app.classification_studio_config()
-                        docs=app.view("documents")
+                        docs=app.studio_preview_documents()
                         evals=[{k:v for k,v in classification_studio.evaluate_field(docs,f,st).items() if k!="rows"} for f in st.get("fields",[])]
                         return self.send(200,{"studio":st,"summaries":evals,"document_count":len(docs)})
                     if path=="/api/review-details":return self.send(200,app.file_details(q.get("run",""),q.get("source",""),max(0,int(q.get("page","0")))))
