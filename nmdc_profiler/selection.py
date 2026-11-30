@@ -3,6 +3,12 @@ import hashlib
 from collections import defaultdict
 from typing import Dict, List, Sequence, Tuple
 from .rules import Rule, file_exclusion
+from .source_scope import unqualified_parts
+
+
+def _namespace(wb):
+    parts = str(wb['relative_path']).split('/')
+    return parts[0] if unqualified_parts(parts) != parts else ''
 
 
 def assign_selection(workbooks: List[Dict[str,object]], rules: Sequence[Rule]) -> Tuple[List[Dict[str,object]],List[Dict[str,object]]]:
@@ -24,7 +30,9 @@ def assign_selection(workbooks: List[Dict[str,object]], rules: Sequence[Rule]) -
         projects=list(wb.get("inferred_project_numbers",[]))
         if not projects:
             wb["selected_excluded_status"]="REVIEW_REQUIRED"; wb["selection_exclusion_reason"]="No project identity inferred from path"; wb["warnings"].append("PROJECT_ID_NOT_INFERRED"); continue
-        logical[(str(wb["source_family"]),"+".join(projects),str(wb["logical_register_identity"]))].append(wb)
+        key=(str(wb["source_family"]),"+".join(projects),str(wb["logical_register_identity"]))
+        namespace=_namespace(wb)
+        logical[key+(namespace,) if namespace else key].append(wb)
     groups=[]
     for key in sorted(logical):
         group=logical[key]; gid="VER-"+hashlib.sha1("|".join(key).encode()).hexdigest()[:10]
