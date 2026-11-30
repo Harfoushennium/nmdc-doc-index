@@ -44,6 +44,20 @@ class UxT01DashboardAndGridTests(unittest.TestCase):
                     app.mutate_source_roots({"action": "add", "selected_path": str(child_of_a)})
                 self.assertEqual(len(app.list_source_roots()), 2)
 
+                # Exact checkbox selection is distinct from row highlight and disk removal.
+                id_b=r2["roots"][1]["id"]
+                selected=app.mutate_source_roots({"action":"set_included","ids":[id_b]})
+                self.assertEqual([r["id"] for r in selected["roots"] if r["enabled"]],[id_b])
+                self.assertEqual(Path(app.settings["data_dir"]),src_b.resolve())
+                with self.assertRaises(ValueError):app.mutate_source_roots({"action":"set_included","ids":["unknown"]})
+                self.assertEqual([r["id"] for r in app.list_source_roots() if r["enabled"]],[id_b])
+                app.mutate_source_roots({"action":"set_included","ids":[]})
+                self.assertNotIn("data_dir",app.settings)
+                app.mutate_source_roots({"action":"undo"})
+                self.assertEqual(Path(app.settings["data_dir"]),src_b.resolve())
+                app.mutate_source_roots({"action":"undo"})
+                self.assertEqual(Path(app.settings["data_dir"]),src_a.resolve())
+
                 # Toggle disabled -> remove -> undo restores configuration, and disk files remain untouched.
                 id_a = r1["roots"][0]["id"]
                 toggled = app.mutate_source_roots({"action": "toggle", "ids": [id_a], "enabled": False})
