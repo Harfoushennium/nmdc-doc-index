@@ -144,6 +144,12 @@ class UxT08AiSupportTests(unittest.TestCase):
                 self.assertTrue(all(r["Parser Profile ID"]=="flat-client-register" for r in rows))
                 self.assertIn("Retain this note",rows[0]["Row Metadata JSON"])
                 self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(),before)
+                # Reinstalling the exact same package must invalidate evidence
+                # from the previous run, even though its configuration hash agrees.
+                ai_support.apply_profile_update(app,body)
+                with self.assertRaisesRegex(ValueError,"after installation"):
+                    ai_support.verify_support_retry(app,{"report_id":report["report_id"]})
+                second=scan()
                 closed=ai_support.verify_support_retry(app,{"report_id":report["report_id"]})
                 self.assertTrue(closed["retry_verified"])
                 self.assertEqual(closed["retry_evidence"]["events"],2)
