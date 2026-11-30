@@ -955,11 +955,15 @@ class App:
     def report_directory(self,parent=None):
         parent=Path(parent or self.settings.get("report_parent") or self.root.parent/"NMDC_V2_Reports").resolve()
         def overlap(a,b):return a==b or a in b.parents or b in a.parents
-        root=parent/"PARSER_FIX_REPORTS"
-        if overlap(root,self.root):raise ValueError("Report path overlaps application workspace")
-        if self.settings.get("data_dir"):
-            source=self.source();project=source.parent if source.name.casefold()=="data" else source
-            if overlap(root,project):raise ValueError("Select a report folder outside DATA and its project root.")
+        sources=[Path(r["path"]).resolve() for r in self.list_source_roots() if r.get("path")]
+        for name in ("PARSER_FIX_REPORTS","SUPPORT_REPORTS"):
+            root=(parent/name).resolve()
+            if overlap(root,self.root.resolve()):
+                raise ValueError("Report path overlaps application workspace")
+            for source in sources:
+                project=source.parent if source.name.casefold()=="data" else source
+                if overlap(root,project):
+                    raise ValueError("Select a report folder outside all source folders and their project roots.")
         return parent
     def select_report_directory(self,body=None):
         self.idle()
