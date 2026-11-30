@@ -557,7 +557,8 @@ async function renderClassification(s, seq) {
     const sourceFields = ["Document Title", "Document No.", "Company Document No.", "Source Sheet",
       "Source File", "Source Family", "Project No.", "Discipline", "Category", "Subcategory",
       "Latest Revision", "Latest Event Date", "Latest Event Status"];
-    const options = sourceFields.map(x => [x, x]);
+    sourceFields.push(...(st.fields||[]).filter(f=>f.enabled!==false&&f.id!==wizardState?.field?.id).map(f=>f.heading||f.name));
+    const options = [...new Set(sourceFields)].map(x => [x, x]);
     const methods = [["search_list","Find names from a list"],["conditional_rules","Recognize words and assign a value"],
       ["pattern","Extract part of text"],["direct","Copy existing information"],["derived","Calculate from existing information"],
       ["manual","Enter values myself"],["combined","Combine search list with conditions"]];
@@ -677,6 +678,33 @@ async function renderClassification(s, seq) {
           const parts=line.split(/[|\t]/);return {canonical:parts.shift().trim(),aliases:parts.join(",").split(/[,;]+/).map(x=>x.trim()).filter(Boolean)};
         }).filter(x=>x.canonical);};
         parent.append(el("p","One official name per line, followed by | and aliases. Paste rows from Excel or type them directly.","muted"),input);
+        const file=el("input");file.type="file";file.accept=".xlsx,.csv,.txt";
+        const imported=el("div");
+        parent.append(el("label","Import reusable names (column A: official name, other columns: aliases)"),file,imported);
+        file.onchange=async()=>{
+          try{
+            const selected=file.files[0];if(!selected)return;
+            if(selected.size>1_200_000)throw Error("Choose a search list under 1.2 MB.");
+            const request={id:list.id,name:list.name};
+            if(selected.name.toLowerCase().endsWith(".xlsx")){
+              const bytes=new Uint8Array(await selected.arrayBuffer());let binary="";
+              for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+              request.xlsx_base64=btoa(binary);
+            }else request.text=await selected.text();
+            async function preview(sheet=""){
+              const result=await api("/api/classification/lists/import",{...request,worksheet:sheet});
+              imported.replaceChildren();
+              if(result.worksheets){
+                const chooser=select([["","Choose worksheet"],...result.worksheets.map(s=>[s,s])],"",()=>{});
+                imported.append(chooser,button("Preview selected sheet",()=>preview(chooser.value)));return;
+              }
+              imported.append(el("p",result.items.length+" names ready for review (first 100 shown)"));
+              const previewTable=el("div");imported.append(previewTable);table(previewTable,result.items.slice(0,100).map(x=>({Name:x.canonical,Aliases:x.aliases.join("; ")})),["Name","Aliases"]);
+              imported.append(button("Use imported list in draft",()=>{list.items=result.items;rerender();},"primary"));
+            }
+            await preview();
+          }catch(e){notice(e.message);}
+        };
       }
       sourcePicker(parent);
     }
