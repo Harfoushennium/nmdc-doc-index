@@ -767,8 +767,8 @@ class App:
                 source=f.get("Source File","")
                 # Only source-scoped non-routine evidence can be deferred.
                 # Core non-overridable conflict checks remain unchanged.
-                if not source or source not in choices or choices[source]["accept"]:
-                    raise ValueError("Unresolved flags require correction or deferral of the affected file; no override.")
+                if not source or source not in choices or choices[source]["accept"] or not choices[source]["note"].strip():
+                    raise ValueError("Unresolved flags require correction or explicitly documented deferral of the affected file; no override.")
         # Classifications are part of the approval boundary, not a mutable export overlay.
         stage=load_latest_stage(self.state)
         stage_dir=stage["stage_dir"]
