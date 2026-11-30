@@ -59,15 +59,13 @@ def load_studio(config_dir: Path) -> dict:
     path = config_dir / "classification_studio.json"
     if not path.is_file():
         return default_studio_config()
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            base = default_studio_config()
-            base.update(data)
-            return base
-    except Exception:
-        pass
-    return default_studio_config()
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("Invalid classification configuration; restore a verified version.")
+    base = default_studio_config()
+    base.update(data)
+    validate_studio(base)
+    return base
 
 
 def save_studio(config_dir: Path, studio: dict) -> dict:
@@ -288,17 +286,14 @@ def _apply_derived(row: dict, field: dict) -> str:
     raise ValueError(f"Unsupported derived operation: {op}")
 
 
-def _row_fingerprint(row: dict, field: dict) -> str:
-    payload = {
-        "doc": row.get("Global_Document_Key") or row.get("Global Document Key") or row.get("Document No."),
-        "title": row.get("Document Title", ""),
-        "family": row.get("Source Family", ""),
-        "sheet": row.get("Source Sheet", ""),
-        "method": field.get("method"),
-        "rules": field.get("rules", []),
-        "list": field.get("search_list_id", ""),
-    }
-    return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
+def _row_fingerprint(row: dict, field: dict, studio: dict) -> str:
+    # Bind decisions to all evaluated input fields, the complete field definition,
+    # and actual search-list content, not merely its stable ID.
+    linked_list = next((sl for sl in studio.get("search_lists", [])
+                        if sl.get("id") == field.get("search_list_id")), None)
+    payload = {"row": row, "field": field, "search_list": linked_list}
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False,
+                                     default=str).encode("utf-8")).hexdigest()
 
 
 def evaluate_field(rows: list[dict], field: dict, studio: dict) -> dict:
@@ -371,15 +366,20 @@ def evaluate_field(rows: list[dict], field: dict, studio: dict) -> dict:
                 value, evidence = _match_search_list(row, lists_by_id[field["search_list_id"]], field.get("search_fields", ["Document Title"]))
 
         # Apply persisted manual / valid-blank decision and check staleness.
-        fp = _row_fingerprint(row, field)
+        fp = _row_fingerprint(row, field, studio)
         dec = decisions.get(doc_key)
         status = "FOUND" if value else "BLANK"
         if dec:
-            if dec.get("fingerprint") and dec["fingerprint"] != fp:
+            action = dec.get("action")
+            invalid = (not str(dec.get("reason") or "").strip()
+                       or action not in ("assign", "accept_blank")
+                       or (action == "assign" and not str(dec.get("value") or "").strip())
+                       or (action == "accept_blank" and applicable and req_mode in ("required", "conditional")))
+            if dec.get("fingerprint") != fp or invalid:
                 stale = True
                 stale_count += 1
                 status = "STALE_DECISION"
-                evidence.append("Source or rule changed since manual decision; review required.")
+                evidence.append("Decision lacks evidence, is no longer applicable, or its source/rule changed; review required.")
             elif dec.get("action") == "assign":
                 value = str(dec.get("value") or "").strip()
                 conflict = False
@@ -418,7 +418,7 @@ def evaluate_field(rows: list[dict], field: dict, studio: dict) -> dict:
         })
 
     resolved = found_count + valid_blank_count
-    completion_pct = round((resolved / applicable_count) * 100, 1) if applicable_count else 100.0
+    completion_pct = round((resolved / len(rows)) * 100, 1) if rows else 100.0
     return {
         "field_id": field["id"],
         "name": field["name"],
