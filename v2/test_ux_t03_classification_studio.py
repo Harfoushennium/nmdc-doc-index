@@ -169,6 +169,12 @@ class UxT03ClassificationStudioTests(unittest.TestCase):
         self.assertEqual(ev1["missing_required"], 2)
         self.assertEqual(ev1["blocking_count"], 3)
         self.assertEqual(ev1["completion_pct"], 0.0)
+        self.assertEqual([r["count"] for r in ev1["rule_matches"]],[1,1])
+        field["rules"][1]["enabled"]=False
+        disabled=evaluate_field(SAMPLE_DOCS,field,studio)
+        self.assertEqual([r["count"] for r in disabled["rule_matches"]],[1,0])
+        self.assertEqual(disabled["conflicts"],0)
+        field["rules"][1]["enabled"]=True
 
         # Resolve via manual assignment & valid blank acceptance with exact fingerprints.
         by_doc = {r["doc_key"]: r for r in ev1["rows"]}
