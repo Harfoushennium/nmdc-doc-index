@@ -1130,11 +1130,49 @@ class App:
                 for heading in dyn_headings:
                     row[heading]=source.get(heading,"")
         return datasets
-    def multisheet_plan(self, query):
+    def multisheet_schema(self,datasets,request=None,*,allow_stale=False):
+        required={"index_fields":excel_multisheet.INDEX_BASE_FIELDS,
+                  "revision_fields":excel_multisheet.REVISION_BASE_FIELDS,
+                  "transaction_fields":excel_multisheet.TRANSACTION_BASE_FIELDS}
+        available={k:list(datasets[k]) for k in required}
+        if request is None:request=available
+        if not isinstance(request,dict) or set(request)!=set(required):raise ValueError("Invalid multi-sheet column selection")
+        selected={};new_fields={};missing_fields={}
+        for k,mandatory in required.items():
+            cols=request[k]
+            if not isinstance(cols,list) or not all(isinstance(x,str) for x in cols) or len(cols)!=len(set(cols)):raise ValueError("Duplicate or invalid export column")
+            missing_fields[k]=[x for x in cols if x not in available[k]]
+            if missing_fields[k] and not allow_stale:raise ValueError("Export profile contains unavailable columns")
+            if not set(mandatory)<=set(cols):raise ValueError("Mandatory identity, history or provenance column cannot be removed")
+            selected[k]=[x for x in cols if x in available[k]]
+            new_fields[k]=[x for x in available[k] if x not in cols]
+        return selected,available,required,new_fields,missing_fields
+    def multisheet_profile(self,body):
+        self.idle()
+        name=str(body.get("name","")).strip()
+        if not name or len(name)>100:raise ValueError("Invalid export profile name")
+        selected,_,_,_,_=self.multisheet_schema(self.multisheet_datasets(),body.get("columns"))
+        profiles=self.settings.setdefault("multisheet_profiles",{})
+        if name not in profiles and len(profiles)>=100:raise ValueError("Maximum export profile count reached")
+        profiles[name]={"columns":selected,"explorer":body.get("explorer") is True}
+        self.settings["last_multisheet_profile"]=name
+        self.save_settings();return profiles[name]
+    def _multisheet_request(self,query):
         filters=json.loads(query.get("filters","{}")) if isinstance(query.get("filters"),str) else (query.get("filters") or {})
         datasets=self.multisheet_datasets(query.get("q",""),query.get("column",""),query.get("sort",""),query.get("desc")=="1",filters)
+        request=json.loads(query["columns"]) if isinstance(query.get("columns"),str) else query.get("columns")
+        profile=query.get("profile","")
+        if profile and request is None:
+            saved=self.settings.get("multisheet_profiles",{}).get(profile)
+            if not saved:raise ValueError("Unknown multi-sheet profile")
+            request=saved["columns"]
+        schema,available,required,new,missing=self.multisheet_schema(datasets,request,allow_stale=bool(profile and not query.get("columns")))
+        datasets.update(schema)
+        return datasets,available,required,new,missing
+    def multisheet_plan(self, query):
+        datasets,available,required,new,missing=self._multisheet_request(query)
         preflight=excel_multisheet.capacity_preflight(datasets,target_fn=excel_target)
-        token=preview_token(self,dict(query,mode="multisheet"),datasets["index_fields"])
+        token=preview_token(self,dict(query,mode="multisheet"),{k:datasets[k] for k in required})
         return {
             "run":self.approved()["run_id"],
             "preview":token,
@@ -1146,15 +1184,16 @@ class App:
             "revision_fields":datasets["revision_fields"],
             "transaction_fields":datasets["transaction_fields"],
             "ambiguity_flags":datasets["ambiguity_flags"],
+            "available_columns":available,"mandatory_columns":required,"unselected_columns":new,"missing_profile_columns":missing,
+            "sample":{k:[{col:r.get(col,"") for col in datasets[k.replace("_rows","_fields")]} for r in datasets[k][:5]] for k in ("index_rows","revision_rows","transaction_rows")},
             "preflight":preflight,
             "links":link_summary(datasets["transaction_rows"],datasets["transaction_fields"]),
             "exceptions":link_exceptions(datasets["transaction_rows"],datasets["transaction_fields"],excel_target),
             "date_exceptions":date_exceptions(datasets["transaction_rows"],datasets["transaction_fields"]),
         }
     def multisheet_export(self, query):
-        filters=json.loads(query.get("filters","{}")) if isinstance(query.get("filters"),str) else (query.get("filters") or {})
-        datasets=self.multisheet_datasets(query.get("q",""),query.get("column",""),query.get("sort",""),query.get("desc")=="1",filters)
-        expected=preview_token(self,dict(query,mode="multisheet"),datasets["index_fields"])
+        datasets,_,required,_,_=self._multisheet_request(query)
+        expected=preview_token(self,dict(query,mode="multisheet"),{k:datasets[k] for k in required})
         if not hmac.compare_digest(query.get("preview",""),expected):
             raise ValueError("Export preview changed; preview the current snapshot, configuration and filters again.")
         preflight=excel_multisheet.capacity_preflight(datasets,target_fn=excel_target)
@@ -1419,6 +1458,7 @@ def server_for(app):
                     elif path=="/api/flag-save":result=app.edit_flags(body,True)
                     elif path=="/api/report-directory":result=app.select_report_directory(body)
                     elif path=="/api/profile":result=app.profile(body)
+                    elif path=="/api/multisheet-profile":result=app.multisheet_profile(body)
                     elif path=="/api/export-inspect":result=app.inspect_workbook(body)
                     elif path=="/api/export-update":result=app.update_existing_workbook(body)
                     elif path=="/api/index-view":result=app.save_view(body)
