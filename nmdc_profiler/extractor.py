@@ -436,7 +436,7 @@ def _document_link(model: SheetModel, row: int, layout: Layout) -> str:
     return ""
 
 
-def extract_model(case: SentinelCase, model: SheetModel, rules: Sequence[Rule]) -> Tuple[List[Dict[str, object]], Dict[str, object]]:
+def extract_model(case: SentinelCase, model: SheetModel, rules: Sequence[Rule], *, layout_override=None) -> Tuple[List[Dict[str, object]], Dict[str, object]]:
     structural = apply_classification(rules, model.source_family, {"FILE": model.source_file, "WORKSHEET": model.sheet_name})
     if structural["status"] == "EXCLUDED":
         return [], {
@@ -445,7 +445,7 @@ def extract_model(case: SentinelCase, model: SheetModel, rules: Sequence[Rule]) 
             "event_records": 0, "distinct_documents": 0, "distinct_revisions": 0, "warnings": [],
             "hyperlink_targets_preserved": 0,
         }
-    layout, layout_warnings = discover_layout(model)
+    layout, layout_warnings = (layout_override, []) if layout_override is not None else discover_layout(model)
     if layout is None:
         return [], {
             "case_id": case.case_id, "source_file": model.source_file, "worksheet": model.sheet_name,
