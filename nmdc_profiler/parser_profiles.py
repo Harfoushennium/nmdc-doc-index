@@ -21,6 +21,7 @@ class ParserProfile:
     sheet_hints: tuple[str, ...] = ()
     priority: int = 100
     column_aliases: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    layout_kind: str = "legacy"
 
 
 DEFAULT_PROFILES: tuple[ParserProfile, ...] = (
@@ -67,12 +68,18 @@ def load_profiles(config_dir: str | Path | None = None) -> list[ParserProfile]:
                     optional_headers=tuple(str(x).strip() for x in item.get("optional_headers", []) if str(x).strip()),
                     sheet_hints=tuple(str(x).strip().lower() for x in item.get("sheet_hints", []) if str(x).strip()),
                     priority=int(item.get("priority", 50)),
+                    layout_kind=str(item.get("layout_kind","legacy")),
                     column_aliases={
                         str(k): tuple(str(v) for v in vals)
                         for k, vals in (item.get("column_aliases") or {}).items()
                         if isinstance(vals, list)
                     },
                 )
+    for profile in profiles.values():
+        if profile.layout_kind not in ("legacy","flat_event"):
+            raise ValueError(f"Unknown parser layout: {profile.layout_kind}")
+        if profile.layout_kind=="flat_event":
+            validate_flat_profile(profile)
     return sorted(profiles.values(), key=lambda p: (p.priority, p.profile_id))
 
 
@@ -115,3 +122,96 @@ def match_profile(
         "description": best_profile.description,
         "score": best_score,
     }
+
+
+# Explicit adapter contract: one header row, one transaction group per data
+# row. Other structures continue to use the established legacy parser.
+FLAT_FIELDS={"Document No.":"Document No.","Document Title":"Document Title",
+             "Company Document No.":"Company Document No.","Revision":"Revision",
+             "Event Date":"Date","Event Reference":"Reference","Event Status":"Status"}
+IDENTITY_FIELDS={"Document No.","Document Title","Revision"}
+
+
+def _header(text):
+    return " ".join(str(text).strip().casefold().split())
+
+
+def validate_flat_profile(profile):
+    if profile.family not in ("METHODS","TECH","ANY"):
+        raise ValueError("Invalid parser profile source family.")
+    if not IDENTITY_FIELDS<=set(profile.required_headers) or not set(profile.required_headers)<=set(FLAT_FIELDS):
+        raise ValueError("Flat parser profile must explicitly require Document No., Document Title and Revision.")
+    if not set(profile.column_aliases)<=set(FLAT_FIELDS) or not set(profile.optional_headers)<=set(FLAT_FIELDS):
+        raise ValueError("Unrecognized canonical field in flat parser profile.")
+    aliases={}
+    for canonical in FLAT_FIELDS:
+        for value in (canonical, *profile.column_aliases.get(canonical,())):
+            token=_header(value)
+            if not token:raise ValueError("Empty header alias.")
+            if token in aliases and aliases[token]!=canonical:
+                raise ValueError("Ambiguous parser profile alias: "+value)
+            aliases[token]=canonical
+    return aliases
+
+
+def mapped_header(profile, cells):
+    aliases=validate_flat_profile(profile)
+    result={}
+    for col,value in cells.items():
+        field=aliases.get(_header(value))
+        if field:
+            if field in result:
+                raise ValueError("Duplicate matched header for "+field)
+            result[field]=int(col)
+    return result if set(profile.required_headers)<=set(result) else None
+
+
+def select_flat_profile(profiles,family,sheet_name,header_rows):
+    """Match only complete, unambiguous single-row header signatures."""
+    candidates=[]
+    for profile in profiles:
+        if profile.layout_kind!="flat_event" or profile.family not in (family,"ANY"):
+            continue
+        if profile.sheet_hints and not any(h in sheet_name.casefold() for h in profile.sheet_hints):
+            continue
+        matches=[]
+        for row,cells in header_rows.items():
+            if row>60:continue
+            columns=mapped_header(profile,cells)
+            if columns:matches.append((row,columns))
+        if len(matches)>1:
+            raise ValueError("Multiple matching header rows for profile "+profile.profile_id)
+        if matches:candidates.append((profile,*matches[0]))
+    if len(candidates)>1:
+        raise ValueError("Multiple parser profiles match this worksheet; narrow the profile signatures.")
+    return candidates[0] if candidates else None
+
+
+def adapt_flat_model(model,profile):
+    """Translate only mapped header labels in a private model copy.
+
+    All original cell coordinates, source links, exact merge ranges and data
+    values remain unchanged. Extra labelled columns are retained as metadata.
+    """
+    from dataclasses import replace
+    from .extractor import Layout
+    header_rows={}
+    for (row,col),value in model.cells.items():
+        if row<=60:header_rows.setdefault(row,{})[col]=value
+    match=select_flat_profile([profile],model.source_family,model.sheet_name,header_rows)
+    if not match:
+        raise ValueError("Configured profile no longer matches worksheet structure.")
+    _,header,columns=match
+    if header>=model.max_row:
+        raise ValueError("Matched profile has no data rows; verify empty register.")
+    # Do not silently drop unlabeled source cells or non-register blocks.
+    used={col for (row,col),value in model.cells.items() if row>header and str(value).strip()}
+    mapped=set(columns.values())
+    extras=sorted(used-mapped)
+    if any(not model.cells.get((header,c),"").strip() for c in extras):
+        raise ValueError("Data exists under an unmapped blank header; extend the parser profile.")
+    cells=dict(model.cells)
+    for field,col in columns.items():cells[(header,col)]=FLAT_FIELDS[field]
+    event_cols=tuple(columns[k] for k in ("Event Date","Event Reference","Event Status") if k in columns)
+    layout=Layout(header,header,header+1,columns["Document Title"],columns["Document No."],columns.get("Company Document No."),columns["Revision"],(("TRANSACTION",event_cols),) if event_cols else (),tuple(extras))
+    return replace(model,cells=cells),layout
