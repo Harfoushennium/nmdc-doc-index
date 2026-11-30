@@ -30,6 +30,8 @@ INDEX_BASE_FIELDS = [
     "Latest Revision",
     "Latest Event Date",
     "Latest Event Status",
+    "Original Worksheet",
+    "Original Section",
     "Revision Count",
     "Event Count",
     "Document Link",
@@ -49,6 +51,8 @@ REVISION_BASE_FIELDS = [
     "Document Title",
     "Revision",
     "Revision Event Count",
+    "Original Worksheet",
+    "Original Section",
     "Latest Event Date",
     "Latest Event Status",
     "Document Link",
@@ -73,9 +77,16 @@ TRANSACTION_BASE_FIELDS = [
     "Subcategory",
     "Document No.",
     "Document Title",
+    "Company Document No.",
     "Revision",
+    "Event Type",
     "Event Date",
+    "Event Reference",
     "Event Status",
+    "Event Values JSON",
+    "Original Worksheet",
+    "Original Section",
+    "Source Modified Date",
     "Document Link",
     "Original_Hyperlink_Target",
     "Source File",
@@ -269,6 +280,8 @@ def normalize_multisheet_datasets(
                 "Document Title": latest_ev.get("Document Title", ""),
                 "Revision": latest_ev.get("Revision", ""),
                 "Revision Event Count": len(grp),
+                "Original Worksheet": latest_ev.get("Original Worksheet", ""),
+                "Original Section": latest_ev.get("Original Section", ""),
                 "Latest Event Date": latest_ev.get("Event Date", ""),
                 "Latest Event Status": latest_ev.get("Event Status", ""),
                 "Document Link": link,
@@ -315,6 +328,8 @@ def normalize_multisheet_datasets(
                 "Latest Revision": chosen_rev.get("Revision", "") if chosen_rev else base_ev.get("Revision", ""),
                 "Latest Event Date": chosen_rev.get("Latest Event Date", "") if chosen_rev else base_ev.get("Event Date", ""),
                 "Latest Event Status": chosen_rev.get("Latest Event Status", "") if chosen_rev else base_ev.get("Event Status", ""),
+                "Original Worksheet": base_ev.get("Original Worksheet", ""),
+                "Original Section": base_ev.get("Original Section", ""),
                 "Revision Count": len(doc_revs),
                 "Event Count": len(doc_events),
                 "Document Link": (chosen_rev.get("Document Link", "") if chosen_rev else "") or base_ev.get("Document Link", ""),
@@ -333,7 +348,12 @@ def normalize_multisheet_datasets(
 
     index_fields = list(INDEX_BASE_FIELDS) + [f for f in dyn if f not in INDEX_BASE_FIELDS]
     revision_fields = list(REVISION_BASE_FIELDS)
-    transaction_fields = list(TRANSACTION_BASE_FIELDS) + [f for f in dyn if f not in TRANSACTION_BASE_FIELDS]
+    transaction_fields = list(TRANSACTION_BASE_FIELDS)
+    # Retain explicitly extracted submission/response/transmittal columns if
+    # a source adapter exposes them outside the canonical Event Reference/Values.
+    business_extras = sorted({str(k) for row in tx_rows for k in row
+                             if re.search(r"transmittal|submission|response|remark", str(k), re.I)})
+    transaction_fields.extend(f for f in business_extras if f not in transaction_fields)
     return {
         "index_rows": doc_rows,
         "revision_rows": rev_rows,
@@ -504,6 +524,11 @@ def _write_document_explorer_sheet(
                 _clean_text(first_row.get(field, "")),
             )
         ws.write_string(offset, 2, _clean_text(first_row.get(field, "")))
+    # Macro-free navigation to the full history tables. Filter the stable
+    # document key in each table; selection is not falsely claimed to filter it.
+    ws.write_string(13, 0, "Use the selected document key in the history table filters.")
+    ws.write_url(14, 0, "internal:'REVISION HISTORY'!A1", string="Open revision history")
+    ws.write_url(15, 0, "internal:'TRANSACTION HISTORY'!A1", string="Open transaction history")
     ws.freeze_panes(4, 0)
     ws.set_column(0, 2, 28)
 
@@ -611,7 +636,11 @@ def _build_master_directory_xlsx(directory_rows: list[dict[str, Any]]) -> bytes:
         for row_idx, row in enumerate(directory_rows, 1):
             for col_idx, name in enumerate(fields):
                 val = row.get(name, "")
-                if isinstance(val, int):
+                if name == "Part File":
+                    rc = ws.write_url(row_idx, col_idx, "external:" + str(val) + "#INDEX!A1", string=str(val))
+                    if rc != 0:
+                        raise ValueError("Master directory link capacity exceeded.")
+                elif isinstance(val, int):
                     ws.write_number(row_idx, col_idx, val)
                 else:
                     ws.write_string(row_idx, col_idx, _clean_text(val))
@@ -704,9 +733,30 @@ def partition_multisheet_export(
     buf = io.BytesIO()
     manifest_parts = []
     directory_rows = []
+    seen = {kind: set() for kind in ("index_rows", "revision_rows", "transaction_rows")}
+    keys_for = {"index_rows": "Global_Document_Key", "revision_rows": "Revision_Key", "transaction_rows": "Event_Key"}
+    expected = {}
+    for kind, key in keys_for.items():
+        ids = [str(row[key]) for row in datasets[kind]]
+        if len(set(ids)) != len(ids):
+            raise ValueError(f"Duplicate canonical identity in {kind}; correct before partitioning.")
+        expected[kind] = set(ids)
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_STORED) as zf:
         for idx, (scope_label, keys, tx_override, split_flag) in enumerate(partitions, 1):
             sub = _subset_datasets(datasets, keys, tx_slice=tx_override)
+            # Giant-document splits may overlap document/revision parents.
+            # Publish each parent once; manifest routes all transaction parts.
+            for kind, key in keys_for.items():
+                unique = []
+                for row in sub[kind]:
+                    identity = str(row[key])
+                    if identity in seen[kind]:
+                        if kind == "transaction_rows" or not split_flag:
+                            raise ValueError(f"Partition duplicates a canonical identity in {kind}.")
+                        continue
+                    seen[kind].add(identity)
+                    unique.append(row)
+                sub[kind] = unique
             wb_bytes = build_multisheet_workbook(
                 sub,
                 target_fn=target_fn,
@@ -742,6 +792,8 @@ def partition_multisheet_export(
                 "SHA-256": sha,
             })
 
+        if seen != expected:
+            raise ValueError("Partition reconciliation failed; no incomplete archive was delivered.")
         master_dir_bytes = _build_master_directory_xlsx(directory_rows)
         zf.writestr("NMDC_MASTER_DIRECTORY.xlsx", master_dir_bytes)
         manifest = {
