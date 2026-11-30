@@ -33,8 +33,8 @@ def investigate_coverage(root,evidence):
         if extractor._is_revision_header(v):return "REVISION_HEADER"
         if norm_text(v) in {"date","ref","reference","status","remarks","submission","response","transmittal","no","no.","s no"}:return "OTHER_HEADER"
         if v.casefold() in {"-","--","n/a","na","nil","none","tbd","to be advised","to be confirmed"}:return "PLACEHOLDER"
-        if re.fullmatch(r"\\d{4}[-/]\\d{1,2}[-/]\\d{1,2}",v):return "DATE_SHAPE"
-        if re.fullmatch(r"[+-]?\\d+(?:\\.\\d+)?",v):return "NUMERIC_SHAPE"
+        if re.fullmatch(r"\d{4}[-/]\d{1,2}[-/]\d{1,2}",v):return "DATE_SHAPE"
+        if re.fullmatch(r"[+-]?\d+(?:\.\d+)?",v):return "NUMERIC_SHAPE"
         if extractor._looks_identifier(v):return "IDENTIFIER_CANDIDATE"
         return "TEXT"
     groups=[]
