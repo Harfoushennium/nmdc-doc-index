@@ -29,7 +29,7 @@ def inputs(data,config,build,additional_roots=()):
         metadata[rel]=[stat.st_size,stat.st_mtime_ns]
     if metadata!={k:v[1:] for k,v in paths.items()}:raise ValueError("Source changed during verification")
     return {"version":VERSION,"build":build,"parser":DEFAULT_PARSER_VERSION,"data":str(Path(data).resolve()),
-            "source_roots":scope_map(data,additional_roots),"source":paths,"config":{p.name:sha256_file(p) for p in sorted([*Path(config).glob("*.csv"),Path(config)/"classification_studio.json",Path(config)/"parser_profiles.json"]) if p.is_file()}}
+            "source_roots":scope_map(data,additional_roots),"source":paths,"config":{p.name:sha256_file(p) for p in sorted([*Path(config).glob("*.csv"),Path(config)/"classification_studio.json",Path(config)/"parser_profiles.json",Path(config)/"custom_fields.json"]) if p.is_file()}}
 def stage_proof(state,run,before,after,config):
     if before!=after:raise ValueError("Inputs changed while staging")
     stage=state/"staging"/run
@@ -60,7 +60,7 @@ def snapshot(state):
     review=read(root/"file_review.json")
     if any(c.get("accept") is not True for c in review.get("choices",{}).values()):raise ValueError("Deferred choice")
     files=[ptr,latest,stage/"decision.json",stage/"flags.json",stage/"input_proof.json"]+[root/x for x in ("records.jsonl","manifest.json","cache_index.json","approval.json","file_review.json")]
-    files.extend(p for folder in (root,stage) for name in ("classification_studio.json","coverage-evidence.json") if (p:=folder/name).is_file())
+    files.extend(p for folder in (root,stage) for name in ("classification_studio.json","custom_fields.json","coverage-evidence.json") if (p:=folder/name).is_file())
     for rel in read(root/"cache_index.json").values():
         p=(state/rel).resolve()
         if not p.is_relative_to((state/"cache").resolve()):raise ValueError("Invalid extraction cache path")
