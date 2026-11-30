@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 from typing import Dict, List
+from .source_scope import unqualified_parts
 
 MAIN_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 REL_DOC_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -33,6 +34,7 @@ def get_source_family(path: Path, data_dir: Path) -> str:
         parts = path.resolve().relative_to(data_dir.resolve()).parts
     except ValueError:
         return "UNKNOWN"
+    parts = unqualified_parts(parts)
     return parts[0].upper() if parts and parts[0].upper() in {"METHODS", "TECH"} else "UNKNOWN"
 
 
