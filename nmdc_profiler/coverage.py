@@ -19,7 +19,7 @@ from . import extractor
 from .parser_profiles import adapt_flat_model
 from .update_engine import _read_json, _read_jsonl, _write_json_atomic
 
-AUDIT_VERSION="mapped-coverage-v2"
+AUDIT_VERSION="mapped-coverage-v3"
 
 
 def _stable(value):
@@ -28,6 +28,35 @@ def _stable(value):
 
 def _identity(value):
     return str(value or "").strip()
+
+
+def _serial_only_placeholder(model,layout,row,values):
+    """An ordinal in an otherwise empty, explicitly labelled serial column.
+
+    Never infer a structural row from a numeric cell alone. An effective merged
+    value, formula, hyperlink, document/title/revision/event or unknown header
+    makes the row unresolved.
+    """
+    if len(values)!=1:
+        return False
+    col,value=next(iter(values.items()))
+    if not re.fullmatch(r"[1-9][0-9]*(?:[.]0+)?",value):
+        return False
+    identity={c for c in (layout.document_col,layout.company_document_col,layout.title_col,layout.revision_col) if c}
+    if col in identity or not identity or col>=min(identity):
+        return False
+    path=extractor._header_path(model,col,layout.header_start,layout.header_end)
+    if not path:
+        return False
+    label=path[-1]
+    known=label.strip()=="#" or extractor.norm_text(label) in {"sr no","serial no","serial number","s no","sl no","s/n","item no","item number","sequence no"}
+    if not known:
+        return False
+    if any(r==row for r,_ in model.formulas) or any(r==row for r,_ in model.hyperlinks):
+        return False
+    if any(c!=col and (str(model.value(row,c)).strip() or model.hyperlink(row,c)) for c in range(1,model.max_col+1)):
+        return False
+    return True
 
 
 def audit_model(model,layout,records):
@@ -45,6 +74,7 @@ def audit_model(model,layout,records):
     issues=[]
     accounted=set()
     structural=0
+    structural_evidence=[]
     expected_events=0
     candidates=0
     def issue(code,row,col,expected,actual):
@@ -60,8 +90,11 @@ def audit_model(model,layout,records):
             repeat=extractor._is_doc_header(document) and (not title or extractor._is_title_header(title))
             section=len(values)==1 and labels<={"documents","document","drawings","drawing"}
             placeholders=bool(values) and labels<={"-","--","n/a","na","nil","none","tbd","to be advised","to be confirmed"}
-            if not values or repeat or section or placeholders:
+            serial_only=_serial_only_placeholder(model,layout,row,values)
+            if not values or repeat or section or placeholders or serial_only:
                 structural+=1
+                reason=("SERIAL_ONLY_EMPTY_REGISTER_ROW" if serial_only else "REPEATED_HEADER" if repeat else "SECTION_MARKER" if section else "PLACEHOLDER_ONLY" if placeholders else "BLANK")
+                structural_evidence.append({"row":row,"cell":extractor._col_letter(min(values)) + str(row) if values else "","reason":reason})
             else:
                 issue("COVERAGE_UNKNOWN_ROW",row,min(values),"Recognized data or explicit structural/exclusion reason","Unmapped nonempty source row")
             if observed.get(row):
@@ -118,6 +151,7 @@ def audit_model(model,layout,records):
     return {"status":"MAPPED_VALUES_RECONCILED" if not issues else "REVIEW_REQUIRED",
             "header_start":layout.header_start,"header_end":layout.header_end,"data_start":layout.data_start,
             "non_empty_rows":len(raw_rows),"structural_rows":sum(r<layout.data_start for r in raw_rows)+structural,
+            "structural_evidence":structural_evidence,
             "candidate_rows":candidates,"extracted_rows":len(observed),"expected_events":expected_events,
             "extracted_events":len(records),"unaccounted_rows":len({i["row"] for i in issues}),
             "issues":issues}
