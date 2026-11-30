@@ -653,6 +653,11 @@ def approve_stage(state_dir: Path, run_id: str | None = None, *, allow_conflicts
         if not src.exists():
             raise FileNotFoundError(f"Staged package is incomplete: {name}")
         shutil.copy2(src, version_dir / name)
+    # Optional V2 studio configuration is published with the snapshot, before
+    # the atomic current pointer. Legacy stages need not contain this file.
+    studio_config = stage_dir / "classification_studio.json"
+    if studio_config.is_file():
+        shutil.copy2(studio_config, version_dir / studio_config.name)
     if merged:
         manifest, cache, rows = merged
         _write_json(version_dir / "manifest.json", manifest)
