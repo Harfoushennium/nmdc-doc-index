@@ -8,7 +8,9 @@
     let filterText = "";
     let sortKey = opts.sortKey || "";
     let sortDesc = !!opts.sortDesc;
-    let checked = new Set(opts.initialChecked || []);
+    const canCheck = r => !opts.canCheck || opts.canCheck(r);
+    const eligible = id => allRows.some((r,i) => rowId(r,i)===id && canCheck(r));
+    let checked = new Set((opts.initialChecked || []).filter(eligible));
     let highlighted = new Set();
     let activeId = null;
     let anchorIndex = -1;
@@ -86,8 +88,9 @@
     function draw() {
       const rows = visibleRows();
       const visIds = rows.map((r, i) => rowId(r, i));
-      const allChecked = visIds.length > 0 && visIds.every(id => checked.has(id));
-      const someChecked = visIds.some(id => checked.has(id));
+      const checkableIds = rows.map((r,i)=>canCheck(r)?visIds[i]:null).filter(id=>id!==null);
+      const allChecked = checkableIds.length > 0 && checkableIds.every(id => checked.has(id));
+      const someChecked = checkableIds.some(id => checked.has(id));
 
       countLabel.textContent = `${rows.length} shown · ${checked.size} included · ${highlighted.size} selected`;
 
@@ -131,8 +134,8 @@
         master.setAttribute("aria-label", "Include all visible rows");
         master.onchange = () => {
           pushUndo();
-          if (master.checked) visIds.forEach(id => checked.add(id));
-          else visIds.forEach(id => checked.delete(id));
+          if (master.checked) checkableIds.forEach(id => checked.add(id));
+          else checkableIds.forEach(id => checked.delete(id));
           notifySelection();
           draw();
         };
@@ -178,6 +181,7 @@
           const cb = document.createElement("input");
           cb.type = "checkbox";
           cb.checked = checked.has(id);
+          cb.disabled = !canCheck(row);
           cb.setAttribute("aria-label", "Include row " + id);
           cb.onclick = ev => {
             ev.stopPropagation();
@@ -188,6 +192,7 @@
               const targetState = cb.checked;
               for (let j = lo; j <= hi; j++) {
                 const rid = visIds[j];
+                if (!canCheck(rows[j])) continue;
                 if (targetState) checked.add(rid); else checked.delete(rid);
               }
             } else {
@@ -255,7 +260,7 @@
         draw();
         return;
       }
-      if (ev.key === " " && opts.selectable !== false && activeId) {
+      if (ev.key === " " && opts.selectable !== false && activeId && eligible(activeId)) {
         ev.preventDefault();
         pushUndo();
         if (checked.has(activeId)) checked.delete(activeId);
@@ -282,12 +287,13 @@
         columns.splice(to, 0, moved);
         draw();
       },
-      setChecked(ids) { pushUndo(); checked = new Set(ids); notifySelection(); draw(); },
+      setChecked(ids) { pushUndo(); checked = new Set([...ids].filter(eligible)); notifySelection(); draw(); },
       invertChecked() {
         pushUndo();
         const rows = visibleRows();
         rows.forEach((r, i) => {
           const id = rowId(r, i);
+          if (!canCheck(r)) return;
           if (checked.has(id)) checked.delete(id); else checked.add(id);
         });
         notifySelection();
