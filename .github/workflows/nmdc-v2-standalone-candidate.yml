@@ -94,19 +94,24 @@ jobs:
             & .\dist\NMDC.Engine\NMDC.Engine.exe --self-test
             if ($LASTEXITCODE -ne 0) { throw "Packaged engine smoke failed: $LASTEXITCODE" }
           } finally { $env:PATH = $old }
+      - name: Verified portable native desktop RC1 package
+        shell: pwsh
+        run: |
+          python v2/package_rc.py dist/NMDC.Engine NMDC_V2_Desktop_RC1_Windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Packaged browser diagnostic workflow (CI only)
         shell: pwsh
         timeout-minutes: 3
         run: |
           $env:PYTHONPATH = (Get-Location).Path
-          python v2/test_packaged_browser.py dist/NMDC.Engine/NMDC.Engine.exe
+          python v2/test_packaged_browser.py NMDC_V2_Desktop_RC1_Windows/NMDC.Engine.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Packaged full scan and verified unchanged workflow
         shell: pwsh
         timeout-minutes: 8
         run: |
           $env:PYTHONPATH = (Get-Location).Path
-          python v2/test_fast_path.py dist/NMDC.Engine/NMDC.Engine.exe
+          python v2/test_fast_path.py NMDC_V2_Desktop_RC1_Windows/NMDC.Engine.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           git diff --exit-code -- DATA
       - name: Real WebView2 native desktop host smoke (CI only, separate test host)
@@ -120,11 +125,6 @@ jobs:
           name: NMDC-V2-fast-path-metrics
           path: v2-fast-path-metrics.json
           if-no-files-found: error
-      - name: Verified portable native desktop RC1 package
-        shell: pwsh
-        run: |
-          python v2/package_rc.py dist/NMDC.Engine NMDC_V2_Desktop_RC1_Windows
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
           name: NMDC-V2-Desktop-Candidate-Windows
