@@ -76,6 +76,7 @@ class UxBrowserE2ETests(unittest.TestCase):
                     page.locator("#help-report").click()
                     page.get_by_placeholder("Short issue title").fill("Chromium E2E support check")
                     page.get_by_placeholder("Describe what happened and what you expected").fill("Verify SUPPORT_REPORTS generation")
+                    page.get_by_role("button", name="Preview privacy-redacted report", exact=True).click()
                     page.get_by_role("button", name="Generate Support Report", exact=True).click()
                     expect(page.locator("#notice")).to_contain_text("SUP-0001")
                     self.assertTrue(list(Path(reports).glob("SUPPORT_REPORTS/0001/SUPPORT_REPORT.md")))
