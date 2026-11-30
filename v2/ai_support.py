@@ -440,6 +440,10 @@ def apply_profile_update(app, body):
         (Path(d)/"parser_profiles.json").write_bytes(payload)
         loaded={p.profile_id:p for p in parser_profiles.load_profiles(d)}
         if not set(ids)<=set(loaded):raise ValueError("A supplied profile was rejected.")
+    # Pin the most recent staged run at installation. A matching configuration
+    # hash alone cannot show that a scan took place after this installation.
+    from nmdc_profiler.excel_bridge import load_latest_stage
+    pre_install_run=load_latest_stage(app.state).get("run_id","")
     backup=app.backup("Before data-only parser profile update")
     app.settings["requires_rescan"]=True;app.save_settings()
     target=app.config/"parser_profiles.json"
@@ -450,7 +454,7 @@ def apply_profile_update(app, body):
         if not archive.exists():archive.write_bytes(previous)
     _write_json_atomic(target,candidate)
     entry["status"]="installed";entry["retry_verified"]=False
-    entry["installation"]={"package_sha256":expected,"config_sha256":hashlib.sha256(target.read_bytes()).hexdigest(),"backup":backup,"test_evidence":str(manifest["test_evidence"]),"installed_at":_utc_now()}
+    entry["installation"]={"package_sha256":expected,"config_sha256":hashlib.sha256(target.read_bytes()).hexdigest(),"backup":backup,"test_evidence":str(manifest["test_evidence"]),"installed_at":_utc_now(),"pre_install_run":pre_install_run}
     _save_support_register(app,entries);app.invalidate()
     return entry
 
@@ -466,6 +470,12 @@ def verify_support_retry(app, body):
     from nmdc_profiler.excel_bridge import load_latest_stage
     stage=load_latest_stage(app.state);run=stage.get("run_id","")
     if not run or run==target["run"]:raise ValueError("Run a new extraction before verifying the repair.")
+    installation=entry["installation"]
+    if "pre_install_run" not in installation or run==installation["pre_install_run"]:
+        raise ValueError("Run a new extraction after installation before verifying the repair; older unbound installations must be reinstalled.")
+    current=app.config/"parser_profiles.json"
+    if not current.is_file() or hashlib.sha256(current.read_bytes()).hexdigest()!=installation["config_sha256"]:
+        raise ValueError("Installed parser configuration changed; verify the currently installed configuration first.")
     folder=stage["stage_dir"]
     evidence_path=folder/"coverage-evidence.json"
     if not evidence_path.is_file():raise ValueError("No run-bound mapped coverage evidence.")
