@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import hashlib
+import base64
+import binascii
+import struct
 import hmac
 import io
 import tempfile
@@ -148,6 +151,47 @@ def _next_support_sequence(support_root: Path, register: list[dict] | None = Non
     return f"{(max(nums, default=0) + 1):04d}"
 
 
+def _selected_evidence(body):
+    """Only explicit reviewed text and screenshot data; never open caller paths."""
+    evidence=body.get("evidence") or {}
+    if not isinstance(evidence,dict) or set(evidence)-{"sample_text","screenshot_png","reviewed","issue_url","pull_url"}:
+        raise ValueError("Invalid selected support evidence.")
+    attachments={}
+    sample=evidence.get("sample_text","")
+    if not isinstance(sample,str) or len(sample.encode("utf-8"))>48_000:
+        raise ValueError("Sanitized sample/log exceeds 48 KB.")
+    if sample.strip():
+        attachments["SANITIZED_SAMPLE.txt"]=redact_sensitive_text(sample).encode("utf-8")
+    image=evidence.get("screenshot_png","")
+    if not isinstance(image,str) or len(image)>1_000_000:
+        raise ValueError("Screenshot exceeds the safe size limit.")
+    if image:
+        try:
+            raw=base64.b64decode(image,validate=True)
+        except (ValueError,binascii.Error) as exc:
+            raise ValueError("Invalid screenshot encoding.") from exc
+        if len(raw)<33 or len(raw)>750_000 or not raw.startswith(b"\\x89PNG\\r\\n\\x1a\\n") or raw[12:16]!=b"IHDR":
+            raise ValueError("Choose a PNG screenshot under 750 KB.")
+        width,height=struct.unpack(">II",raw[16:24])
+        if not (0<width<=4096 and 0<height<=4096 and width*height<=8_000_000):
+            raise ValueError("Screenshot exceeds allowed dimensions.")
+        attachments["REVIEWED_SCREENSHOT.png"]=raw
+    links={}
+    for key,kind in (("issue_url","issues"),("pull_url","pull")):
+        value=evidence.get(key,"")
+        if not isinstance(value,str):
+            raise ValueError("Invalid GitHub reference.")
+        value=value.strip()
+        if value:
+            if not re.fullmatch(r"https://github[.]com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/"+kind+r"/[1-9][0-9]*",value):
+                raise ValueError("Use a GitHub issue or pull request URL without credentials or query parameters.")
+            links[key]=value
+    if attachments and evidence.get("reviewed") is not True:
+        raise ValueError("Confirm that selected evidence has been reviewed and confidential content removed.")
+    manifest=[{"name":name,"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()} for name,raw in sorted(attachments.items())]
+    return attachments,manifest,links
+
+
 def preview_support_report(app, body):
     """Preview exactly the local report context that will be written, without source rows."""
     text_fields = ("category", "title", "summary", "screen", "expected", "actual", "root_issue_id")
@@ -168,7 +212,11 @@ def preview_support_report(app, body):
     payload["diagnostics"] = diagnostics
     # Omit volatile free-space measurements from the consent preview.
     payload["diagnostics"]["checks"] = [c for c in diagnostics["checks"] if c.get("id") != "storage"]
-    payload["privacy"] = "No source workbook or document row is attached automatically. Inspect paths and text before sharing."
+    attachments,manifest,links=_selected_evidence(body)
+    payload["attachments"]=manifest
+    payload["links"]=links
+    payload["sample_preview"]=attachments.get("SANITIZED_SAMPLE.txt",b"").decode("utf-8")
+    payload["privacy"] = "No source workbook or document row is attached automatically. Explicit selected evidence is local only; inspect all text, paths and screenshot pixels before sharing."
     raw = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()
     return {"preview":payload,"token":hmac.new(app.token.encode(),raw,hashlib.sha256).hexdigest()}
 
@@ -205,6 +253,9 @@ def create_support_report(app: Any, body: dict[str, Any]) -> dict[str, Any]:
     register = load_support_register(app)
     target=_retry_target(app,body)
     preview=preview_support_report(app,body)
+    attachments,attachment_manifest,links=_selected_evidence(body)
+    if attachments and not body.get("preview_token"):
+        raise ValueError("Inspect the exact evidence preview before generating the report.")
     if body.get("preview_token") is not None and not hmac.compare_digest(str(body["preview_token"]),preview["token"]):
         raise ValueError("Report context changed; inspect the privacy preview again.")
 
@@ -241,8 +292,11 @@ def create_support_report(app: Any, body: dict[str, Any]) -> dict[str, Any]:
         "status": "reported",
         "retry_verified": False,
         "diagnostics": diagnostics,
+        "attachments":attachment_manifest,
+        "links":links,
         "privacy": {
-            "raw_source_rows_included": False,
+            "raw_source_rows_automatically_included": False,
+            "explicit_reviewed_evidence_included": bool(attachments),
             "known_secret_patterns_redacted": True,
             "manual_privacy_review_required_before_sharing": True,
         },
@@ -274,6 +328,12 @@ def create_support_report(app: Any, body: dict[str, Any]) -> dict[str, Any]:
     for chk in diagnostics["checks"]:
         md_lines.append(f"- **{chk['label']}:** `{chk['status']}` — {chk['detail']}")
 
+    if links or attachment_manifest:
+        md_lines.extend(["","## Explicit evidence and references"])
+        for kind,url in links.items():md_lines.append(f"- {kind}: {url}")
+        for attachment in attachment_manifest:md_lines.append(f"- {attachment[\'name\']} ({attachment[\'bytes\']} bytes; SHA-256 {attachment[\'sha256\']})")
+    for name,raw in attachments.items():
+        (folder/name).write_bytes(raw)
     (folder / "SUPPORT_REPORT.md").write_text("\n".join(md_lines) + "\n", encoding="utf-8")
     (folder / "diagnostics.json").write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
     (folder / "AI_REPAIR_REQUEST.md").write_text(
@@ -298,6 +358,8 @@ def create_support_report(app: Any, body: dict[str, Any]) -> dict[str, Any]:
         "status": "reported",
         "retry_verified": False,
         "folder": str(folder),
+        "attachments":attachment_manifest,
+        "links":links,
         "retry_target":target,
     }
     register.append(entry)
