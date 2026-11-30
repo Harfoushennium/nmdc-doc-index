@@ -1022,6 +1022,7 @@ async function renderReview(s, seq) {
       el("p", f["Plain-English Problem"]),
       el("p", f["Source File"] + " · Worksheet: " + (f["Worksheet Name"] || "Not identified") + " · Row: " + (f["Source Row"] || "—") + " · Cell: " + (f["Source Cell"] || "—")),
       el("p", f["Recommended User Action"]),
+      button("Track repair in Support",()=>openHelpModal({flag_id:f["Flag ID"],run:r.run,code:f["Flag Code"],message:f["Plain-English Problem"]})),
       select([["", "No decision"], ...["ACKNOWLEDGED", "NO ACTION REQUIRED", "NEEDS SOURCE CORRECTION", "NEEDS PARSER/MAPPING FIX", "HOLD FOR REVIEW"].map(x => [x, x])], f["User Decision"] || "", v => { f["User Decision"] = v; editFlag(f); }),
       select(["OPEN", "ACKNOWLEDGED", "RESOLVED", "DEFERRED"].map(x => [x, x]), f["Resolution Status"] || "OPEN", v => { f["Resolution Status"] = v; editFlag(f); }),
       comment,
@@ -1360,6 +1361,7 @@ async function renderSettings(s, seq) {
     const rCard = card("Support Issue Register (" + (reg.reports?.length || 0) + ")");
     if (reg.reports?.length) {
       table(rCard, reg.reports.map(x => ({ ID: x.report_id, Category: x.category, Title: x.title, Status: x.status, Verified: x.retry_verified ? "Yes" : "No" })), ["ID", "Category", "Title", "Status", "Verified"]);
+      for(const report of reg.reports.filter(x=>x.installation&&!x.retry_verified))rCard.append(button("Verify completed retry: "+report.report_id,async()=>{const result=await api("/api/support/verify-retry",{report_id:report.report_id});await render();notice("Verified retry "+result.retry_evidence.run+" for "+result.report_id);}));
     } else {
       rCard.append(el("p", "No support reports generated yet.", "muted"));
     }
@@ -1374,6 +1376,19 @@ async function renderSettings(s, seq) {
       const res = await api("/api/support/verify-update", { path: uPath.value.trim() });
       uOut.replaceChildren(el("p", "Checksums matched: " + res.files_verified + " file(s). Version: " + res.version + ". Publisher trust and installed-version compatibility are not verified; installation is unavailable."));
     }, "primary"), uOut);
+    const reports=await api("/api/support/reports");
+    const eligible=reports.reports.filter(x=>x.retry_target&&!x.retry_verified);
+    const install=card("Install data-only parser profile repair");
+    install.append(el("p","Executable updates are not installed here. Obtain the expected SHA-256 independently from the reviewed repair record; do not copy it from the untrusted ZIP.","muted"));
+    const reportId=select([["","Select tracked support report"],...eligible.map(x=>[x.report_id,x.report_id+" — "+x.title])],"",()=>{});
+    const digest=el("input");digest.placeholder="Independently trusted package SHA-256";
+    const consent=el("input");consent.type="checkbox";
+    const consentLabel=el("label","I reviewed the repair evidence and authorize this configuration-only change");consentLabel.prepend(consent);
+    install.append(reportId,digest,consentLabel,button("Install verified profile configuration",async()=>{
+      const res=await api("/api/support/install-profile",{path:uPath.value.trim(),report_id:reportId.value,expected_sha256:digest.value.trim(),confirm:consent.checked});
+      notice("Configuration installed for "+res.report_id+". Run extraction again, then verify the completed retry in Support.");
+      await render();
+    },"primary"));
     return;
   }
 
