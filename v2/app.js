@@ -758,7 +758,7 @@ async function renderClassification(s, seq) {
         state.decisionUndo||=[];
         const apply=async(action)=>{
           const ids=grid.getChecked();
-          const selected=visibleRows.filter(r=>ids.has(r.doc_key));if(!selected.length)throw Error("Check at least one visible document.");
+          const selected=grid.visibleRows().filter(r=>ids.has(r.doc_key));if(!selected.length)throw Error("Check at least one visible document.");
           if(action==="accept_blank"&&["required","conditional"].includes(f.requirement)&&selected.some(r=>r.applicable))throw Error("Required applicable values cannot be blank.");
           let value="";if(action==="assign"){value=prompt("Verified value","")||"";if(!value.trim())return;}
           let reason="";if(action!=="reopen"){reason=prompt("Reason / source evidence","")||"";if(!reason.trim())return;}
@@ -768,7 +768,8 @@ async function renderClassification(s, seq) {
           for(const row of selected){if(action==="reopen")delete decisions[row.doc_key];else decisions[row.doc_key]={action,value,reason,fingerprint:row.fingerprint};}
           await runPreview();
         };
-        actions.append(button("Assign value",()=>apply("assign")),button("Accept valid blank",()=>apply("accept_blank")),button("Reopen decision",()=>apply("reopen")),button("Undo last decision",async()=>{if(!state.decisionUndo.length)return;draft.decisions[f.id]=state.decisionUndo.pop();await runPreview();},undefined,!state.decisionUndo.length));
+        const undo=button("Undo last decision",async()=>{if(!state.decisionUndo.length)return;draft.decisions[f.id]=state.decisionUndo.pop();await runPreview();});undo.disabled=!state.decisionUndo.length;
+        actions.append(button("Assign value",()=>apply("assign")),button("Accept valid blank",()=>apply("accept_blank")),button("Reopen decision",()=>apply("reopen")),undo);
       };
       w.append(button("Run Live Preview",runPreview,"primary"),prevBox);
     }else if(state.step===6){
