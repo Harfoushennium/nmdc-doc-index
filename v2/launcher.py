@@ -17,7 +17,7 @@ from nmdc_profiler.runtime_admin import undo_last_approval, reset_runtime_state
 from nmdc_profiler.source_access import install_resilient_source_access
 from nmdc_profiler.layout_compat import install_layout_compatibility
 from nmdc_profiler.review_decisions import apply_review_decisions
-from nmdc_profiler.source_selection import set_source_selection, read_source_exclusions
+from nmdc_profiler.source_selection import set_source_selection, set_source_selections_from_file, read_source_exclusions
 from nmdc_profiler.rules import load_rules
 from v2.recovery import create_bundle, restore_to_new_workspace, inventory, reset_workspace, undo_approval, assert_workspace_paths, list_verified_backups
 from v2.migration_preview import preview_package
@@ -448,7 +448,7 @@ class App:
         self.idle()
         roots=self.list_source_roots()
         approved=self.approved()["records"]
-        excl={k:{"excluded":True,"note":v} for k,v in read_source_exclusions(self.config/"source_exclusions.csv").items()}
+        excl={k:{"excluded":True,"note":v.get("Owner_Note") or v.get("Reason","")} for k,v in read_source_exclusions(self.config/"source_exclusions.csv").items()}
         return extraction_coverage.discover_sources(roots,approved,excl)
     def coverage_report(self):
         self.idle()
@@ -493,8 +493,10 @@ class App:
         studio=body.get("studio") if isinstance(body.get("studio"),dict) else self.classification_studio_config()
         field=body.get("field")
         if not isinstance(field,dict):raise ValueError("Provide a classification field definition to preview.")
+        candidate=dict(studio,fields=[f for f in studio.get("fields",[]) if f.get("id")!=field.get("id")]+[field])
+        classification_studio.validate_studio(candidate)
         rows=self.studio_preview_documents()
-        return classification_studio.evaluate_field(rows,field,studio)
+        return classification_studio.evaluate_field(rows,field,candidate)
     def import_classification_list(self,body):
         self.idle()
         return classification_studio.import_search_list_text(str(body.get("text","")),str(body.get("id","")).strip() or "list-"+secrets.token_hex(4),str(body.get("name","")).strip() or "Imported List")
@@ -824,6 +826,29 @@ class App:
         return [dict(r,owner_excluded=str(r.get("relative_path","")).replace("\\","/").lstrip("/").casefold() in excluded) for r in manifest.get("files",[])]
     def source_choice(self,body):
         self.idle();self.require_clean_review()
+        if "choices" in body:
+            self.require_supported_scan_scope()
+            allowed={r["relative_path"] for r in self.discover_files()["files"] if r["status"] in ("READY","OWNER_EXCLUDED")}
+            choices=body["choices"]
+            if not isinstance(choices,list) or len(choices)>len(allowed):raise ValueError("Invalid source selection")
+            seen=set()
+            for choice in choices:
+                if not isinstance(choice,dict) or choice.get("source") not in allowed or choice["source"] in seen or type(choice.get("include")) is not bool:
+                    raise ValueError("Unknown, duplicate or unavailable source selection")
+                seen.add(choice["source"])
+            if not choices:return {"decision":"NO_CHANGES"}
+            target=self.config/"source_exclusions.csv"
+            if target.exists():
+                history=self.root/"config-history";history.mkdir(exist_ok=True)
+                shutil.copy2(target,history/("source_exclusions-"+secrets.token_hex(8)+".csv"))
+            tmp=self.root/("source-choices-"+secrets.token_hex(8)+".csv")
+            self.settings["requires_rescan"]=True;self.save_settings()
+            try:
+                with tmp.open("x",encoding="utf-8",newline="") as h:
+                    writer=csv.DictWriter(h,fieldnames=["Source File","Include in Index?","Owner Note"]);writer.writeheader()
+                    for choice in choices:writer.writerow({"Source File":choice["source"],"Include in Index?":choice["include"],"Owner Note":str(choice.get("note",""))})
+                return set_source_selections_from_file(self.config,tmp)
+            finally:tmp.unlink(missing_ok=True)
         rel=body.get("source","")
         if rel not in {r["relative_path"] for r in self.manifest_files()}: raise ValueError("Source not in current inventory")
         if type(body.get("include")) is not bool:raise ValueError("Invalid scope choice")
@@ -991,7 +1016,7 @@ class App:
         filtered=apply_filters(filter_rows(events,q,column,sort,desc),filters or {},fields)
         studio_cfg=self.approved_studio_config()
         cf_cfg=self.custom_fields()
-        dyn_headings=[f.get("heading") or f.get("name","") for f in studio_cfg.get("fields",[]) if f.get("enabled",True) and (f.get("heading") or f.get("name"))]
+        dyn_headings=[f.get("heading") or f.get("name","") for f in sorted(studio_cfg.get("fields",[]),key=lambda f:int(f.get("position",100))) if f.get("enabled",True) and f.get("include_excel",True) and (f.get("heading") or f.get("name"))]
         custom_names=[f.get("Field Name","") for f in cf_cfg.get("fields",[]) if f.get("Enabled?",True) and f.get("Field Name")]
         dyn=list(dict.fromkeys(dyn_headings+custom_names))
         datasets=excel_multisheet.normalize_multisheet_datasets(filtered,dynamic_fields=dyn)
@@ -1124,12 +1149,18 @@ class App:
     def compare_snapshots(self, run_a, run_b):
         rows_a=self._load_snapshot_records(run_a)
         rows_b=self._load_snapshot_records(run_b)
-        docs_a={str(r.get("Global_Document_Key") or r.get("Global Document Key") or r.get("Document No.","")):r for r in rows_a}
-        docs_b={str(r.get("Global_Document_Key") or r.get("Global Document Key") or r.get("Document No.","")):r for r in rows_b}
+        def by_document(rows):
+            groups={}
+            for row in rows:
+                key=str(row.get("Global_Document_Key") or row.get("Global Document Key") or (str(row.get("Project No.",""))+"|"+str(row.get("Document No.",""))))
+                groups.setdefault(key,[]).append(_canonical_record(row))
+            return {k:sorted(json.dumps(v,sort_keys=True,ensure_ascii=False,default=str) for v in group) for k,group in groups.items()}
+        docs_a=by_document(rows_a)
+        docs_b=by_document(rows_b)
         keys_a=set(docs_a); keys_b=set(docs_b)
         added=sorted(keys_b-keys_a)
         removed=sorted(keys_a-keys_b)
-        changed=sorted(k for k in (keys_a & keys_b) if docs_a[k].get("Revision")!=docs_b[k].get("Revision") or docs_a[k].get("Event Status")!=docs_b[k].get("Event Status"))
+        changed=sorted(k for k in (keys_a & keys_b) if docs_a[k]!=docs_b[k])
         return {
             "run_a":run_a,
             "run_b":run_b,
