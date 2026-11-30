@@ -19,7 +19,7 @@ from nmdc_profiler.layout_compat import install_layout_compatibility
 from nmdc_profiler.review_decisions import apply_review_decisions
 from nmdc_profiler.source_selection import set_source_selection, set_source_selections_from_file, read_source_exclusions
 from nmdc_profiler.rules import load_rules
-from v2.recovery import create_bundle, restore_to_new_workspace, inventory, reset_workspace, undo_approval, assert_workspace_paths, list_verified_backups
+from v2.recovery import create_bundle, restore_to_new_workspace, inventory, reset_workspace, undo_approval, assert_workspace_paths, list_verified_backups, restore_approved_version
 from v2.migration_preview import preview_package
 from v2.migration import import_package
 from v2 import unchanged
@@ -910,6 +910,14 @@ class App:
         result=reset_workspace(self.root,"RESET");self.invalidate()
         (self.state/"verified-unchanged.json").unlink(missing_ok=True)
         return result
+    def restore_snapshot(self,body):
+        self.idle();self.require_clean_review()
+        if self.proposal().get("run"):raise ValueError("Resolve or reject the active proposal before restoring a snapshot.")
+        result=restore_approved_version(self.root,body.get("run_id",""),body.get("confirm"))
+        self.settings["requires_rescan"]=True;self.settings["workflow_mode"]="update";self.save_settings()
+        self.invalidate()
+        (self.state/"verified-unchanged.json").unlink(missing_ok=True)
+        return result
     def undo(self,body):
         self.idle();self.require_clean_review()
         result=undo_approval(self.state,body.get("confirm"))
@@ -1474,6 +1482,7 @@ def server_for(app):
                         result=ai_support.verify_update_package(body.get("path",""))
                     elif path=="/api/restore-copy":result=app.restore_copy(body)
                     elif path=="/api/undo":result=app.undo(body)
+                    elif path=="/api/restore-snapshot":result=app.restore_snapshot(body)
                     elif path=="/api/reset":result=app.reset(body)
                     elif path=="/api/migration-preview":result=app.preview_legacy(body)
                     elif path=="/api/migration-source":result=app.select_migration_source(body)
