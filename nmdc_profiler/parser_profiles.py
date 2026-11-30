@@ -156,14 +156,14 @@ def validate_flat_profile(profile):
 
 def mapped_header(profile, cells):
     aliases=validate_flat_profile(profile)
-    result={}
+    matches={}
     for col,value in cells.items():
         field=aliases.get(_header(value))
-        if field:
-            if field in result:
-                raise ValueError("Duplicate matched header for "+field)
-            result[field]=int(col)
-    return result if set(profile.required_headers)<=set(result) else None
+        if field:matches.setdefault(field,[]).append(int(col))
+    if not set(profile.required_headers)<=set(matches):return None
+    if any(len(cols)!=1 for cols in matches.values()):
+        raise ValueError("Duplicate mapped header in complete parser signature.")
+    return {field:cols[0] for field,cols in matches.items()}
 
 
 def select_flat_profile(profiles,family,sheet_name,header_rows):
