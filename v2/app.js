@@ -337,7 +337,19 @@ async function renderDashboard(s, seq) {
   }, mode === "update" ? "primary" : "");
   updBtn.disabled=!s.approved_run;
   if(updBtn.disabled)updBtn.title="Approve an initial index or import a verified existing workspace first.";
-  modeRow.append(newBtn, updBtn);
+  // R04: separate workflow choices, with concise labels and explanations.
+  // Keep the existing callbacks and accessible names for compatibility.
+  for (const [btn, label, description, selected] of [
+    [newBtn, "New Search", "Start a new index with a fresh source selection.", mode === "new"],
+    [updBtn, "Update Existing Index", "Continue from the verified existing index.", mode === "update"],
+  ]) {
+    btn.setAttribute("aria-label", btn.textContent);
+    btn.setAttribute("aria-pressed", String(selected));
+    btn.className = "workflow-choice" + (selected ? " active" : "");
+    btn.replaceChildren(el("strong", label, "workflow-choice-title"),
+      el("span", description, "workflow-choice-description"));
+    modeRow.append(btn);
+  }
   modeCard.append(modeRow, el("p", mode === "new"
     ? "New Search mode active: prior approved metrics are dimmed until you scan and approve the new selection."
     : "Update Existing Index mode active: starts from your verified approved snapshot.", "muted"));
@@ -400,7 +412,7 @@ async function renderDashboard(s, seq) {
     srcCard.append(el("p", s.settings.data_dir || "No source folders selected yet."));
   }
 
-  const kpiWrap = el("div", undefined, "grid" + (mode === "new" ? " faded" : ""));
+  const kpiWrap = el("div", undefined, "grid");
   content.append(kpiWrap);
   for (const [label, v] of [
     ["Approved documents", metrics?.documents?.toLocaleString() ?? "Processing"],
@@ -410,6 +422,7 @@ async function renderDashboard(s, seq) {
     ["Approved version", s.approved_run || "None"],
   ]) {
     const c = el("div", undefined, "card");
+    if (mode === "new" && label !== "Current job") c.classList.add("faded");
     c.append(el("div", label), el("div", v, "metric"));
     kpiWrap.append(c);
   }
