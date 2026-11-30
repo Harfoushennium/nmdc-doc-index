@@ -380,11 +380,19 @@ def stage_update(
     post_process_flags: FlagProvider | None = None,
     checkpoint: Callable[[str, int, int], None] | None = None,
     finalize_stage: Callable[[Path, Dict[str, Any]], Mapping[str, Any] | None] | None = None,
+    new_search: bool = False,
 ) -> Dict[str, Any]:
     """Create a proposed update without changing the approved dataset."""
     data_dir = Path(data_dir)
     state_dir = Path(state_dir)
     approved_manifest, approved_cache_index, approved_rows = _load_approved_state(state_dir)
+    approved_base_run_id = str(approved_manifest.get("run_id", ""))
+    # New Search is a fresh proposal, not a series of removals from the
+    # previous approved index. Keep the actual pointer for optimistic approval
+    # validation; do not reuse old rows or approved extraction decisions.
+    if new_search:
+        approved_manifest, approved_cache_index, approved_rows = {}, {}, []
+        full_rescan = True
 
     run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
     config_fingerprint = fingerprint_paths([Path(p) for p in config_paths])
@@ -569,7 +577,7 @@ def stage_update(
     _write_json(stage_dir / "flags.json", flags)
     summary = {
         "run_id": run_id,
-        "mode": "FULL_RESCAN" if full_rescan else "INCREMENTAL",
+        "mode": "NEW_SEARCH" if new_search else ("FULL_RESCAN" if full_rescan else "INCREMENTAL"),
         "status": "REVIEW_REQUIRED" if blocking else "STAGED",
         "blocking_flags": blocking,
         "review_flags": sum(1 for f in flags if f.get("level") == "REVIEW"),
@@ -580,7 +588,7 @@ def stage_update(
         "record_counts": record_changes["counts"],
         "staged_records": len(staged_rows),
         "approved_records_before": len(approved_rows),
-        "approved_base_run_id": str(approved_manifest.get("run_id", "")),
+        "approved_base_run_id": approved_base_run_id,
     }
     _write_json(stage_dir / "summary.json", summary)
     if finalize_stage is not None:
@@ -669,6 +677,8 @@ def approve_stage(state_dir: Path, run_id: str | None = None, *, allow_conflicts
         "decision": "APPROVED",
         "approved_at": utc_now(),
         "allow_conflicts": bool(allow_conflicts),
+        "mode": summary.get("mode", ""),
+        "previous_approved_run_id": summary.get("approved_base_run_id", ""),
         **({"reviewed_removals": [f["source"] for f in flags if f.get("code")=="SOURCE_REMOVED"]} if review_removals else {}),
         "deferred_files": [source for source, choice in review.get("choices", {}).items() if not choice["accept"]],
     }
