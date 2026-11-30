@@ -839,7 +839,7 @@ async function renderReview(s, seq) {
   flagQueue = Promise.resolve();
 
   if (!r.run) {
-    card("No pending proposal").append(el("p", "Scan source workbooks first."));
+    card("No pending proposal").append(el("p", s.approved_run?"The approved index is ready. Open Results to generate Excel.":"Scan source workbooks first."));
     return;
   }
 
@@ -928,49 +928,53 @@ async function renderReview(s, seq) {
   );
 
   if (reviewTab === "decisions") {
-    for (const f of r.files) {
-      const row = el("div", undefined, "card");
-      const cb = el("input");
-      cb.type = "checkbox";
-      cb.checked = f["Accept Update?"];
-      cb.onchange = () => { f["Accept Update?"] = cb.checked; persistDraft(); };
-      const label = el("label", " Accept update — " + f["Source File"] + (f["Has Blocker"] ? " [BLOCKER]" : ""));
-      label.prepend(cb);
-      const note = el("input");
-      note.placeholder = "Owner note";
-      note.value = f["Owner Note"] || "";
-      note.oninput = () => { f["Owner Note"] = note.value; persistDraft(); };
-      row.append(label, el("p", f["Change Type"] + " · Added " + f.Added + " · Modified " + f.Modified + " · Removed " + f.Removed), note);
-      if (f["Change Type"] === "REMOVED") {
-        row.append(el("p", "Uncheck to retain the approved records. To accept removal, enter an explicit owner note confirming it is intentional.", "muted"));
-      }
-      const detail = el("details");
-      const detailBody = el("div");
-      let pg = 0;
-      detail.append(el("summary", "Inspect record differences"), detailBody);
-      async function drawDetails() {
-        const data = await api("/api/review-details?" + new URLSearchParams({ run: r.run, source: f["Source File"], page: pg }));
-        detailBody.replaceChildren(el("p", data.count + " changed records"));
-        const nav = toolbar(detailBody);
-        nav.append(
-          button("Previous differences", () => { pg = Math.max(0, pg - 1); return drawDetails(); }),
-          button("Next differences", () => { if ((pg + 1) * 50 < data.count) pg++; return drawDetails(); })
-        );
-        for (const change of data.rows) {
-          const item = el("details");
-          item.append(el("summary", change.type + " · " + change.identity));
-          const records = [];
-          for (const k of change.fields) records.push({ Field: k, Before: change.before?.[k] ?? "", After: change.after?.[k] ?? "" });
-          table(item, records, ["Field", "Before", "After"]);
-          const evidence = change.after || change.before || {};
-          item.append(el("p", (evidence["Source File"] || "") + " · " + (evidence["Source Sheet"] || "") + " · Row " + (evidence["Source Row"] || "")));
-          detailBody.append(item);
+    const host=el("div");c.append(host);
+    const grid=window.NmdcGrid.create(host,{rows:r.files,rowId:f=>f["Source File"],selectable:false,reorderable:true,
+      columns:[
+        {key:"Accept Update?",label:"Accept",render:f=>{
+          const cb=el("input");cb.type="checkbox";cb.checked=!!f["Accept Update?"];
+          cb.setAttribute("aria-label","Accept update "+f["Source File"]);
+          cb.onclick=e=>e.stopPropagation();
+          cb.onchange=()=>{
+            if(cb.checked&&f["Has Blocker"]){cb.checked=false;notice("Resolve the blocking issue or defer this file.");return;}
+            if(cb.checked&&f["Change Type"]==="REMOVED"){
+              const note=prompt("Confirm intentional removal and enter the reason","");
+              if(!note?.trim()){cb.checked=false;return;}
+              f["Owner Note"]=note;
+            }
+            f["Accept Update?"]=cb.checked;persistDraft();
+          };return cb;
+        }},
+        {key:"Source File",label:"Workbook"},{key:"Project No.",label:"Project"},
+        {key:"Change Type",label:"Change"},{key:"Added",label:"Added"},{key:"Modified",label:"Modified"},
+        {key:"Removed",label:"Removed"},{key:"Has Blocker",label:"Blocked"},
+        {key:"Owner Note",label:"Owner note",render:f=>{
+          const note=el("input");note.placeholder="Owner note";note.value=f["Owner Note"]||"";
+          note.onclick=e=>e.stopPropagation();note.oninput=()=>{f["Owner Note"]=note.value;persistDraft();};return note;
+        }}
+      ],
+      bulkActions:[
+        {label:"Accept selected eligible",onClick:({highlighted,api:g})=>{for(const f of r.files)if(highlighted.has(f["Source File"])&&f["Eligible For Bulk Accept"])f["Accept Update?"]=true;persistDraft();g.setRows(r.files);}},
+        {label:"Defer selected",onClick:({highlighted,api:g})=>{for(const f of r.files)if(highlighted.has(f["Source File"]))f["Accept Update?"]=false;persistDraft();g.setRows(r.files);}}
+      ],
+      renderDetail:(detail,f)=>{
+        detail.append(el("p",f["Source File"]+" · "+f["Change Type"]+(f["Has Blocker"]?" · Blocking issue":"")));
+        if(f["Change Type"]==="REMOVED")detail.append(el("p","Keep unchecked to retain prior approved records. Checking requires an explicit removal reason.","muted"));
+        const panel=el("details"), body=el("div");let pg=0;
+        panel.append(el("summary","Inspect record differences"),body);
+        async function draw(){
+          const data=await api("/api/review-details?"+new URLSearchParams({run:r.run,source:f["Source File"],page:pg}));
+          body.replaceChildren(el("p",data.count+" changed records"));
+          const nav=toolbar(body);nav.append(button("Previous differences",()=>{pg=Math.max(0,pg-1);return draw();}),button("Next differences",()=>{if((pg+1)*50<data.count)pg++;return draw();}));
+          for(const change of data.rows){
+            const item=el("details");item.append(el("summary",change.type+" · "+change.identity));
+            table(item,change.fields.map(k=>({Field:k,Before:change.before?.[k]??"",After:change.after?.[k]??""})),["Field","Before","After"]);
+            const evidence=change.after||change.before||{};item.append(el("p",(evidence["Source File"]||"")+" · "+(evidence["Source Sheet"]||"")+" · Row "+(evidence["Source Row"]||"")));
+            body.append(item);
+          }
         }
-      }
-      detail.ontoggle = () => { if (detail.open) drawDetails().catch(e => notice(e.message)); };
-      row.append(detail);
-      c.append(row);
-    }
+        panel.ontoggle=()=>{if(panel.open)draw().catch(e=>notice(e.message));};detail.append(panel);
+      }});
   }
 
   // Review flags & Extraction Issues subview (always accessible in Review)
@@ -1220,7 +1224,7 @@ async function renderHistory(s, seq) {
     c.append(host);
     window.NmdcGrid.create(host, {
       rows: rows.map((r, i) => ({ ...r, _rowId: "h-" + i })),
-      rowId: r => r._rowId,
+      rowId: r => r._rowId,selectable:false,reorderable:true,
       columns: [
         { key: "at", label: "Date / Time" },
         { key: "operation", label: "Operation" },
@@ -1228,13 +1232,24 @@ async function renderHistory(s, seq) {
         { key: "description", label: "Description" },
         { key: "status", label: "Status" },
       ],
+      renderDetail:(detail,r)=>{
+        table(detail,[{Field:"Reference",Value:r.ref},{Field:"Description",Value:r.description},
+          {Field:"Status",Value:r.status},{Field:"Historical output",Value:r.historical_export_path||"Not recorded"},
+          {Field:"Note",Value:r.Note||""}],["Field","Value"]);
+        if(r.snapshot_id&&s.approved_run&&r.snapshot_id!==s.approved_run&&r.operation==="APPROVED"){
+          detail.append(button("Compare with current index",async()=>{
+            const cmp=await api("/api/history/compare?"+new URLSearchParams({a:r.snapshot_id,b:s.approved_run}));
+            table(detail,[{Added:cmp.added_documents,Modified:cmp.changed_documents,Removed:cmp.removed_documents,"Event difference":cmp.events_delta}],["Added","Modified","Removed","Event difference"]);
+          }));
+        }
+      },
     });
   } else {
     table(c, rows, rows.length ? Object.keys(rows[0]) : ["operation", "ref", "status"]);
   }
 
   // Snapshot compare (R24)
-  const cmpCard = card("Compare two approved snapshots");
+  const cmpCard = el("details",undefined,"card");cmpCard.append(el("summary","Compare other approved snapshots"));content.append(cmpCard);
   const runA = el("input"); runA.placeholder = "Snapshot Run ID A";
   const runB = el("input"); runB.placeholder = "Snapshot Run ID B";
   const cmpOut = el("div");
@@ -1249,7 +1264,7 @@ async function renderHistory(s, seq) {
 
   const drafts = await api("/api/draft-history");
   if (seq !== sequence) return;
-  const h = card("Historical review drafts — read only");
+  const h = el("details",undefined,"card");h.append(el("summary","Historical review drafts — read only"));content.append(h);
   for (const draft of drafts) {
     const d = el("details");
     d.append(el("summary", draft.run + " · " + draft.file + " · v" + draft.version));
