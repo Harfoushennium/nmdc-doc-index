@@ -275,8 +275,20 @@ function openHelpModal(target = null) {
   const diagnostics=el("input");diagnostics.type="checkbox";diagnostics.checked=true;
   const diagLabel=el("label","Include environment diagnostics");diagLabel.prepend(diagnostics);
   const previewArea=el("pre");
+  const evidence=el("details");evidence.append(el("summary","Optional reviewed evidence and GitHub references"));
+  const sample=el("textarea");sample.rows=4;sample.placeholder="Paste only a sanitized log excerpt or synthetic sample (max 48 KB).";
+  const shot=el("input");shot.type="file";shot.accept="image/png";
+  const shotPreview=el("img");shotPreview.style.maxWidth="100%";shotPreview.alt="Selected screenshot";shotPreview.hidden=true;
+  let screenshot="";
+  const reviewed=el("input");reviewed.type="checkbox";
+  const consent=el("label","I reviewed the evidence and removed confidential information.");consent.prepend(reviewed);
+  const issueURL=el("input");issueURL.placeholder="GitHub issue URL (optional)";
+  const pullURL=el("input");pullURL.placeholder="GitHub pull request URL (optional)";
+  evidence.append(el("p","Only the explicitly selected material is included locally. No automatic source attachment.","muted"),
+    el("label","Sanitized text or log excerpt"),sample,el("label","Select reviewed PNG screenshot (max 750 KB)"),shot,shotPreview,
+    consent,el("label","Issue reference"),issueURL,el("label","Pull request reference"),pullURL);
   if(target?.flag_id){cat.value="extraction_issue";titleInp.value="Extraction issue: "+target.code;sumInp.value=target.message||"";}
-  const draft=()=>({category:cat.value,title:titleInp.value,summary:sumInp.value,actual:sumInp.value,expected:expected.value,screen:page,include_diagnostics:diagnostics.checked,...(target?.flag_id?{flag_id:target.flag_id,run:target.run}:{})});
+  const draft=()=>({category:cat.value,title:titleInp.value,summary:sumInp.value,actual:sumInp.value,expected:expected.value,screen:page,include_diagnostics:diagnostics.checked,evidence:{sample_text:sample.value,screenshot_png:screenshot,reviewed:reviewed.checked,issue_url:issueURL.value,pull_url:pullURL.value},...(target?.flag_id?{flag_id:target.flag_id,run:target.run}:{})});
   const bar = toolbar(box);
   let preview=null;
   const generate=button("Generate Support Report",async()=>{
@@ -286,9 +298,20 @@ function openHelpModal(target = null) {
   },"primary");
   generate.disabled=true;
   const reset=()=>{preview=null;generate.disabled=true;previewArea.textContent="";};
-  for(const input of [cat,titleInp,sumInp,expected,diagnostics])input.addEventListener("input",reset);
+  for(const input of [cat,titleInp,sumInp,expected,diagnostics,sample,reviewed,issueURL,pullURL])input.addEventListener("input",reset);
+  for(const input of [sample,shot])input.addEventListener("input",()=>{reviewed.checked=false;reset();});
+  shot.addEventListener("change",async()=>{
+    screenshot="";shotPreview.hidden=true;shotPreview.removeAttribute("src");reviewed.checked=false;reset();
+    const file=shot.files?.[0];if(!file)return;
+    if(file.size>750000||file.type!=="image/png"){notice("Choose a PNG screenshot below 750 KB.");shot.value="";return;}
+    const reader=new FileReader();reader.onload=()=>{
+      if(shot.files?.[0]!==file)return;
+      const url=String(reader.result||"");if(!url.startsWith("data:image/png;base64,")){notice("Invalid PNG screenshot.");return;}
+      screenshot=url.split(",")[1];shotPreview.src=url;shotPreview.hidden=false;reset();
+    };reader.onerror=()=>notice("Could not read selected screenshot.");reader.readAsDataURL(file);
+  });
   bar.append(button("Preview privacy-redacted report",async()=>{preview=await api("/api/support/preview",draft());previewArea.textContent=JSON.stringify(preview.preview,null,2);generate.disabled=false;}),generate,button("Cancel",()=>overlay.remove()));
-  box.append(diagLabel,previewArea);
+  box.append(diagLabel,evidence,previewArea);
   box.append(el("label", "Category"), cat, el("label", "Title"), titleInp, el("label", "Details"), sumInp,el("label","Expected result"),expected, bar);
   overlay.append(box);
   document.body.append(overlay);
