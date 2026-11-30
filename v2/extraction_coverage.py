@@ -94,10 +94,14 @@ def discover_sources(
     exclusions = owner_exclusions or {}
     items: list[dict] = []
 
+    from nmdc_profiler.source_scope import root_namespace
+    enabled_index = 0
     for root_entry in roots:
         if not root_entry.get("enabled", True):
             continue
         root_path = Path(root_entry["path"])
+        prefix = "" if enabled_index == 0 else root_namespace(root_path) + "/"
+        enabled_index += 1
         if not root_path.is_dir():
             items.append({
                 "id": f"unavail::{root_entry['path']}",
@@ -118,7 +122,8 @@ def discover_sources(
         for wb in sorted(root_path.rglob("*")):
             if not wb.is_file() or wb.suffix.lower() not in EXCEL_EXTS:
                 continue
-            rel = wb.relative_to(root_path).as_posix()
+            original_rel = wb.relative_to(root_path).as_posix()
+            rel = prefix + original_rel
             if wb.name.startswith("~$"):
                 items.append({
                     "id": f"{root_entry['id']}::{rel}",
@@ -136,7 +141,7 @@ def discover_sources(
                     "explicit_remove": False,
                 })
                 continue
-            project, group = _infer_project_and_group(rel)
+            project, group = _infer_project_and_group(original_rel)
             modified, mod_src = _extract_core_modified(wb)
             read_status, read_reason = _inspect_readability(wb)
             excl = exclusions.get(rel.casefold()) or exclusions.get(rel)
