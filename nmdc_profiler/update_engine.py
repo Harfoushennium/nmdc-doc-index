@@ -131,7 +131,7 @@ def _flag(
     return flag
 
 
-def scan_sources(data_dir: Path) -> Tuple[List[Dict[str, Any]], List[Dict[str, str]]]:
+def scan_sources(data_dir: Path, *, additional_roots=None) -> Tuple[List[Dict[str, Any]], List[Dict[str, str]]]:
     """Scan an arbitrary user-selected folder without modifying it."""
     data_dir = Path(data_dir)
     entries: List[Dict[str, Any]] = []
@@ -149,8 +149,12 @@ def scan_sources(data_dir: Path) -> Tuple[List[Dict[str, Any]], List[Dict[str, s
         ),
         key=lambda p: p.relative_to(data_dir).as_posix().casefold(),
     )
-    for path in files:
-        rel = path.relative_to(data_dir).as_posix()
+    if additional_roots is not None:
+        from .source_scope import inventory
+        sources = inventory(data_dir, additional_roots)
+    else:
+        sources = [(p.relative_to(data_dir).as_posix(), p) for p in files]
+    for rel, path in sources:
         stat = path.stat()
         entry: Dict[str, Any] = {
             "relative_path": rel,
