@@ -26,7 +26,7 @@ from v2 import unchanged
 from v2.read_model import ReadModel, apply_filters
 from v2 import custom_fields
 from v2.export_policy import preview_token, link_exceptions, date_exceptions
-from v2.flag_review import FlagReview
+from v2.flag_review import FlagReview, fingerprint
 from v2.native_dialogs import pick_path
 from v2 import source_roots
 from v2 import extraction_coverage
@@ -535,6 +535,25 @@ class App:
         if body.get("delete") is True:views.pop(name,None)
         else:views[name]=dict(settings,scope=scope,desc=body.get("desc") is True,filters=filters,columns=list(dict.fromkeys(cols)))
         self.save_settings();return views
+    def _flag_stage(self,stage):
+        # Manual evidence shares the same versioned FlagReview machinery as parser flags.
+        manual=read_json(stage["stage_dir"]/"manual_extraction_issues.json",[])
+        raw=list(stage.get("flags",[]))
+        for item in manual:
+            raw.append({"level":"REVIEW","code":"MANUAL_EXTRACTION_ISSUE","source":item["Source File"],
+                "source_sheet":item.get("Worksheet Name",""),"source_row":item.get("Source Row",""),
+                "source_cell":item.get("Source Cell",""),"message":item["Plain-English Problem"],
+                "recommended_action":item.get("Recommended User Action",""),
+                "user_decision":"NEEDS PARSER/MAPPING FIX","user_comment":item.get("User Comment",""),
+                "resolution_status":"OPEN","manual_reference":item.get("Flag ID",""),
+                "expected":item.get("Expected",""),"actual":item.get("Actual","")})
+        return dict(stage,flags=raw)
+    def _flag_rows(self,stage):
+        rows=build_flag_rows(stage)
+        for row,raw in zip(rows,stage["flags"]):
+            if raw.get("manual_reference"):
+                row.update({"Manual Reference":raw["manual_reference"],"Expected":raw.get("expected",""),"Actual":raw.get("actual","")})
+        return rows
     def proposal(self):
         self.idle(); s=load_latest_stage(self.state)
         run=s.get("run_id",""); status=s.get("decision",{}).get("decision","")
@@ -558,16 +577,17 @@ class App:
                 for f in files:
                     ch=choices[f["Source File"]];f["Accept Update?"]=ch["accept"];f["Owner Note"]=ch["note"]
             elif dirty:raise ValueError("Saved web draft does not match current files")
-        review=FlagReview(s,build_flag_rows(s),baseline)
-        manual_path=s["stage_dir"]/"manual_extraction_issues.json"
-        manual_issues=read_json(manual_path,[])
-        all_flags=list(review.rows)+[dict(m) for m in manual_issues if isinstance(m,dict)]
-        blocking_sources={str(fl.get("Source File","")) for fl in all_flags if str(fl.get("Flag Level","")).upper()=="BLOCKING"}
+        flag_stage=self._flag_stage(s)
+        review=FlagReview(flag_stage,self._flag_rows(flag_stage),baseline)
+        all_flags=list(review.rows)
+        routine={"SOURCE_NEW","SOURCE_CHANGED","PARSER_VERSION_CHANGED","CONFIG_CHANGED","CACHE_MISSING","SOURCE_REMOVED"}
+        blocking_sources={str(fl.get("Source File","")) for fl in all_flags if fl.get("Flag Code") not in routine or fl.get("User Decision") in ("HOLD FOR REVIEW","NEEDS SOURCE CORRECTION","NEEDS PARSER/MAPPING FIX")}
         for f in files:
             sf=str(f.get("Source File",""))
             has_blocker=sf in blocking_sources
             f["Has Blocker"]=has_blocker
             f["Eligible For Bulk Accept"]=not has_blocker and f.get("Change Type")!="REMOVED"
+            if has_blocker and not valid and not dirty:f["Accept Update?"]=False
         grouped={}
         for fl in all_flags:
             code=str(fl.get("Flag Code","UNKNOWN"))
@@ -585,7 +605,7 @@ class App:
         }
         return {"run":run,"files":files,"flags":all_flags,"flag_version":review.payload["version"],"flag_dirty":review.payload["dirty"],"summary":s["summary"],"saved":valid and not dirty,"draft_dirty":dirty,"draft_version":version,"baseline":baseline,"exception_groups":list(grouped.values()),"impact":impact}
     def add_manual_extraction_issue(self,body):
-        self.idle(); s=load_latest_stage(self.state)
+        self.idle();self.require_clean_review(); s=load_latest_stage(self.state)
         run=s.get("run_id","")
         if not run or s.get("decision",{}).get("decision","") in ("APPROVED","REJECTED"):
             raise ValueError("No active staged proposal for manual extraction issue.")
@@ -596,6 +616,11 @@ class App:
         actual=str(body.get("actual","")).strip()
         if not source_file or not expected or not actual:
             raise ValueError("Manual extraction issue requires source_file, expected, and actual.")
+        p=self.proposal()
+        known={f["relative_path"] for f in s.get("manifest",{}).get("files",[])}|{f["Source File"] for f in p["files"]}
+        if source_file not in known:raise ValueError("Manual issue source is not part of this proposal.")
+        old_stage=self._flag_stage(s)
+        old_review=FlagReview(old_stage,self._flag_rows(old_stage),p["baseline"])
         manual_path=s["stage_dir"]/"manual_extraction_issues.json"
         existing=read_json(manual_path,[])
         issue_id=f"MANUAL-{len(existing)+1:04d}"
@@ -618,6 +643,19 @@ class App:
         }
         existing.append(entry)
         _write_json_atomic(manual_path,existing)
+        updated=self._flag_stage(s)
+        ids=[fingerprint([i,r]) for i,r in enumerate(updated["flags"])]
+        identity=fingerprint([run,p["baseline"],ids])
+        if old_review.path.exists():
+            shutil.copy2(old_review.path,old_review.path.with_name("flag_review-before-manual-"+secrets.token_hex(5)+".json"))
+        _write_json_atomic(old_review.path,dict(old_review.payload,identity=identity,version=old_review.payload["version"]+1,dirty=False))
+        saved=s["stage_dir"]/"file_review.json"
+        if saved.exists():
+            saved.rename(saved.with_name("file_review-before-manual-"+secrets.token_hex(5)+".json"))
+        # Preserve the previous file choices as an unsaved draft, but do not
+        # permit approval on the old evidence. Defer the newly disputed file.
+        choices={f["Source File"]:{"accept":bool(f["Accept Update?"]) and f["Source File"]!=source_file,"note":f.get("Owner Note","")} for f in p["files"]}
+        _write_json_atomic(s["stage_dir"]/"web_draft.json",{"run":run,"baseline":p["baseline"],"version":p["draft_version"]+1,"dirty":True,"choices":choices})
         _append_log(self.state,{"event":"MANUAL_EXTRACTION_ISSUE_ADDED","at":utc_now(),"run_id":run,"issue_id":issue_id,"source_file":source_file})
         return entry
     def draft_choices(self,body,dirty=True):
@@ -723,8 +761,14 @@ class App:
                 raise ValueError("Source or configuration changed; rescan before approval.") from exc
         # Conservative candidate: no override and no unresolved non-routine flag approval.
         routine={"SOURCE_NEW","SOURCE_CHANGED","PARSER_VERSION_CHANGED","CONFIG_CHANGED","CACHE_MISSING","SOURCE_REMOVED"}
-        if any(f["Flag Code"] not in routine or f.get("User Decision") in ("HOLD FOR REVIEW","NEEDS SOURCE CORRECTION","NEEDS PARSER/MAPPING FIX") for f in p["flags"]):
-            raise ValueError("Unresolved flags require correction; candidate does not provide override.")
+        choices=validated_review(self.state,p["run"],required=True).get("choices",{})
+        for f in p["flags"]:
+            if f["Flag Code"] not in routine or f.get("User Decision") in ("HOLD FOR REVIEW","NEEDS SOURCE CORRECTION","NEEDS PARSER/MAPPING FIX"):
+                source=f.get("Source File","")
+                # Only source-scoped non-routine evidence can be deferred.
+                # Core non-overridable conflict checks remain unchanged.
+                if not source or source not in choices or choices[source]["accept"]:
+                    raise ValueError("Unresolved flags require correction or deferral of the affected file; no override.")
         # Classifications are part of the approval boundary, not a mutable export overlay.
         stage=load_latest_stage(self.state)
         stage_dir=stage["stage_dir"]
@@ -970,8 +1014,8 @@ class App:
     def flag_review(self,body):
         self.idle();p=self.proposal()
         if not p["run"] or p["run"]!=body.get("run"):raise ValueError("Proposal changed")
-        stage=load_latest_stage(self.state)
-        return FlagReview(stage,build_flag_rows(stage),p["baseline"])
+        stage=self._flag_stage(load_latest_stage(self.state))
+        return FlagReview(stage,self._flag_rows(stage),p["baseline"])
     def edit_flags(self,body,save):
         review=self.flag_review(body)
         result=review.edit(body,save)
