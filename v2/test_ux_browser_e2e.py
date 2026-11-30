@@ -118,7 +118,7 @@ class UxBrowserE2ETests(unittest.TestCase):
                     page.get_by_placeholder("Assigned value").fill("Smoke Type")
                     page.get_by_role("button",name="Preview rule matches",exact=True).click()
                     expect(page.get_by_text("Counts include overlaps before priority or manual assignment.",exact=True)).to_be_visible()
-                    expect(page.locator("table").filter(has=page.get_by_role("columnheader",name="Matches",exact=True)).locator("tbody tr").first.locator("td").nth(4)).to_have_text("1")
+                    expect(page.locator("[data-rule-match-index=\"0\"]")).to_have_text("1")
                     page.get_by_role("button", name="Next →", exact=True).click()
                     page.get_by_role("button", name="Next →", exact=True).click()
                     page.get_by_role("button", name="Run Live Preview", exact=True).click()
