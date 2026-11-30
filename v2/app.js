@@ -1294,10 +1294,20 @@ async function renderHistory(s, seq) {
   if (seq !== sequence) return;
   const c = card("Update and approval history (" + rows.length + ")");
   if (rows.length && window.NmdcGrid) {
-    const host = el("div");
+    const allRows=rows.map((r,i)=>({...r,_rowId:"h-"+i}));
+    const controls=toolbar(c), host=el("div");
+    const operation=select([["","All operations"],...Array.from(new Set(rows.map(r=>r.operation))).sort().map(x=>[x,x])],"",()=>applyHistoryFilters());
+    const stateFilter=select([["","All statuses"],...Array.from(new Set(rows.map(r=>r.status))).sort().map(x=>[x,x])],"",()=>applyHistoryFilters());
+    operation.setAttribute("aria-label","History operation filter");
+    stateFilter.setAttribute("aria-label","History status filter");
+    const from=el("input"),to=el("input");from.type="date";to.type="date";
+    from.setAttribute("aria-label","History from date");to.setAttribute("aria-label","History to date");
+    from.onchange=to.onchange=()=>applyHistoryFilters();
+    const count=el("span",rows.length+" matching operations","muted");
+    controls.append(operation,stateFilter,el("span","From"),from,el("span","To"),to,button("Clear history filters",()=>{operation.value=stateFilter.value=from.value=to.value="";applyHistoryFilters();}),count);
     c.append(host);
-    window.NmdcGrid.create(host, {
-      rows: rows.map((r, i) => ({ ...r, _rowId: "h-" + i })),
+    const grid=window.NmdcGrid.create(host, {
+      rows: allRows,
       rowId: r => r._rowId,selectable:false,reorderable:true,
       columns: [
         { key: "at", label: "Date / Time" },
@@ -1324,6 +1334,18 @@ async function renderHistory(s, seq) {
         }
       },
     });
+    function applyHistoryFilters(){
+      if(from.value&&to.value&&from.value>to.value){notice("History end date must not precede its start date.");return;}
+      const filtered=allRows.filter(r=>{
+        if(operation.value&&r.operation!==operation.value)return false;
+        if(stateFilter.value&&r.status!==stateFilter.value)return false;
+        if(!from.value&&!to.value)return true;
+        const match=String(r.at||"").match(/^\d{4}-\d{2}-\d{2}/);
+        if(!match)return false;
+        const day=match[0];return (!from.value||day>=from.value)&&(!to.value||day<=to.value);
+      });
+      grid.setRows(filtered);count.textContent=filtered.length+" matching operations";
+    }
   } else {
     table(c, rows, rows.length ? Object.keys(rows[0]) : ["operation", "ref", "status"]);
   }
