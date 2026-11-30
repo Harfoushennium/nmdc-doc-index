@@ -7,6 +7,7 @@ from nmdc_profiler.source_access import install_resilient_source_access
 from nmdc_profiler.layout_compat import install_layout_compatibility
 from v2.launcher import App, filter_rows, apply_filters, ordered_fields
 from v2.unchanged import check,build_identity
+from v2.recovery import assert_workspace_paths
 
 def hashes(root):
     return {p.relative_to(root).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in root.rglob("*") if p.is_file() and p.suffix.lower() in (".xlsx",".xlsm") and not p.name.startswith("~$")}
@@ -26,7 +27,7 @@ def coverage_parity(serial_stage,parallel_stage,serial_config,parallel_config):
     assert load(serial_stage,"stage_config_hashes.json")==load(parallel_stage,"stage_config_hashes.json"),"Coverage configuration bytes differ"
     manifests=[load(stage,"manifest.json") for stage in (serial_stage,parallel_stage)]
     fingerprints=[config_fingerprint(config) for config in (serial_config,parallel_config)]
-    assert [m["config_fingerprint"] for m in manifests]==fingerprints,"Coverage provenance fingerprint mismatch"
+    assert [m["config_fingerprint"] for m in manifests]==fingerprints,("Coverage provenance fingerprint mismatch",[m["config_fingerprint"] for m in manifests],fingerprints,[str(serial_config),str(parallel_config)])
     assert manifests[0]["parser_version"]==manifests[1]["parser_version"]
     assert manifests[0]["active_source_roots"]==manifests[1]["active_source_roots"]
     assert {f["relative_path"]:f["sha256"] for f in manifests[0]["files"]}=={f["relative_path"]:f["sha256"] for f in manifests[1]["files"]}
@@ -88,7 +89,7 @@ def main(exe,data,*,corpus):
             parallel_stage=workspace/"state"/"staging"/parallel["run_id"]
             actual=signature(parallel_stage)
             assert expected==actual,("Serial/parallel stage output mismatch", [k for k in expected if expected[k]!=actual[k]])
-            coverage_parity(serial_stage,parallel_stage,root/"serial"/"config",workspace/"config")
+            coverage_parity(serial_stage,parallel_stage,serial.config,assert_workspace_paths(workspace)/"config")
             assert parallel["phase_times"]["extraction_workers"]>1
             if corpus:
                 # The real corpus is read-only evidence, NOT an authorization to
