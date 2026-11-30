@@ -1,0 +1,26 @@
+name: Mockup REV03 isolated browser QA
+on:
+  push:
+    branches: ['review/mockup-reconciliation-rev03']
+permissions:
+  contents: read
+jobs:
+  mockup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright openpyxl
+      - run: python -m playwright install --with-deps chromium
+      - run: python docs/qa/ui-rebuild-approved/mockups/REV03/browser_qa.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: NMDC-Mockup-REV03-review
+          path: |
+            docs/qa/ui-rebuild-approved/mockups/REV03/NMDC_Interactive_Mockup_REV03.html
+            docs/qa/ui-rebuild-approved/mockups/REV03/NMDC_Interactive_Mockup_REV03.zip
+            docs/qa/ui-rebuild-approved/mockups/REV03/qa
