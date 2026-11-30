@@ -66,9 +66,10 @@ class UxBrowserE2ETests(unittest.TestCase):
                     # 1. Dashboard + source root grid + workflow mode + collapsible sidebar + Help/Report Issue modal
                     expect(page.locator("#title")).to_have_text("Dashboard")
                     expect(page.get_by_text("AVAILABLE", exact=True)).to_be_visible()
-                    page.get_by_role("button", name="New Search (fresh source selection)", exact=True).click()
+                    # No approved index exists until this proposal is accepted.
+                    # Update mode must be inaccessible rather than silently fail.
+                    expect(page.get_by_role("button",name="Update Existing Index (incremental from approved snapshot)",exact=True)).to_be_disabled()
                     expect(page.get_by_text("New Search mode active", exact=False)).to_be_visible()
-                    page.get_by_role("button", name="Update Existing Index (incremental from approved snapshot)", exact=True).click()
                     page.locator("#toggle-sidebar").click()
                     expect(page.locator("body")).to_have_class("sidebar-collapsed")
                     page.locator("#toggle-sidebar").click()
@@ -106,6 +107,13 @@ class UxBrowserE2ETests(unittest.TestCase):
                     expect(page.get_by_role("button", name="Approve saved choices", exact=True)).to_be_enabled()
                     page.get_by_role("button", name="Approve saved choices", exact=True).click()
                     expect(page.get_by_text("No pending proposal", exact=True)).to_be_visible()
+                    page.locator("nav").get_by_role("button",name="Dashboard",exact=True).click()
+                    update=page.get_by_role("button",name="Update Existing Index (incremental from approved snapshot)",exact=True)
+                    expect(update).to_be_enabled()
+                    page.get_by_role("button",name="New Search (fresh source selection)",exact=True).click()
+                    expect(page.get_by_text("New Search mode active",exact=False)).to_be_visible()
+                    update.click()
+                    expect(page.get_by_text("Update Existing Index mode active",exact=False)).to_be_visible()
 
                     # 4. Classification Studio 6-stage wizard + Custom Fields
                     page.locator("nav").get_by_role("button", name="Classification", exact=True).click()
