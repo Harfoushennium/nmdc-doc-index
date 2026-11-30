@@ -164,9 +164,9 @@ def preview_support_report(app, body):
     diagnostics.pop("checked_at", None)
     for check in diagnostics["checks"]:
         check["detail"] = redact_sensitive_text(str(check.get("detail", "")))
+    payload["retry_target"]=_retry_target(app,body)
     payload["diagnostics"] = diagnostics
-    # The report deliberately omits live free-storage readings from its consent
-    # token; the exact preview is sent back, signed, and written unchanged.
+    # Omit volatile free-space measurements from the consent preview.
     payload["diagnostics"]["checks"] = [c for c in diagnostics["checks"] if c.get("id") != "storage"]
     payload["privacy"] = "No source workbook or document row is attached automatically. Inspect paths and text before sharing."
     raw = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()
