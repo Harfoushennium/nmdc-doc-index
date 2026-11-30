@@ -492,20 +492,21 @@ def _write_document_explorer_sheet(
     index_rows: list[dict[str, Any]],
     index_fields: list[str],
     *,
+    revision_rows: list[dict[str, Any]], revision_fields: list[str],
+    transaction_rows: list[dict[str, Any]], transaction_fields: list[str],
     header_fmt: Any,
 ) -> None:
     ws = book.add_worksheet("DOCUMENT EXPLORER")
     ws.write_string(0, 0, "NMDC Document Explorer (Macro-Free)", header_fmt)
     ws.write_string(1, 0, "Selected Document Key")
-    default_key = index_rows[0]["Global_Document_Key"] if index_rows else ""
+    selector_rows,selector_fields,selector_sheet = (index_rows,index_fields,"INDEX") if index_rows else (transaction_rows,transaction_fields,"TRANSACTION HISTORY")
+    default_key = selector_rows[0]["Global_Document_Key"] if selector_rows else ""
     ws.write_string(1, 1, str(default_key))
-    if index_rows:
-        key_col = index_fields.index("Global_Document_Key")
+    if selector_rows:
+        key_col = selector_fields.index("Global_Document_Key")
         col_letter = xlsxwriter.utility.xl_col_to_name(key_col)
-        ws.data_validation("B2", {
-            "validate": "list",
-            "source": f"=INDEX!${col_letter}$2:${col_letter}${len(index_rows) + 1}",
-        })
+        book.define_name("NMDC_DOCUMENT_KEYS",f"='{selector_sheet}'!${col_letter}$2:${col_letter}${len(selector_rows) + 1}")
+        ws.data_validation("B2", {"validate":"list","source":"=NMDC_DOCUMENT_KEYS"})
     ws.write_string(3, 0, "Field", header_fmt)
     ws.write_string(3, 1, "Live Lookup Formula", header_fmt)
     ws.write_string(3, 2, "Snapshot Fallback Value", header_fmt)
@@ -524,11 +525,30 @@ def _write_document_explorer_sheet(
                 _clean_text(first_row.get(field, "")),
             )
         ws.write_string(offset, 2, _clean_text(first_row.get(field, "")))
-    # Macro-free navigation to the full history tables. Filter the stable
-    # document key in each table; selection is not falsely claimed to filter it.
-    ws.write_string(13, 0, "Use the selected document key in the history table filters.")
+    # Separate horizontal spill areas avoid collisions between variable history
+    # lengths. Source tables remain the authoritative hyperlink/date views.
+    ws.write_string(13,0,"Microsoft 365: choose a document key in B2 to filter both histories below.")
     ws.write_url(14, 0, "internal:'REVISION HISTORY'!A1", string="Open revision history")
     ws.write_url(15, 0, "internal:'TRANSACTION HISTORY'!A1", string="Open transaction history")
+    ws.write_string(16,0,"Fallback: filter the Global_Document_Key column in the linked native tables. Links and date formats remain there.")
+    def filtered_history(title,rows,fields,start_col):
+        start_row=19
+        ws.write_string(start_row-2,start_col,title,header_fmt)
+        for i,field in enumerate(fields):ws.write_string(start_row-1,start_col+i,field,header_fmt)
+        if not rows:
+            ws.write_string(start_row,start_col,"No history in this workbook part");return
+        last=xlsxwriter.utility.xl_col_to_name(len(fields)-1)
+        key=xlsxwriter.utility.xl_col_to_name(fields.index("Global_Document_Key"))
+        rng=f"'{title}'!$A$2:${last}${len(rows)+1}"
+        keys=f"'{title}'!${key}$2:${key}${len(rows)+1}"
+        formula=f'=IF(COUNTIF({keys},$B$2)>{MAX_EXCEL_ROWS-start_row},"Use native table filter for this large history",FILTER(IF({rng}="","",{rng}),{keys}=$B$2,"No matching history"))'
+        ws.write_dynamic_array_formula(start_row,start_col,start_row,start_col,formula,None,"Recalculate in Microsoft 365; native table fallback above.")
+        ws.set_column(start_col,start_col+len(fields)-1,18)
+    if len(revision_fields)+len(transaction_fields)+2<=MAX_EXCEL_COLS:
+        filtered_history("REVISION HISTORY",revision_rows,revision_fields,0)
+        filtered_history("TRANSACTION HISTORY",transaction_rows,transaction_fields,len(revision_fields)+2)
+    else:
+        ws.write_string(18,0,"Combined history exceeds worksheet width; use the native table links above.")
     ws.freeze_panes(4, 0)
     ws.set_column(0, 2, 28)
 
@@ -595,6 +615,8 @@ def build_multisheet_workbook(
                 book,
                 datasets["index_rows"],
                 datasets["index_fields"],
+                revision_rows=datasets["revision_rows"],revision_fields=datasets["revision_fields"],
+                transaction_rows=datasets["transaction_rows"],transaction_fields=datasets["transaction_fields"],
                 header_fmt=header_fmt,
             )
     return out.getvalue()
