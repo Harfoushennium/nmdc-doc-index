@@ -112,7 +112,8 @@ def _formula_hyperlink_target(formula: str) -> str:
 
 def read_sheet_model(path: Path, root: Path, sheet_name: str) -> SheetModel:
     relative = path.resolve().relative_to(root.resolve()).as_posix()
-    parts = relative.split("/")
+    from .source_scope import unqualified_parts
+    parts = unqualified_parts(relative.split("/"))
     if parts and parts[0].upper() == "DATA" and len(parts) > 1:
         family = parts[1].upper()
     elif parts and parts[0].upper() in {"METHODS", "TECH"}:
