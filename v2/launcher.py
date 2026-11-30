@@ -257,7 +257,7 @@ class App:
         value=pick_path(body,"Select NMDC DATA folder",allow_tk=not self.native_host)
         if not value: return self.settings
         previous=self.settings.get("data_dir")
-        if previous and Path(previous).resolve()!=Path(value).resolve() and (self.state/"approved"/"current.json").exists():
+        if previous and Path(previous).resolve()!=Path(value).resolve() and (self.state/"approved"/"current.json").exists() and self.settings.get("workflow_mode")!="new":
             raise ValueError("Existing approved data belongs to another source. Use an isolated workspace.")
         self.settings["data_dir"]=value
         try:self.source()
@@ -265,7 +265,10 @@ class App:
             if previous: self.settings["data_dir"]=previous
             else:self.settings.pop("data_dir",None)
             raise
-        if not previous or Path(previous).resolve()!=Path(value).resolve():self.settings["requires_rescan"]=True
+        if not previous or Path(previous).resolve()!=Path(value).resolve():
+            self.settings["requires_rescan"]=True
+            if "source_roots" in self.settings:
+                self.settings["source_roots"]=[{"id":source_roots._root_id(str(self.source())),"path":str(self.source()),"enabled":True,"note":""}]
         self.save_settings(); return self.settings
     def require_clean_review(self):
         run=read_json(self.state/'staging'/'latest.json',{}).get('run_id','')
@@ -279,8 +282,8 @@ class App:
         # runtime cannot yet stage it safely. Preserve the existing index.
         if sum(bool(r.get("enabled")) for r in self.list_source_roots()) > 1:
             raise ValueError("Multiple enabled source folders are not yet supported by the extraction engine. Do not scan until multi-root staging is implemented.")
-        if self.settings.get("workflow_mode") == "new" and self.approved().get("run_id"):
-            raise ValueError("New Search requires a separate empty workspace when an approved index exists. Use Update Existing Index or an isolated workspace.")
+        if self.settings.get("workflow_mode") == "new":
+            return
         prior_root = self.approved().get("manifest", {}).get("data_dir", "")
         selected = self.settings.get("data_dir", "")
         if prior_root and selected and Path(prior_root).resolve() != Path(selected).resolve():
@@ -292,6 +295,8 @@ class App:
         self.idle(); self.require_clean_review(); self.require_supported_scan_scope()
         self.cancel.clear()
         studio_at_start=self.classification_studio_config()
+        new_search=self.settings.get("workflow_mode")=="new"
+        full=bool(full or new_search)
         was_dirty=bool(self.settings.get("requires_rescan")) or studio_at_start!=self.approved_studio_config()
         self.settings["requires_rescan"]=True;self.save_settings()
         try:src=self.source()
@@ -327,7 +332,7 @@ class App:
                         if before!=proof_state["after"]:
                             proof_state["requires_rescan"]=True
                         return summary
-                    result=stage_runtime_update(data_dir=src,state_dir=self.state,config_dir=self.config,full_rescan=full,reuse_raw_profiles=True,checkpoint=checkpoint,verify_source_content=True,extraction_workers=min(4,os.cpu_count() or 1),finalize_stage=pre_publish)
+                    result=stage_runtime_update(data_dir=src,state_dir=self.state,config_dir=self.config,full_rescan=full,reuse_raw_profiles=True,checkpoint=checkpoint,verify_source_content=True,extraction_workers=min(4,os.cpu_count() or 1),finalize_stage=pre_publish,new_search=new_search)
                     result["input_proof"]=proof_state["input_proof"]
                     if proof_state["requires_rescan"]:
                         result["requires_rescan"]=True
@@ -436,24 +441,40 @@ class App:
         self.save_settings()
         return {"roots":roots,"settings":self.settings}
     def set_workflow_mode(self,body):
-        self.idle()
+        self.idle();self.require_clean_review()
         mode=str(body.get("mode","")).strip().lower()
         if mode not in ("new","update"):raise ValueError("Workflow mode must be 'new' or 'update'.")
-        if mode=="update" and not self.approved()["run_id"]:
+        approved=self.approved()
+        if mode=="update" and not approved["run_id"]:
             raise ValueError("No approved index exists yet; start a New Search or import a legacy workspace first.")
+        previous=self.settings.get("workflow_mode","update" if approved["run_id"] else "")
+        if mode!=previous:
+            if self.proposal().get("run"):
+                raise ValueError("Resolve or reject the current proposal before switching search mode.")
+            keys=("data_dir","source_roots","source_roots_undo")
+            if mode=="new" and approved["run_id"]:
+                # Retain the old source selection so cancellation can return to
+                # the approved index without mixing source namespaces.
+                self.settings["new_search_previous_sources"]={k:self.settings[k] for k in keys if k in self.settings}
+            elif mode=="update" and previous=="new":
+                old=self.settings.pop("new_search_previous_sources",None)
+                if old is not None:
+                    for k in keys:self.settings.pop(k,None)
+                    self.settings.update(old)
+            self.settings["requires_rescan"]=True
         self.settings["workflow_mode"]=mode
         self.save_settings()
         return {"workflow_mode":mode,"settings":self.settings}
     def discover_files(self):
         self.idle()
         roots=self.list_source_roots()
-        approved=self.approved()["records"]
+        approved=[] if self.settings.get("workflow_mode")=="new" else self.approved()["records"]
         excl={k:{"excluded":True,"note":v.get("Owner_Note") or v.get("Reason","")} for k,v in read_source_exclusions(self.config/"source_exclusions.csv").items()}
         return extraction_coverage.discover_sources(roots,approved,excl)
     def coverage_report(self):
         self.idle()
         roots=self.list_source_roots()
-        records=self.approved()["records"]
+        records=[] if self.settings.get("workflow_mode")=="new" else self.approved()["records"]
         latest=load_latest_stage(self.state)
         if latest.get("run_id") and latest.get("decision",{}).get("decision","") not in ("APPROVED","REJECTED"):
             staged_jsonl=latest["stage_dir"]/"records.jsonl"
@@ -479,7 +500,7 @@ class App:
         stage=load_latest_stage(self.state)
         if stage.get("run_id") and stage.get("decision",{}).get("decision","") not in ("APPROVED","REJECTED"):
             return build_document_rows(stage["records"])
-        return build_document_rows(self.approved()["records"])
+        return [] if self.settings.get("workflow_mode")=="new" else build_document_rows(self.approved()["records"])
     def save_classification_studio(self,body):
         self.idle(); self.require_clean_review()
         saved=classification_studio.save_studio(self.config,body)
@@ -711,7 +732,8 @@ class App:
         p=self.proposal()
         if run!=p['run'] or source not in {f['Source File'] for f in p['files']}:raise ValueError('Unknown or replaced file proposal')
         stage=load_latest_stage(self.state)
-        before,_=_index_records([r for r in self.approved()['records'] if r.get('Source File')==source],'approved')
+        old=[] if stage["summary"].get("mode")=="NEW_SEARCH" else self.approved()["records"]
+        before,_=_index_records([r for r in old if r.get('Source File')==source],'approved')
         after,_=_index_records([r for r in stage['records'] if r.get('Source File')==source],'staged')
         changed=[]
         for key in sorted(set(before)|set(after)):
@@ -736,6 +758,9 @@ class App:
         if self.settings.get("requires_rescan"): raise ValueError("Configuration or source state changed; rescan before approval.")
         if self.settings.get("data_dir"):self.source()
         if not p["run"] or body.get("run")!=p["run"]: raise ValueError("Proposal changed")
+        fresh=p["summary"].get("mode")=="NEW_SEARCH"
+        if self.approved().get("run_id") and fresh!=(self.settings.get("workflow_mode")=="new"):
+            raise ValueError("Search mode changed; stage a new proposal before approval.")
         if require_versions:self.require_review_versions(body,p)
         if not p["saved"]:raise ValueError("Save all file choices before approval.")
         if p["flag_dirty"]:raise ValueError("Save flag decisions before approval.")
@@ -776,7 +801,7 @@ class App:
         if pinned!=self.classification_studio_config():
             raise ValueError("Classification configuration changed; restage before approval.")
         review=validated_review(self.state,p["run"],required=True)
-        if pinned!=self.approved_studio_config() and any(not c["accept"] for c in review.get("choices",{}).values()):
+        if not fresh and pinned!=self.approved_studio_config() and any(not c["accept"] for c in review.get("choices",{}).values()):
             raise ValueError("Classification configuration changed with deferred contributions; resolve or retain the previous configuration before approval.")
         if pinned.get("fields"):
             _,_,merged=merge_deferred_files(self.state,stage_dir,review)
@@ -789,6 +814,7 @@ class App:
         result=approve_stage(self.state,p["run"],require_file_review=True,allow_conflicts=False,review_removals=True)
         if self.settings.get("workflow_mode")=="new":
             self.settings["workflow_mode"]="update"
+            self.settings.pop("new_search_previous_sources",None)
             self.save_settings()
         self.invalidate()
         try:self.prepare_views()
