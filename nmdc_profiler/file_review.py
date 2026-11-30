@@ -55,6 +55,8 @@ def _baseline(state_dir: Path, stage: Path) -> str:
         paths.append(stage / "summary.json")
     if (stage / "classification_studio.json").is_file():
         paths.append(stage / "classification_studio.json")
+    if (stage/"custom_fields.json").is_file():
+        paths.append(stage/"custom_fields.json")
     if (stage/"coverage-evidence.json").is_file():
         paths.extend([stage/"coverage-evidence.json",stage/"flags.json"])
     for path in paths:
