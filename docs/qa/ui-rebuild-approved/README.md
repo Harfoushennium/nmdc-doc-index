@@ -15,3 +15,18 @@ Governing written contract: [RC-NMDC-UX-001 v1.0](https://github.com/Harfoushenn
 
 ## Implementation and acceptance
 Rebuild presentation by screen; retain API contracts, deterministic extraction, approval/backup boundaries, versioning, source protections, tests, and DATA. Do not invent a new visual baseline. Every screen needs original asset identity, comparable viewport and scenario, current/after screenshot from the actual package, marked discrepancies, verified controls and keyboard flow, exact SHA/package hash and independent review. No claim of pixel match without images; no claim of functional acceptance based on source inspection. Keep owner-device UAT deferred while executing independent work. No release/merge/closure without governing acceptance.
+
+## Original conversation recovery — 2026-11-30
+Conversation-history retrieval identifies the original November 29 Review UX Fixes prototypes as embedded interactive HTML/JavaScript rather than ordinary image attachments. The following original output references were recovered as indexed summaries (UTC):
+- 15:52:49 REV04 combined Home: persistent left sidebar, side-by-side New Search/Update, existing index card, Open Excel and classification overview.
+- 15:57:15 REV05 sidebar and business-focused statistics; later contract supersedes separate Sources navigation.
+- 15:59:28 REV06 guided flow and remembered sources; later contract supersedes separate New Search navigation.
+- 16:34:18 REV15 workbook inclusion/exclusion, visual classification hierarchy, Dashboard → Files → Classification → Review → Results.
+- 17:37:35 REV23 staged Classification Studio, seven methods, visual grouping and bulk assignment.
+- 17:45:50 REV24 compact multi-keyword rules editor, any/all/none and advanced conditions.
+- 18:11:15 REV25 Review/Approval workspace.
+- 18:27:42 REV28 latest INDEX, separate REVISION HISTORY/TRANSACTION HISTORY and optional DOCUMENT EXPLORER; capacity partitioning.
+- 18:51:06 REV29 Excel delivery/update.
+- 18:56:01 REV31 compact tabular History; REV32 AI support and maintenance (sequence identified in indexed summary).
+
+These are summaries of original messages, not recovered HTML, source files, visual images or exact message links. Direct request for raw REV23–24 code returned no matching conversation; prior file searches did not find the prototypes; browser access unavailable in current context. No original visual comparison claimed. Continue reference recovery via authorized access to the original conversation; save original prototype source/assets with hashes and map to governing revisions before exact visual implementation. Do not overwrite the approved reference with a reconstructed design. Written contract remains usable for independently executable unambiguous corrections.
