@@ -4,7 +4,7 @@ import hashlib, json, math, os, shutil, threading, time, uuid, zlib
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED, BadZipFile
 
-AREAS=("state/approved","state/staging","state/cache","state/logs","state/user_flags","state/custom-fields.json","state/derived/custom-fields.json","config","config-history","settings.json","custom-fields.json","derived/custom-fields.json","migration-evidence","migration-manifest.json")
+AREAS=("state/approved","state/staging","state/cache","state/logs","state/user_flags","state/support","state/custom-fields.json","state/derived/custom-fields.json","config","config-history","settings.json","custom-fields.json","derived/custom-fields.json","migration-evidence","migration-manifest.json")
 MAX_FILES=100_000
 MAX_FILE_BYTES=512*1024**2
 MAX_TOTAL_BYTES=2*1024**3
