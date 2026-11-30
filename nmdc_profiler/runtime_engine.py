@@ -307,7 +307,10 @@ def stage_runtime_update(
     verify_source_content: bool = False,
     extraction_workers: int = 1,
     finalize_stage=None,
+    new_search: bool = False,
 ) -> Dict[str, Any]:
+    if new_search:
+        full_rescan = True
     phase_times={}
     original_data_dir = Path(data_dir).resolve()
     state_dir = Path(state_dir).resolve()
@@ -374,6 +377,7 @@ def stage_runtime_update(
         post_process_flags=catalog.drain_processor_flags,
         checkpoint=checkpoint,
         finalize_stage=runtime_finalize,
+        new_search=new_search,
     )
     if full_rescan and extraction_workers>1 and len(catalog.work_items)>1:
         from .parallel_extract import FullScanPool
