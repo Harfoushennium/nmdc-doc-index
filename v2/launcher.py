@@ -1167,16 +1167,17 @@ class App:
         return result
     def history_entries(self, limit=500):
         raw=build_history_rows(self.state)[-limit:]
+        log=_read_jsonl(self.state/"logs"/"history.jsonl")[-limit:]
         enriched=[]
-        for row in raw:
+        for row,event in zip(raw,log):
             item=dict(row)
-            item.setdefault("at", item.get("Timestamp") or item.get("Time") or item.get("at") or "")
+            item.setdefault("at", item.get("Date/Time") or item.get("Timestamp") or item.get("Time") or "")
             item.setdefault("operation", item.get("Event") or item.get("event") or "EVENT")
-            item.setdefault("ref", item.get("Run ID") or item.get("Run") or item.get("run_id") or "")
-            item.setdefault("description", item.get("Summary") or item.get("Details") or item.get("operation") or "")
+            item.setdefault("ref", item.get("Run ID") or event.get("report_id") or event.get("request_sequence") or "")
+            item.setdefault("description", item.get("Note") or item.get("Summary") or item.get("Details") or item.get("operation") or "")
             item.setdefault("status", item.get("Decision") or item.get("Status") or "RECORDED")
             item.setdefault("snapshot_id", item.get("Run ID") or item.get("run_id") or "")
-            item.setdefault("historical_export_path", item.get("output_path") or "")
+            item.setdefault("historical_export_path", event.get("output_path") or "")
             enriched.append(item)
         return enriched
     def _load_snapshot_records(self, run_id):
