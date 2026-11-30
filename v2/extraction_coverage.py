@@ -139,7 +139,7 @@ def discover_sources(
             project, group = _infer_project_and_group(rel)
             modified, mod_src = _extract_core_modified(wb)
             read_status, read_reason = _inspect_readability(wb)
-            excl = exclusions.get(rel)
+            excl = exclusions.get(rel.casefold()) or exclusions.get(rel)
             status = "READY"
             reason = read_reason
             included = True
