@@ -116,7 +116,22 @@ class UxT08AiSupportTests(unittest.TestCase):
                             "Event Date":["Sent On"],"Event Reference":["Dispatch Ref"],"Event Status":["Client Decision"]},
                          "sheet_hints":["procedures"]}
                 cfg=app.config/"parser_profiles.json"
-                cfg.write_text(json.dumps({"profiles":[profile]}),encoding="utf-8")
+                flag=next(f for f in first["flags"] if "UNRECOGNIZED_LAYOUT" in f["Flag Code"])
+                request={"category":"extraction_issue","title":"Unrecognized layout","summary":"Repair synthetic layout","run":first["run"],"flag_id":flag["Flag ID"]}
+                preview=ai_support.preview_support_report(app,request)
+                report=ai_support.create_support_report(app,{**request,"preview_token":preview["token"]})
+                from nmdc_profiler.update_engine import DEFAULT_PARSER_VERSION
+                payload=json.dumps({"profiles":[profile]}).encode()
+                package=root/"repair.zip"
+                with zipfile.ZipFile(package,"w") as z:
+                    z.writestr("parser_profiles.json",payload)
+                    z.writestr("package-manifest.json",json.dumps({"schema":"nmdc-update-package-v1","kind":"parser-profile-config","target_parser_version":DEFAULT_PARSER_VERSION,"report_id":report["report_id"],"test_evidence":"Synthetic flat-register regression","files":{"parser_profiles.json":{"sha256":hashlib.sha256(payload).hexdigest(),"bytes":len(payload)}}}))
+                body={"path":str(package),"report_id":report["report_id"],"confirm":True,"expected_sha256":hashlib.sha256(package.read_bytes()).hexdigest()}
+                with self.assertRaises(ValueError):ai_support.apply_profile_update(app,{**body,"expected_sha256":"0"*64})
+                self.assertFalse(cfg.exists())
+                installed=ai_support.apply_profile_update(app,body)
+                self.assertEqual(installed["status"],"installed")
+                with self.assertRaises(ValueError):ai_support.verify_support_retry(app,{"report_id":report["report_id"]})
                 second=scan()
                 self.assertFalse(any("UNRECOGNIZED_LAYOUT" in f["Flag Code"] or f["Flag Code"]=="PARSER_ERROR" for f in second["flags"]),second["flags"])
                 from nmdc_profiler.excel_bridge import load_latest_stage
@@ -129,6 +144,9 @@ class UxT08AiSupportTests(unittest.TestCase):
                 self.assertTrue(all(r["Parser Profile ID"]=="flat-client-register" for r in rows))
                 self.assertIn("Retain this note",rows[0]["Row Metadata JSON"])
                 self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(),before)
+                closed=ai_support.verify_support_retry(app,{"report_id":report["report_id"]})
+                self.assertTrue(closed["retry_verified"])
+                self.assertEqual(closed["retry_evidence"]["events"],2)
                 app.save_choices(second);app.approve({"run":second["run"]})
                 self.assertEqual(len(app.approved()["records"]),2)
                 # Changed aliases must invalidate the existing extraction cache.
