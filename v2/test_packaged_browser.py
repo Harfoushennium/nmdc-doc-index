@@ -31,18 +31,24 @@ def verify_packaged_ui(exe):
 
 def test(exe):
     verify_packaged_ui(exe)
+    evidence=Path(os.environ.get("NMDC_UI_EVIDENCE_DIR","v2-packaged-ux-evidence")).resolve()
+    evidence.mkdir(parents=True,exist_ok=True)
+    manifest=json.loads((Path(exe).resolve().parent/"manifest.json").read_text(encoding="utf-8"))
+    (evidence/"build.json").write_text(json.dumps({"commit":manifest["commit"],"ui_asset_sha256":manifest["ui_asset_sha256"],"environment":"hosted Windows Edge browser; synthetic records; not physical WebView2 or owner acceptance"},indent=2),encoding="utf-8")
     with tempfile.TemporaryDirectory(prefix="nmdc-ui-") as tmp, tempfile.TemporaryDirectory(prefix="nmdc-reports-") as reports:
         root = Path(tmp); workspace = root / "workspace"; data = root / "DATA"; data.mkdir()
         (data / "register.xlsx").write_bytes(b"synthetic")
         app = App(workspace)
         try:
             app.settings["report_parent"] = reports; app.save_settings()
+            app.mutate_source_roots({"action":"add","selected_path":str(data)})
             stage_update(data_dir=data, state_dir=app.state, processor=lambda path, rel: [{
                 "Event_Key": "E-UI-1", "Global_Document_Key": "D-UI-1", "Revision_Key": "R-UI-1",
                 "Document No.": "UI-0001", "Document Title": "Synthetic browser smoke",
-                "Project No.": "0001", "Revision": "A", "Source File": rel, "Source Sheet": "Register",
+                "Project No.": "0001", "Source Family":"METHODS", "Revision": "A", "Source File": rel, "Source Sheet": "Register",
                 "Source Row": 2, "Source Cell": "A2", "Event Date": "2026-11-28"}],
                 initial_flags=[{"level": "REVIEW", "code": "SOURCE_NEW", "source": "register.xlsx", "source_sheet": "Register", "source_row": 2, "source_cell": "A2", "message": "Fixture source review"}])
+            app.settings["requires_rescan"]=False; app.save_settings()
         finally:
             app.lock.close()
 
@@ -56,21 +62,33 @@ def test(exe):
             url = line[line.index("http://"):].strip()
             with sync_playwright() as pw:
                 browser = pw.chromium.launch(channel="msedge", headless=True)
-                page = browser.new_page(accept_downloads=True)
+                page = browser.new_page(accept_downloads=True,viewport={"width":1440,"height":1000})
+                page_errors=[]
+                page.on("pageerror",lambda error:page_errors.append(str(error)))
+                def capture(name):
+                    page.screenshot(path=str(evidence/(name+".png")),full_page=True,animations="disabled")
                 page.on("dialog", lambda dialog: dialog.accept("Browser saved" if dialog.type == "prompt" else ""))
                 page.goto(url)
                 expect(page.locator("#title")).to_have_text("Dashboard")
                 expect(page.get_by_role("button",name="New Search (fresh source selection)",exact=True)).to_be_visible()
                 expect(page.get_by_role("button",name="Update Existing Index (incremental from approved snapshot)",exact=True)).to_be_visible()
+                capture("01-dashboard")
                 page.locator("#help-report").click()
                 expect(page.get_by_text("Optional reviewed evidence and GitHub references",exact=True)).to_be_visible()
+                page.get_by_text("Optional reviewed evidence and GitHub references",exact=True).click()
+                capture("02-support-report")
                 page.get_by_role("button",name="Cancel",exact=True).click()
+                page.locator("nav").get_by_role("button",name="Files",exact=True).click()
+                expect(page.locator("#title")).to_have_text("Files")
+                expect(page.get_by_text("register.xlsx",exact=False).first).to_be_visible()
+                capture("03-files")
 
                 page.locator("nav").get_by_role("button", name="Review", exact=True).click()
                 page.get_by_text("Inspect record differences", exact=True).click()
                 expect(page.get_by_text("1 changed records", exact=True)).to_be_visible()
                 page.get_by_text("ADDED · EVENT:E-UI-1", exact=True).click()
                 expect(page.get_by_text("Register · Row 2", exact=False)).to_be_visible()
+                capture("04-review-detail")
                 note = page.get_by_placeholder("Owner note")
                 expect(note).to_be_visible(); note.fill("Retained across reload")
                 expect(page.locator("#notice")).to_contain_text("Draft retained")
@@ -119,18 +137,33 @@ def test(exe):
                 page.locator("nav").get_by_role("button", name="Classification", exact=True).click()
                 page.get_by_role("button", name="+ Add Classification (6-stage wizard)", exact=True).click()
                 page.get_by_placeholder("Classification name").fill("Package UX regression")
+                capture("05-classification-define")
                 page.get_by_role("button",name="Next →",exact=True).click()
+                capture("06-classification-detection")
                 page.get_by_role("button",name="Next →",exact=True).click()
                 page.get_by_placeholder("Keywords (comma separated)").fill("Synthetic")
                 page.get_by_placeholder("Assigned value").fill("Smoke")
                 page.get_by_role("button",name="Preview rule matches",exact=True).click()
                 expect(page.get_by_text("Counts include overlaps before priority or manual assignment.",exact=True)).to_be_visible()
+                expect(page.locator("[data-rule-match-index=\"0\"]")).to_have_text("1")
+                capture("07-classification-rules")
                 page.get_by_role("button",name="Next →",exact=True).click()
+                capture("08-classification-requirements")
                 page.get_by_role("button",name="Next →",exact=True).click()
                 page.get_by_role("button",name="Run Live Preview",exact=True).click()
                 expect(page.get_by_text("Matched: 1 / 1",exact=False)).to_be_visible()
                 page.locator("select").filter(has=page.locator("option[value=hierarchy]")).select_option("hierarchy")
-                expect(page.get_by_label("Classification hierarchy")).to_be_visible()
+                tree=page.get_by_label("Classification hierarchy")
+                expect(tree).to_be_visible()
+                tree.locator("summary").first.click()
+                tree.get_by_role("button",name="View 1 documents",exact=True).first.click()
+                expect(page.get_by_text("1 of 1 documents",exact=True)).to_be_visible()
+                capture("09-classification-hierarchy")
+                page.locator("select").filter(has=page.locator("option[value=hierarchy]")).select_option("value")
+                expect(page.get_by_text("Drag selected documents to a value",exact=False)).to_be_visible()
+                capture("10-classification-values")
+                page.get_by_role("button",name="Next →",exact=True).click()
+                capture("11-classification-output")
                 page.get_by_role("button",name="Cancel Wizard",exact=True).click()
                 page.get_by_role("button", name="Rules & Mappings", exact=True).click()
                 rules = page.locator("table").first
@@ -167,7 +200,15 @@ def test(exe):
                 page.get_by_role("button", name="Save index view", exact=True).click()
                 expect(page.locator("#notice")).to_contain_text("Saved index view")
 
+                page.locator("nav").get_by_role("button",name="History",exact=True).click()
+                expect(page.locator("#title")).to_have_text("History")
+                expect(page.get_by_role("cell",name="APPROVED",exact=True).first).to_be_visible()
+                capture("12-history")
                 page.locator("nav").get_by_role("button", name="Settings", exact=True).click()
+                page.get_by_role("button",name="AI Support & Maintenance",exact=True).click()
+                expect(page.get_by_text("Environment Health Diagnostics",exact=False)).to_be_visible()
+                capture("13-support-centre")
+                page.get_by_role("button",name="General",exact=True).click()
                 appearance = page.locator(".card").filter(has=page.get_by_role("heading", name="Appearance", exact=True))
                 appearance.locator("select").first.select_option("dark")
                 expect(page.locator("body")).to_have_class("dark")
@@ -180,6 +221,7 @@ def test(exe):
                 expect(generate).to_be_disabled()
                 page.get_by_role("button", name="2. Preview selected output", exact=True).click()
                 expect(generate).to_be_enabled()
+                capture("14-excel-preview")
                 with page.expect_download() as ms_dl:
                     generate.click()
                 ms_path = root / "multisheet.xlsx"; ms_dl.value.save_as(ms_path)
@@ -194,6 +236,7 @@ def test(exe):
 
                 page.get_by_role("button", name="Exit application", exact=True).click()
                 expect(page.get_by_text("Application closed.", exact=True)).to_be_visible()
+                assert not page_errors,page_errors
                 browser.close()
             assert proc.wait(timeout=15) == 0
             print("Packaged browser interaction PASS: draft/reload/save/approve/index/multisheet-export/exit")
