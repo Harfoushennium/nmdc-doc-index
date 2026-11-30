@@ -122,7 +122,7 @@ class UxT06ExcelUpdaterTests(unittest.TestCase):
             # Until lossless workbook preservation is implemented, even a simple keyed
             # workbook must not be overwritten. Exercise the safe versioned-copy path.
             ds2 = excel_multisheet.normalize_multisheet_datasets(_make_events(order="reversed", include_doc3=False))
-            with self.assertRaisesRegex(ValueError, "In-place replacement is disabled"):
+            with self.assertRaisesRegex(ValueError, "Inspect and confirm"):
                 excel_updater.safe_update_workbook(target, ds2, target_fn=excel_target, backup_dir=backup_dir, mode="update")
             self.assertEqual(hashlib.sha256(target.read_bytes()).hexdigest(), orig_sha)
             res = excel_updater.safe_update_workbook(
@@ -150,6 +150,78 @@ class UxT06ExcelUpdaterTests(unittest.TestCase):
             self.assertEqual(mapped["P001|DOC-B"], ("Beta Approved Title", "Keep with Beta"))
             self.assertEqual(sheets["ARCHIVED_USER_NOTES"][1][1], "P001|DOC-ORPHAN")
             self.assertIn("Critical orphan note", str(sheets["ARCHIVED_USER_NOTES"][1][3]))
+
+
+    def test_compatible_patch_preserves_formula_style_table_and_unrelated_parts(self):
+        import xml.etree.ElementTree as ET
+        from v2 import workbook_patch
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);target=root/"index.xlsx"
+            ds=excel_multisheet.normalize_multisheet_datasets(_make_events())
+            _write_user_edited_workbook(target,ds)
+            # Add independent formula and formatting to an existing unrelated
+            # worksheet through the fixture generator, not the updater.
+            with zipfile.ZipFile(target) as z:
+                original={n:z.read(n) for n in z.namelist()}
+                note_part=workbook_patch._sheet_parts(z)["My Custom Notes"]
+                note=ET.fromstring(original[note_part])
+            data=note.find(workbook_patch.M+"sheetData")
+            row=ET.SubElement(data,workbook_patch.M+"row",{"r":"3"})
+            cell=ET.SubElement(row,workbook_patch.M+"c",{"r":"A3","s":"1"})
+            ET.SubElement(cell,workbook_patch.M+"f").text="1+2"
+            ET.SubElement(cell,workbook_patch.M+"v").text="3"
+            original[note_part]=workbook_patch._emit(note)
+            with zipfile.ZipFile(target,"w") as z:
+                for n,b in original.items():z.writestr(n,b)
+            before=target.read_bytes()
+            # Update title and change one actual hyperlink. Reverse incoming row
+            # order; user's remark must remain bound to the existing address.
+            events=_make_events(order="reversed")
+            events[1]["Document Link"]="https://example.invalid/a-updated.pdf"
+            after=excel_multisheet.normalize_multisheet_datasets(events)
+            plan=excel_updater.preview_workbook_update(target,after,target_fn=excel_target)
+            self.assertEqual(plan["status"],"COMPATIBLE_IN_PLACE",plan)
+            self.assertGreater(plan["changed_cells"],0)
+            self.assertEqual(target.read_bytes(),before)
+            result=excel_updater.safe_update_workbook(target,after,target_fn=excel_target,backup_dir=root/"backup",mode="update",expected_preview=plan["tokens"]["update"])
+            self.assertEqual(Path(result["backup_path"]).read_bytes(),before)
+            self.assertEqual(result["preservation"],"original_package_managed_table_patch")
+            with zipfile.ZipFile(target) as z:
+                self.assertEqual(z.read(note_part),original[note_part])
+                self.assertEqual(z.read("xl/styles.xml"),original["xl/styles.xml"])
+                for n,b in original.items():
+                    if n.startswith("xl/tables/"):self.assertEqual(z.read(n),b)
+                self.assertTrue(any(b"a-updated.pdf" in z.read(n) for n in z.namelist() if n.endswith(".rels")))
+            grid=excel_updater._read_ooxml_sheets(target)["INDEX"]
+            h=grid[0]
+            vals={r[h.index("Global_Document_Key")]:r for r in grid[1:]}
+            self.assertEqual(vals["P001|DOC-A"][h.index("Document Title")],"Alpha Approved Title")
+            self.assertEqual(vals["P001|DOC-A"][h.index("Owner Remark")],"Keep with Alpha")
+            self.assertEqual(vals["P001|DOC-B"][h.index("Owner Remark")],"Keep with Beta")
+            stable=excel_updater.preview_workbook_update(target,after,target_fn=excel_target)
+            self.assertEqual(stable["changed_cells"],0,stable)
+
+    def test_append_and_stale_preview_and_locked_replace(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);target=root/"index.xlsx"
+            _write_user_edited_workbook(target,excel_multisheet.normalize_multisheet_datasets(_make_events()))
+            ds=excel_multisheet.normalize_multisheet_datasets(_make_events(include_doc3=True))
+            before=target.read_bytes()
+            plan=excel_updater.preview_workbook_update(target,ds,target_fn=excel_target)
+            self.assertEqual(plan["status"],"COMPATIBLE_IN_PLACE",plan)
+            self.assertEqual(plan["counts"]["INDEX"]["added"],1)
+            with patch("v2.excel_updater.os.replace",side_effect=PermissionError("locked")):
+                with self.assertRaises(PermissionError):
+                    excel_updater.safe_update_workbook(target,ds,target_fn=excel_target,backup_dir=root/"backup",mode="update",expected_preview=plan["tokens"]["update"])
+            self.assertEqual(target.read_bytes(),before)
+            result=excel_updater.safe_update_workbook(target,ds,target_fn=excel_target,backup_dir=root/"backup",mode="update",expected_preview=plan["tokens"]["update"])
+            self.assertEqual(len(excel_updater._read_ooxml_sheets(target)["INDEX"]),4)
+            self.assertEqual(Path(result["backup_path"]).read_bytes(),before)
+            with self.assertRaisesRegex(ValueError,"Inspect and confirm"):
+                excel_updater.safe_update_workbook(target,ds,target_fn=excel_target,backup_dir=root/"backup",mode="update",expected_preview=plan["tokens"]["update"])
+            smaller=excel_multisheet.normalize_multisheet_datasets(_make_events())
+            self.assertEqual(excel_updater.preview_workbook_update(target,smaller,target_fn=excel_target)["status"],"VERSIONED_COPY_REQUIRED")
 
     def test_xlsm_blocks_in_place_and_allows_safe_versioned_copy(self):
         with tempfile.TemporaryDirectory() as tmp:
