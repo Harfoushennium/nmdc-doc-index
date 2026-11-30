@@ -173,6 +173,14 @@ def validate_studio(studio: dict) -> None:
         seen_headings.add(heading.casefold())
         if method not in DETECTION_METHODS:
             raise ValueError(f"Unsupported detection method: {method}")
+        if f.get("requirement","optional") not in ("optional","conditional","required"):
+            raise ValueError("Invalid classification requirement.")
+        if f.get("requirement")=="conditional" and not f.get("applicability_conditions"):
+            raise ValueError("Define conditions for a conditionally required field.")
+        if type(f.get("position",100)) is not int or f.get("position",100)<0:
+            raise ValueError("Excel column position must be a nonnegative integer.")
+        if method in ("search_list","combined","pattern") and not f.get("search_fields",["Document Title"]):
+            raise ValueError("Select at least one source field to search.")
         if method in ("search_list", "combined") and f.get("search_list_id") not in list_ids:
             raise ValueError(f"Unknown search_list_id for field '{name}'.")
         if method == "pattern":
@@ -236,7 +244,7 @@ def _eval_rule(row: dict, rule: dict) -> bool:
         return False
     logic = str(rule.get("logic") or "AND").upper()
     results = [_eval_condition(row, c) for c in conditions]
-    matched = all(results) if logic == "AND" else any(results)
+    matched = any(results) if logic == "OR" else all(results)
     if not matched:
         return False
     exclusions = rule.get("exclusions", [])
@@ -291,7 +299,8 @@ def _row_fingerprint(row: dict, field: dict, studio: dict) -> str:
     # and actual search-list content, not merely its stable ID.
     linked_list = next((sl for sl in studio.get("search_lists", [])
                         if sl.get("id") == field.get("search_list_id")), None)
-    payload = {"row": row, "field": field, "search_list": linked_list}
+    evaluated = {k:v for k,v in field.items() if k not in ("name","heading","position","include_excel","blank_display")}
+    payload = {"row": row, "field": evaluated, "search_list": linked_list}
     return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False,
                                      default=str).encode("utf-8")).hexdigest()
 
