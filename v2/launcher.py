@@ -541,10 +541,13 @@ class App:
         candidate=dict(studio,fields=[f for f in studio.get("fields",[]) if f.get("id")!=field.get("id")]+[field])
         classification_studio.validate_studio(candidate)
         rows=self.studio_preview_documents()
-        return classification_studio.evaluate_field(rows,field,candidate)
+        return classification_studio.evaluate_with_dependencies(rows,field,candidate)
     def import_classification_list(self,body):
         self.idle()
-        return classification_studio.import_search_list_text(str(body.get("text","")),str(body.get("id","")).strip() or "list-"+secrets.token_hex(4),str(body.get("name","")).strip() or "Imported List")
+        list_id=str(body.get("id","")).strip() or "list-"+secrets.token_hex(4)
+        name=str(body.get("name","")).strip() or "Imported List"
+        if "xlsx_base64" in body:return classification_studio.import_search_list_xlsx(body["xlsx_base64"],list_id,name,str(body.get("worksheet","")))
+        return classification_studio.import_search_list_text(str(body.get("text","")),list_id,name)
     def dashboard(self):
         self.idle()
         approved=self.approved()
@@ -1399,7 +1402,7 @@ def server_for(app):
                     if path=="/api/classification/studio":
                         st=app.classification_studio_config()
                         docs=app.studio_preview_documents()
-                        evals=[{k:v for k,v in classification_studio.evaluate_field(docs,f,st).items() if k!="rows"} for f in st.get("fields",[])]
+                        _,evals=classification_studio.enrich_documents(docs,st)
                         return self.send(200,{"studio":st,"summaries":evals,"document_count":len(docs)})
                     if path=="/api/review-details":return self.send(200,app.file_details(q.get("run",""),q.get("source",""),max(0,int(q.get("page","0")))))
                     if path=="/api/draft-history":return self.send(200,app.draft_history())
