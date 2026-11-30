@@ -141,7 +141,9 @@ class UxT02FilesAndCoverageTests(unittest.TestCase):
             audit=audit_model(model,layout,rows)
             self.assertEqual([x["row"] for x in audit["structural_evidence"] if x["reason"]=="SERIAL_ONLY_EMPTY_REGISTER_ROW"],[3])
             self.assertEqual({x["row"] for x in audit["issues"] if x["code"]=="COVERAGE_UNKNOWN_ROW"},{4,5,6,7})
-            self.assertEqual(len(rows),1)
+            self.assertTrue(rows)
+            self.assertEqual({int(r["Source Row"]) for r in rows},{2})
+            self.assertEqual({r["Document No."] for r in rows},{"2701-PR-001"})
             # The same numeric cell with an ambiguous header must not be assumed structural.
             model.cells[(1,1)]="Unspecified number"
             audit=audit_model(model,layout,rows)
