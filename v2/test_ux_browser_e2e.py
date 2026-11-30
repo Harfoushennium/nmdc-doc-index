@@ -117,7 +117,7 @@ class UxBrowserE2ETests(unittest.TestCase):
                     page.get_by_placeholder("Assigned value").fill("Smoke Type")
                     page.get_by_role("button", name="Next →", exact=True).click()
                     page.get_by_role("button", name="Next →", exact=True).click()
-                    page.get_by_role("button", name="Run Live Preview on Approved Documents", exact=True).click()
+                    page.get_by_role("button", name="Run Live Preview", exact=True).click()
                     expect(page.get_by_text("Matched: 1 / 1", exact=False)).to_be_visible()
                     page.get_by_role("button", name="Next →", exact=True).click()
                     page.get_by_role("button", name="Finish & Save Classification", exact=True).click()
