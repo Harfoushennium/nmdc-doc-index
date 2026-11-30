@@ -13,6 +13,7 @@ import xml.etree.ElementTree as ET
 from .extractor import OUTPUT_FIELDS, SentinelCase, _stable_key, extract_model, read_sheet_model
 from .ooxml import workbook_sheet_map
 from .rules import Rule
+from .parser_profiles import ParserProfile, adapt_flat_model
 
 
 @dataclass(frozen=True)
@@ -22,6 +23,7 @@ class FullWorkItem:
     worksheet: str
     project_number: str
     source_family: str
+    parser_profile: ParserProfile | None = None
 
 
 REVIEW_FIELDS = [
@@ -184,8 +186,14 @@ def run_full_extraction(
                 actual_sheet = resolve_sheet_name(source, item.worksheet)
                 model = read_sheet_model(source, root, actual_sheet)
                 case = SentinelCase(item.case_id, item.source_file, actual_sheet, "INCLUDE")
-                case_records, recon = extract_model(case, model, rules)
-            except (KeyError, OSError, zipfile.BadZipFile, ET.ParseError) as exc:
+                if item.parser_profile is not None:
+                    model, layout = adapt_flat_model(model,item.parser_profile)
+                    case_records,recon=extract_model(case,model,rules,layout_override=layout)
+                    recon["parser_profile_id"]=item.parser_profile.profile_id
+                    for record in case_records:record["Parser Profile ID"]=item.parser_profile.profile_id
+                else:
+                    case_records, recon = extract_model(case, model, rules)
+            except (KeyError, ValueError, OSError, zipfile.BadZipFile, ET.ParseError) as exc:
                 case_records = []
                 recon = {
                     "case_id": item.case_id,
