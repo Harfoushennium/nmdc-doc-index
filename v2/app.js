@@ -1172,7 +1172,8 @@ async function renderResults(s, seq) {
       const saved=await window.nmdcDesktopSaveDownload(blob,filename);
       if(saved.status==="cancelled"){notice("Export save cancelled. No file was written.");return;}
       if(saved.status!=="completed")throw Error(saved.error||"Export save failed.");
-      notice("Saved "+saved.filename+".");
+      notice("Saved "+saved.filename+"."+(saved.error?" "+saved.error:""));
+      if(saved.receipt){const actions=toolbar(planBox);if(filename.endsWith(".xlsx"))actions.append(button("Open Excel",()=>window.nmdcDesktopOpenDelivered(saved.receipt,"open")));actions.append(button("Show folder",()=>window.nmdcDesktopOpenDelivered(saved.receipt,"folder")));}
     },"primary");
     expCheck.onchange=clearPlan;download.disabled=true;
     profileBar.append(el("span","1. Select information"),profileSelect,button("Save profile",async()=>{
