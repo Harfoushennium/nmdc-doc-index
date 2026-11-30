@@ -11,9 +11,9 @@
     const canCheck = r => !opts.canCheck || opts.canCheck(r);
     const eligible = id => allRows.some((r,i) => rowId(r,i)===id && canCheck(r));
     let checked = new Set((opts.initialChecked || []).filter(eligible));
-    let highlighted = new Set();
-    let activeId = null;
-    let anchorIndex = -1;
+    let activeId = opts.initialActiveId ?? null;
+    let highlighted = new Set(activeId === null ? [] : [activeId]);
+    let anchorIndex = allRows.findIndex((r,i)=>rowId(r,i)===activeId);
     const undoStack = [];
 
     const root = document.createElement("div");
