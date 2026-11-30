@@ -76,8 +76,8 @@ class ReceivingGuardTests(unittest.TestCase):
                 app.approve({"run": first})
                 self.assertNotIn("Vessel Name", app.multisheet_datasets()["index_fields"])
                 app.set_workflow_mode({"mode": "new"})
-                with self.assertRaisesRegex(ValueError, "separate empty workspace"):
-                    app.start(False)
+                self.assertEqual(app.studio_preview_documents(), [])
+                self.assertEqual(app.approved()["run_id"], first)
                 app.set_workflow_mode({"mode": "update"})
 
                 config = default_studio_config()
@@ -109,6 +109,81 @@ class ReceivingGuardTests(unittest.TestCase):
             finally:
                 app.invalidate()
                 app.lock.close()
+
+    def test_new_search_actual_engine_isolated_and_deferral_does_not_inherit(self):
+        import time
+        import xlsxwriter
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            old, new = root / "OLD_DATA", root / "NEW_DATA"
+            def make_register(folder, filename, number, title):
+                (folder / "METHODS").mkdir(parents=True, exist_ok=True)
+                path = folder / "METHODS" / filename
+                with xlsxwriter.Workbook(str(path)) as wb:
+                    ws = wb.add_worksheet("Procedures")
+                    ws.write_row(0, 0, ["Document No.", "Document Title", "Revision", "Event Date"])
+                    ws.write_row(1, 0, [number, title, "01", "2026-01-10"])
+                return path
+
+            old_path = make_register(old, "2701_Methods_Register.xlsx", "2701-PR-001", "Old procedure")
+            new_path = make_register(new, "2701_Methods_Register.xlsx", "2701-PR-002", "New procedure")
+            other_path = make_register(new, "2702_Methods_Register.xlsx", "2702-PR-003", "Other procedure")
+            hashes = {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in (old_path, new_path, other_path)}
+            app = App(root / "workspace", native_host=True)
+
+            def scan():
+                app.start(False)
+                deadline = time.monotonic() + 30
+                while app.job["status"] == "running" and time.monotonic() < deadline:
+                    time.sleep(.05)
+                self.assertEqual(app.job["status"], "complete", app.job)
+                return app.proposal()
+
+            try:
+                app.select({"selected_path": str(old)})
+                first = scan()
+                app.save_choices(first)
+                app.approve({"run": first["run"]})
+                first_run = app.approved()["run_id"]
+                first_records = app.approved()["records"]
+                self.assertEqual({r["Document No."] for r in first_records}, {"2701-PR-001"})
+
+                app.set_workflow_mode({"mode": "new"})
+                app.select({"selected_path": str(new)})
+                self.assertEqual(app.studio_preview_documents(), [])
+                app.set_workflow_mode({"mode": "update"})
+                self.assertEqual(app.source(), old.resolve())
+                self.assertEqual(app.approved()["run_id"], first_run)
+
+                app.set_workflow_mode({"mode": "new"})
+                app.select({"selected_path": str(new)})
+                proposal = scan()
+                self.assertEqual(proposal["summary"]["mode"], "NEW_SEARCH")
+                self.assertEqual(proposal["summary"]["approved_base_run_id"], first_run)
+                self.assertEqual(proposal["summary"]["source_counts"]["REMOVED"], 0)
+                self.assertEqual(app.approved()["records"], first_records)
+                self.assertEqual({r["Change Type"] for r in proposal["files"]}, {"NEW"})
+                with self.assertRaisesRegex(ValueError, "Resolve or reject"):
+                    app.set_workflow_mode({"mode": "update"})
+
+                # A deferred file has the same relative path as the previous index.
+                for row in proposal["files"]:
+                    if row["Source File"].endswith("2701_Methods_Register.xlsx"):
+                        row["Accept Update?"] = False
+                        row["Owner Note"] = "Defer new source; do not inherit old."
+                app.save_choices(proposal)
+                app.approve({"run": proposal["run"]})
+                self.assertEqual({r["Document No."] for r in app.approved()["records"]}, {"2702-PR-003"})
+                self.assertEqual(app.settings["workflow_mode"], "update")
+                self.assertTrue((app.state / "approved" / "versions" / first_run / "records.jsonl").is_file())
+                self.assertEqual(app.approved()["manifest"]["data_dir"], str(new.resolve()))
+                for path, digest in hashes.items():
+                    self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), digest)
+            finally:
+                app.invalidate()
+                app.lock.close()
+
 
 
 if __name__ == "__main__":
