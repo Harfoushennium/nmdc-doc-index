@@ -19,6 +19,7 @@ from .reporting import write_outputs
 from .rules import Rule, load_rules
 from .selection import assign_selection
 from .source_cache import prepare_local_source_cache
+from .source_scope import scope_map
 from .source_selection import apply_source_exclusions
 from .update_engine import (
     DEFAULT_PARSER_VERSION,
@@ -308,12 +309,22 @@ def stage_runtime_update(
     extraction_workers: int = 1,
     finalize_stage=None,
     new_search: bool = False,
+    additional_roots=(),
 ) -> Dict[str, Any]:
     if new_search:
         full_rescan = True
     phase_times={}
     original_data_dir = Path(data_dir).resolve()
     state_dir = Path(state_dir).resolve()
+    active_scope = scope_map(original_data_dir, additional_roots)
+    prior_scope = {}
+    if not new_search:
+        from .update_engine import _load_approved_state
+        prior_manifest, _, _ = _load_approved_state(state_dir)
+        prior_scope = prior_manifest.get("source_roots", {})
+    # Retain locations of deferred records even when their root is no longer
+    # selected. Active roots are separately pinned for approval-time checking.
+    all_scope = {**prior_scope, **active_scope}
     rules_path = resolve_config_file(config_dir, "classification_rules.csv")
     overrides_path = resolve_config_file(config_dir, "project_identity_overrides.csv")
     exclusions_path = Path(config_dir) / "source_exclusions.csv"
@@ -328,6 +339,7 @@ def stage_runtime_update(
         original_data_dir,
         state_dir / "source_cache",
         verify_content=verify_source_content,
+        additional_roots=additional_roots,
     )
     if checkpoint is not None: checkpoint("Profile and classify", 0, 0)
     phase_times["mirror_seconds"]=round(time.perf_counter()-start,3)
@@ -349,6 +361,11 @@ def stage_runtime_update(
     def runtime_finalize(stage_dir: Path, summary: Mapping[str, Any]) -> Dict[str, Any]:
         run_id = str(summary.get("run_id", "") or stage_dir.name)
         _restore_original_data_path(state_dir, run_id, original_data_dir)
+        manifest_path = stage_dir / "manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["source_roots"] = all_scope
+        manifest["active_source_roots"] = active_scope
+        _write_json_atomic(manifest_path, manifest)
         _suppress_expected_owner_selection_flag(state_dir, run_id, catalog.owner_excluded_sources)
         _write_json_atomic(stage_dir / "stage_config_hashes.json", staged_config_hashes)
         updated = dict(summary)
