@@ -70,6 +70,18 @@ class UxBrowserE2ETests(unittest.TestCase):
                     # Update mode must be inaccessible rather than silently fail.
                     expect(page.get_by_role("button",name="Update Existing Index (incremental from approved snapshot)",exact=True)).to_be_disabled()
                     expect(page.get_by_text("New Search mode active", exact=False)).to_be_visible()
+                    # R04: both primary choices must be visible side-by-side on desktop.
+                    choices = page.locator(".mode-row .workflow-choice")
+                    expect(choices).to_have_count(2)
+                    expect(choices.nth(0)).to_have_attribute("aria-pressed", "true")
+                    expect(choices.nth(1)).to_have_attribute("aria-pressed", "false")
+                    first, second = choices.nth(0).bounding_box(), choices.nth(1).bounding_box()
+                    self.assertIsNotNone(first)
+                    self.assertIsNotNone(second)
+                    self.assertAlmostEqual(first["y"], second["y"], delta=1)
+                    self.assertGreaterEqual(second["x"], first["x"] + first["width"])
+                    expect(page.locator(".grid .card").filter(has_text="Current job")).not_to_have_class("card faded")
+                    expect(page.locator(".grid .card").filter(has_text="Approved documents")).to_have_class("card faded")
                     page.locator("#toggle-sidebar").click()
                     expect(page.locator("body")).to_have_class("sidebar-collapsed")
                     page.locator("#toggle-sidebar").click()
