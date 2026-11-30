@@ -12,17 +12,18 @@ def hashes(root):
 def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
 def signature(stage):
     return {key:sha(stage/key) for key in ("records.jsonl","flags.json","source_decisions.json","record_changes.json")}
-def main(exe):
-    data=(Path(__file__).resolve().parents[1]/"DATA").resolve()
+def main(exe,data,*,corpus):
     before=hashes(data);assert before
     install_resilient_source_access();install_layout_compatibility()
     with tempfile.TemporaryDirectory(prefix="nmdc-fast-accept-") as d:
         root=Path(d);serial=App(root/"serial")
         try:
             t=time.perf_counter()
-            baseline=stage_runtime_update(data_dir=data,state_dir=serial.state,config_dir=serial.config,full_rescan=True,reuse_raw_profiles=True,verify_source_content=True,extraction_workers=1)
+            baseline=stage_runtime_update(data_dir=data,state_dir=serial.state,config_dir=serial.config,full_rescan=True,reuse_raw_profiles=True,verify_source_content=True,extraction_workers=1,audit_coverage=True)
             serial_time=time.perf_counter()-t
-            expected=signature(serial.state/"staging"/baseline["run_id"])
+            serial_stage=serial.state/"staging"/baseline["run_id"]
+            expected=signature(serial_stage)
+            expected_coverage=json.loads((serial_stage/"coverage-evidence.json").read_text(encoding="utf-8"));expected_coverage.pop("run_id")
         finally:serial.lock.close()
         workspace=root/"parallel";app=App(workspace)
         try:app.settings["data_dir"]=str(data);app.save_settings()
@@ -57,10 +58,24 @@ def main(exe):
             assert not (workspace/"state"/"staging"/"latest.json").exists()
             assert api("/api/status")["settings"]["requires_rescan"]
             t=time.perf_counter();api("/api/scan",{"full":True});parallel=wait_job();parallel_time=time.perf_counter()-t
-            actual=signature(workspace/"state"/"staging"/parallel["run_id"])
-            assert expected==actual,"Serial/parallel stage output mismatch"
+            parallel_stage=workspace/"state"/"staging"/parallel["run_id"]
+            actual=signature(parallel_stage)
+            assert expected==actual,("Serial/parallel stage output mismatch", [k for k in expected if expected[k]!=actual[k]])
+            actual_coverage=json.loads((parallel_stage/"coverage-evidence.json").read_text(encoding="utf-8"));actual_coverage.pop("run_id")
+            assert expected_coverage==actual_coverage,"Serial/parallel mapped coverage mismatch"
             assert parallel["phase_times"]["extraction_workers"]>1
-            assert parallel["input_proof"] and not parallel.get("requires_rescan")
+            if corpus:
+                # The real corpus is read-only evidence, NOT an authorization to
+                # approve unresolved coverage flags or certify an incomplete index.
+                flags=json.loads((parallel_stage/"flags.json").read_text(encoding="utf-8"))
+                if flags:
+                    assert not parallel["input_proof"],"Flagged corpus must not earn unchanged proof"
+                    assert not (workspace/"state"/"approved"/"current.json").exists()
+                assert hashes(data)==before
+                print(json.dumps({"corpus_serial_parallel_exact_stage_parity":True,"corpus_coverage_parity":True,"corpus_events":parallel["staged_records"],"corpus_flags":len(flags),"corpus_source_hashes_unchanged":True}))
+                api("/api/exit",{});assert proc.wait(timeout=15)==0
+                return
+            assert parallel["input_proof"] and not parallel.get("requires_rescan"),parallel
             proposal=api("/api/review");api("/api/save-choices",{"run":proposal["run"],"files":proposal["files"],"draft_version":proposal["draft_version"]})
             proposal=api("/api/review")
             approval=api("/api/approve",{k:proposal[k] for k in ("run","draft_version","flag_version")})
@@ -110,4 +125,17 @@ def main(exe):
             Path("v2-fast-path-metrics.json").write_text(json.dumps(report,indent=2),encoding="utf-8");print(json.dumps(report,indent=2))
         finally:
             if proc.poll() is None:proc.terminate();proc.wait(timeout=15)
-if __name__=="__main__":main(Path(sys.argv[1]).resolve())
+if __name__=="__main__":
+    exe=Path(sys.argv[1]).resolve()
+    main(exe,(Path(__file__).resolve().parents[1]/"DATA").resolve(),corpus=True)
+    # Exercise complete approval and unchanged fast path using explicitly
+    # generated clean workbooks. Never bypass real-corpus review flags.
+    import xlsxwriter
+    with tempfile.TemporaryDirectory(prefix="nmdc-clean-fast-path-") as d:
+        data=Path(d)/"DATA";(data/"METHODS").mkdir(parents=True)
+        for project in ("2701","2702"):
+            with xlsxwriter.Workbook(str(data/"METHODS"/(project+"_Methods_Register.xlsx"))) as wb:
+                ws=wb.add_worksheet("Procedures")
+                ws.write_row(0,0,["Document No.","Document Title","Revision","Event Date"])
+                ws.write_row(1,0,[project+"-PR-001","Pipeline procedure "+project,"01","2026-01-10"])
+        main(exe,data,corpus=False)
