@@ -239,7 +239,7 @@
     search.oninput = () => { filterText = search.value.trim(); draw(); };
 
     root.addEventListener("keydown", ev => {
-      if (ev.target === search) return;
+      if (ev.target === search || ["INPUT","TEXTAREA","SELECT","BUTTON"].includes(ev.target?.tagName)) return;
       const rows = visibleRows();
       const visIds = rows.map((r, i) => rowId(r, i));
       if (!visIds.length) return;
