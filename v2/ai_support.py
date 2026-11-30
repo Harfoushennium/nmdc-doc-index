@@ -170,12 +170,34 @@ def _selected_evidence(body):
             raw=base64.b64decode(image,validate=True)
         except (ValueError,binascii.Error) as exc:
             raise ValueError("Invalid screenshot encoding.") from exc
-        if len(raw)<33 or len(raw)>750_000 or not raw.startswith(b"\\x89PNG\\r\\n\\x1a\\n") or raw[12:16]!=b"IHDR":
+        if len(raw)<33 or len(raw)>750_000 or not raw.startswith(b"\x89PNG\r\n\x1a\n") or raw[12:16]!=b"IHDR":
             raise ValueError("Choose a PNG screenshot under 750 KB.")
         width,height=struct.unpack(">II",raw[16:24])
         if not (0<width<=4096 and 0<height<=4096 and width*height<=8_000_000):
             raise ValueError("Screenshot exceeds allowed dimensions.")
-        attachments["REVIEWED_SCREENSHOT.png"]=raw
+        # Strip ancillary metadata (text, timestamps, EXIF, profiles, etc.)
+        # and reject malformed/trailing bytes. Preview consent binds the exact
+        # sanitized file, rather than copying hidden screenshot metadata.
+        chunks=[raw[:8]];offset=8;seen=[];ended=False
+        while offset<len(raw):
+            if len(raw)-offset<12:raise ValueError("Truncated PNG screenshot.")
+            length=struct.unpack(">I",raw[offset:offset+4])[0]
+            end=offset+12+length
+            if end>len(raw):raise ValueError("Truncated PNG screenshot chunk.")
+            kind=raw[offset+4:offset+8];chunk=raw[offset+4:end-4]
+            if binascii.crc32(chunk)&0xffffffff!=struct.unpack(">I",raw[end-4:end])[0]:
+                raise ValueError("Corrupt PNG screenshot chunk.")
+            if kind in (b"IHDR",b"PLTE",b"tRNS",b"IDAT",b"IEND"):
+                chunks.append(raw[offset:end]);seen.append(kind)
+            elif not (kind[0]&32):
+                raise ValueError("Unsupported critical PNG screenshot chunk.")
+            if kind==b"IEND":
+                if length or end!=len(raw):raise ValueError("Unexpected PNG screenshot trailing data.")
+                ended=True;break
+            offset=end
+        if not ended or seen.count(b"IHDR")!=1 or b"IDAT" not in seen or seen[0]!=b"IHDR":
+            raise ValueError("Invalid PNG screenshot structure.")
+        attachments["REVIEWED_SCREENSHOT.png"]=b"".join(chunks)
     links={}
     for key,kind in (("issue_url","issues"),("pull_url","pull")):
         value=evidence.get(key,"")
