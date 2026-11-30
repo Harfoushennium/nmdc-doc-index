@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import zipfile
+import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -128,7 +130,7 @@ def _audit_sheet(root,item,records):
                     return {"status":"EMPTY_REGISTER_IDENTITY_VERIFIED","non_empty_rows":len({r for r,c in model.cells}),"extracted_rows":0,"extracted_events":0,"unaccounted_rows":0,"issues":[]}
                 return {"status":"UNKNOWN","extracted_rows":len({r.get("Source Row") for r in records}),"extracted_events":len(records),"unaccounted_rows":None,"issues":[{"code":"COVERAGE_LAYOUT_UNKNOWN","row":"","cell":"","expected":"Recognized safe layout","actual":"; ".join(warnings)}]}
         return audit_model(model,layout,records)
-    except (OSError,ValueError,TypeError,KeyError,IndexError) as exc:
+    except (OSError,ValueError,TypeError,KeyError,IndexError,zipfile.BadZipFile,ET.ParseError) as exc:
         return {"status":"UNKNOWN","extracted_rows":len({r.get("Source Row") for r in records}),"extracted_events":len(records),"unaccounted_rows":None,"issues":[{"code":"COVERAGE_AUDIT_FAILED","row":"","cell":"","expected":"Readable source and complete mapped reconciliation","actual":type(exc).__name__+": "+str(exc)}]}
 
 
@@ -154,7 +156,7 @@ def stage_coverage(catalog,stage_dir,manifest,scope,prior=None,checkpoint=None):
             continue
         result={"source_file":source,"identity":digest,"selection_status":entry["selection_status"],"selection_reason":entry["selection_reason"],"worksheets":[],"flags":[],"stage_flags":[],"extracted_rows":len(rows)}
         if not selected:
-            result["coverage_status"]="EXCLUDED" if entry["selection_status"]!="REVIEW_REQUIRED" else "UNKNOWN"
+            result["coverage_status"]="EXCLUDED" if entry["selection_status"]!="REVIEW_REQUIRED" and entry.get("readability")=="READABLE" else "UNKNOWN"
             result["unaccounted_rows"]=None if result["coverage_status"]=="UNKNOWN" else 0
             workbooks.append(result);continue
         items={x.worksheet:x for x in catalog.work_items.get(source,[])}
