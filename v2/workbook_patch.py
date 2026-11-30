@@ -271,7 +271,10 @@ def prepare_patch(target_bytes, generated_bytes, managed_sheets):
                 forbidden={"mergeCells","conditionalFormatting","dataValidations","drawing","legacyDrawing","oleObjects","controls","autoFilter"}
                 if any(c.tag.split("}")[-1] in forbidden for c in ws) or any(c.tag in (M+"calculatedColumnFormula",M+"totalsRowFormula") for c in table.iter()) or any(c.find(M+"f") is not None for n,row in rows.items() if n>1 for c in row.findall(M+"c")):
                     raise UnsupportedUpdate("Appending rows to a managed sheet with formulas or range-dependent features is not yet verified.")
-                if max(rows)!=last or any(len(_cells(row))>len(headers) for row in rows.values()):
+                if any(c.tag in (M+"sortState",M+"filterColumn") for c in table.iter()):
+                    raise UnsupportedUpdate("Active table sort/filter criteria require a separate update strategy for appended rows.")
+                allowed={xl_col_to_name(i) for i in range(len(headers))}
+                if max(rows)!=last or any(set(_cells(row))-allowed for row in rows.values()):
                     raise UnsupportedUpdate("Content outside the managed table prevents safe append.")
             group,oldlinks=_links(ws,rels)
             _,newlinks=_links(nws,nrels)
@@ -294,6 +297,8 @@ def prepare_patch(target_bytes, generated_bytes, managed_sheets):
                     address=col+str(rownum)
                     src=newcells.get(new_pos[heading])
                     dst=cellmap.get(col)
+                    if dst is not None and dst.find(M+"f") is not None:
+                        raise UnsupportedUpdate("Managed approved field contains a user formula; preserve it in a separate copy.")
                     want_link=newlinks.get(new_pos[heading]+str(newnum))
                     old_link=oldlinks.get(address)
                     if _value(dst,old_sst)==_value(src,new_sst) and _link_signature(old_link)==_link_signature(want_link):
