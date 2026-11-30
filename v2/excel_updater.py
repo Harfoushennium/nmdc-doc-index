@@ -51,7 +51,7 @@ def _col_letters_to_index(ref: str) -> int:
     return idx - 1
 
 
-def _read_ooxml_sheets(path: Path) -> dict[str, list[list[Any]]]:
+def _read_ooxml_sheets(path: Path | io.BytesIO) -> dict[str, list[list[Any]]]:
     """Read all worksheet grids from an .xlsx/.xlsm archive using stdlib XML parsing."""
     with zipfile.ZipFile(path, "r") as zf:
         shared: list[str] = []
@@ -213,7 +213,7 @@ def inspect_target_workbook(target_path: str | Path) -> dict[str, Any]:
     }
 
 
-def _read_existing_workbook_state(target_path: Path) -> tuple[dict[str, dict[str, Any]], dict[str, list[list[Any]]]]:
+def _read_existing_workbook_state(target_path: Path | io.BytesIO) -> tuple[dict[str, dict[str, Any]], dict[str, list[list[Any]]]]:
     sheets = _read_ooxml_sheets(target_path)
     managed_data: dict[str, dict[str, Any]] = {}
     unrelated_data: dict[str, list[list[Any]]] = {}
@@ -224,15 +224,20 @@ def _read_existing_workbook_state(target_path: Path) -> tuple[dict[str, dict[str
             headers = [str(h).strip() if h is not None else "" for h in all_rows[0]]
             _, key_col, _, _ = MANAGED_SHEETS[sname]
             if key_col not in headers:
-                continue
+                raise ValueError(f"Managed sheet {sname} has no canonical identity column; preserve the original workbook and correct its structure.")
+            named=[h.casefold() for h in headers if h]
+            if len(named)!=len(set(named)):
+                raise ValueError(f"Duplicate managed headers in {sname}; no safe key-preserving update.")
             key_idx = headers.index(key_col)
             rows_by_key: dict[str, dict[str, Any]] = {}
             for raw_row in all_rows[1:]:
-                if key_idx >= len(raw_row):
-                    continue
-                key_val = raw_row[key_idx]
+                key_val = raw_row[key_idx] if key_idx < len(raw_row) else ""
                 if key_val in (None, ""):
+                    if any(v not in (None,"") for v in raw_row):
+                        raise ValueError(f"Unkeyed user content in {sname}; assign a canonical identity or move it outside the managed sheet before updating.")
                     continue
+                if any(v not in (None,"") and (i>=len(headers) or not headers[i]) for i,v in enumerate(raw_row)):
+                    raise ValueError(f"Unnamed user columns in {sname}; name them before updating.")
                 row_dict = {headers[i]: (raw_row[i] if i < len(raw_row) else "") for i in range(len(headers)) if headers[i]}
                 if str(key_val) in rows_by_key:
                     raise ValueError(f"Duplicate canonical key in {sname}; no safe key-preserving update.")
@@ -268,7 +273,7 @@ def preview_workbook_update(target_path, datasets, *, target_fn, reconcile_polic
     if info["status"]=="UNSUPPORTED":return info
     raw=target.read_bytes()
     target_sha=hashlib.sha256(raw).hexdigest()
-    existing,_=_read_existing_workbook_state(target)
+    existing,_=_read_existing_workbook_state(io.BytesIO(raw))
     counts={}
     differences=[]
     total=0
@@ -289,7 +294,9 @@ def preview_workbook_update(target_path, datasets, *, target_fn, reconcile_polic
     compatible=False
     reason=info["reason"]
     patch=None
-    if target.suffix.lower()==".xlsx" and not any(info.get(k) for k in ("has_macros","has_activex","has_pivots")) and reconcile_policy=="keep_approved":
+    if include_explorer:
+        reason="Adding or rebuilding the Document Explorer requires a separate versioned copy."
+    if target.suffix.lower()==".xlsx" and not any(info.get(k) for k in ("has_macros","has_activex","has_pivots")) and reconcile_policy=="keep_approved" and not include_explorer:
         try:
             generated=excel_multisheet.build_multisheet_workbook(datasets,target_fn=target_fn)
             _,patch=workbook_patch.prepare_patch(raw,generated,MANAGED_SHEETS)
@@ -299,6 +306,8 @@ def preview_workbook_update(target_path, datasets, *, target_fn, reconcile_polic
             reason=str(exc)
     if compatible:
         counts=patch["sheets"];differences=patch["changes"];total=patch["changed_cells"]
+    if _sha256_file(target)!=target_sha:
+        raise ValueError("Workbook changed during preview; inspect it again.")
     return {**info,"status":"COMPATIBLE_IN_PLACE" if compatible else "VERSIONED_COPY_REQUIRED",
             "reason":reason,"sha256":target_sha,"counts":counts,"differences":differences,
             "changed_cells":total,"differences_truncated":total>len(differences),
@@ -381,7 +390,9 @@ def safe_update_workbook(
         backup_path.unlink(missing_ok=True)
         raise OSError("Backup verification failed; aborting workbook update.")
 
-    managed_existing, unrelated_sheets = _read_existing_workbook_state(target)
+    # The copy is built from the exact verified backup, not from a second
+    # mutable read of the user's live workbook.
+    managed_existing, unrelated_sheets = _read_existing_workbook_state(backup_path)
 
     merged = {
         "index_rows": [dict(r) for r in datasets["index_rows"]],
