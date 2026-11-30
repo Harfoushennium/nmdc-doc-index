@@ -10,27 +10,79 @@ from v2.classification_studio import default_studio_config
 
 
 class ReceivingGuardTests(unittest.TestCase):
-    def test_multiple_roots_cannot_silently_scan_first(self):
+    def test_multiple_roots_extract_distinct_same_name_workbooks_and_preserve_links(self):
+        import time
+        import shutil
+        import xlsxwriter
+        from nmdc_profiler.source_scope import root_namespace
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             a, b = root / "DATA_A", root / "DATA_B"
-            a.mkdir()
-            b.mkdir()
-            (a / "register.xlsx").write_bytes(b"first")
-            (b / "register.xlsx").write_bytes(b"second")
+            for folder, number in ((a, "2701-PR-001"), (b, "2701-PR-002")):
+                (folder / "METHODS").mkdir(parents=True)
+                with xlsxwriter.Workbook(str(folder / "METHODS" / "2701_Methods_Register.xlsx")) as wb:
+                    ws = wb.add_worksheet("Procedures")
+                    ws.write_row(0,0,["Document No.","Document Title","Revision","Event Date"])
+                    ws.write_row(1,0,[number,"Pipeline procedure "+number,"01","2026-01-10"])
+            rel = "METHODS/2701_Methods_Register.xlsx"
+            qualified = root_namespace(b)+"/"+rel
+            before = {p:hashlib.sha256(p.read_bytes()).hexdigest() for p in (a/rel,b/rel)}
             app = App(root / "workspace", native_host=True)
+            def scan():
+                app.start(False)
+                deadline = time.monotonic()+40
+                while app.job["status"]=="running" and time.monotonic()<deadline:
+                    time.sleep(.05)
+                self.assertEqual(app.job["status"],"complete",app.job)
+                return app.proposal()
             try:
-                app.mutate_source_roots({"action": "add", "selected_path": str(a)})
-                app.mutate_source_roots({"action": "add", "selected_path": str(b)})
-                with self.assertRaisesRegex(ValueError, "Multiple enabled source"):
+                app.mutate_source_roots({"action":"add","selected_path":str(a)})
+                result=app.mutate_source_roots({"action":"add","selected_path":str(b)})
+                secondary=result["roots"][1]["id"]
+                files=app.discover_files()["files"]
+                self.assertEqual({f["relative_path"] for f in files},{rel,qualified})
+                proposal=scan()
+                self.assertEqual({f["Source File"] for f in proposal["files"]},{rel,qualified})
+                app.save_choices(proposal);app.approve({"run":proposal["run"]})
+                approved_run=app.approved()["run_id"]
+                rows=app.view("events")
+                self.assertEqual({r["Document No."] for r in rows},{"2701-PR-001","2701-PR-002"})
+                self.assertEqual({r["Source Family"] for r in rows},{"METHODS"})
+                self.assertEqual({Path(r["Source Workbook Path"]) for r in rows},{a/rel,b/rel})
+                self.assertEqual(len({r["Event_Key"] for r in rows}),2)
+
+                # Source unavailable is not a request to delete its records.
+                moved=b.with_name("OFFLINE")
+                b.rename(moved)
+                with self.assertRaises((OSError,ValueError)):
                     app.start(False)
-                self.assertEqual(app.approved()["records"], [])
-                self.assertNotEqual(app.job["status"], "running")
-                self.assertEqual((a / "register.xlsx").read_bytes(), b"first")
-                self.assertEqual((b / "register.xlsx").read_bytes(), b"second")
+                self.assertEqual(app.approved()["run_id"],approved_run)
+                moved.rename(b)
+
+                # Explicit exclusion of one root-qualified source cannot affect the same
+                # filename in the other root; defer preserves the prior contribution.
+                app.source_choice({"choices":[{"source":qualified,"include":False,"note":"Defer secondary"}]})
+                discovered={r["relative_path"]:r for r in app.discover_files()["files"]}
+                self.assertTrue(discovered[rel]["included"])
+                self.assertFalse(discovered[qualified]["included"])
+                proposal=scan()
+                for row in proposal["files"]:
+                    if row["Source File"]==qualified:
+                        row["Accept Update?"]=False
+                        row["Owner Note"]="Retain approved secondary contribution"
+                app.save_choices(proposal);app.approve({"run":proposal["run"]})
+                self.assertEqual(len(app.approved()["records"]),2)
+                for path,digest in before.items():
+                    self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(),digest)
+
+                # Identical bytes in distinct selected roots must be reported, not duplicated.
+                app.source_choice({"choices":[{"source":qualified,"include":True,"note":""}]})
+                shutil.copy2(a/rel,b/rel)
+                proposal=scan()
+                self.assertTrue(any(f["Flag Code"]=="CROSS_ROOT_EXACT_DUPLICATE" for f in proposal["flags"]))
+                self.assertEqual(len(app.approved()["records"]),2)
             finally:
-                app.invalidate()
-                app.lock.close()
+                app.invalidate();app.lock.close()
 
     def test_classification_remains_approved_only_and_required_blocks(self):
         with tempfile.TemporaryDirectory() as td:
