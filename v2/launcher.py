@@ -340,7 +340,7 @@ class App:
                         if before!=proof_state["after"]:
                             proof_state["requires_rescan"]=True
                         return summary
-                    result=stage_runtime_update(data_dir=src,state_dir=self.state,config_dir=self.config,full_rescan=full,reuse_raw_profiles=True,checkpoint=checkpoint,verify_source_content=True,extraction_workers=min(4,os.cpu_count() or 1),finalize_stage=pre_publish,new_search=new_search,additional_roots=extra_roots)
+                    result=stage_runtime_update(data_dir=src,state_dir=self.state,config_dir=self.config,full_rescan=full,reuse_raw_profiles=True,checkpoint=checkpoint,verify_source_content=True,extraction_workers=min(4,os.cpu_count() or 1),finalize_stage=pre_publish,new_search=new_search,additional_roots=extra_roots,audit_coverage=True)
                     result["input_proof"]=proof_state["input_proof"]
                     if proof_state["requires_rescan"]:
                         result["requires_rescan"]=True
@@ -595,7 +595,9 @@ class App:
         rows=build_flag_rows(stage)
         for row,raw in zip(rows,stage["flags"]):
             if raw.get("manual_reference"):
-                row.update({"Manual Reference":raw["manual_reference"],"Expected":raw.get("expected",""),"Actual":raw.get("actual","")})
+                row["Manual Reference"]=raw["manual_reference"]
+            for k,label in (("expected","Expected"),("actual","Actual"),("affected_count","Affected Count")):
+                if k in raw:row[label]=raw[k]
         return rows
     def proposal(self):
         self.idle(); s=load_latest_stage(self.state)
