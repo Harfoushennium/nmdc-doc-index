@@ -27,13 +27,15 @@ def affected_files(state_dir: Path, run_id: str) -> list[dict]:
             groups[str(row.get("Source File", ""))].append(row)
     decisions = {d["relative_path"]: d for d in _read_json(stage / "source_decisions.json", [])}
     result = []
-    for source in sorted(set(old) | set(new), key=str.casefold):
+    routine={"SOURCE_NEW","SOURCE_CHANGED","PARSER_VERSION_CHANGED","CONFIG_CHANGED","CACHE_MISSING","SOURCE_REMOVED"}
+    flagged={str(f.get("source","")) for f in _read_json(stage/"flags.json",[]) if f.get("source") and f.get("code") not in routine}
+    for source in sorted(set(old) | set(new) | flagged, key=str.casefold):
         changes, _ = compare_records(old[source], new[source])
         counts = changes["counts"]
         decision = decisions.get(source, {})
-        if not any(counts[k] for k in ("added", "modified", "removed")) and decision.get("change_type") not in ("NEW", "CHANGED", "REMOVED"):
+        if source not in flagged and not any(counts[k] for k in ("added", "modified", "removed")) and decision.get("change_type") not in ("NEW", "CHANGED", "REMOVED"):
             continue
-        sample = (new[source] or old[source])[0]
+        sample = (new[source] or old[source] or [{}])[0]
         change_type = decision.get("change_type", "CHANGED")
         if change_type == "UNCHANGED":
             change_type = "CHANGED"
@@ -53,6 +55,8 @@ def _baseline(state_dir: Path, stage: Path) -> str:
         paths.append(stage / "summary.json")
     if (stage / "classification_studio.json").is_file():
         paths.append(stage / "classification_studio.json")
+    if (stage/"coverage-evidence.json").is_file():
+        paths.extend([stage/"coverage-evidence.json",stage/"flags.json"])
     for path in paths:
         digest.update(path.name.encode())
         digest.update(path.read_bytes() if path.exists() else b"MISSING")
