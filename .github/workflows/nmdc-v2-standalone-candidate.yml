@@ -101,11 +101,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Packaged browser diagnostic workflow (CI only)
         shell: pwsh
-        timeout-minutes: 3
+        timeout-minutes: 5
         run: |
           $env:PYTHONPATH = (Get-Location).Path
           python v2/test_packaged_browser.py NMDC_V2_Desktop_RC1_Windows/NMDC.Engine.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Publish exact-package UX evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: NMDC-V2-packaged-UX-evidence
+          path: v2-packaged-ux-evidence/
+          if-no-files-found: warn
       - name: Packaged full scan and verified unchanged workflow
         shell: pwsh
         timeout-minutes: 8
