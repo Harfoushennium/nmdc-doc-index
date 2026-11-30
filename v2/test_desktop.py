@@ -528,6 +528,27 @@ class NativeSelectionTests(unittest.TestCase):
             finally:
                 recovered.invalidate(); recovered.lock.close()
 
+    def test_packaged_ui_assets_must_match_exact_source_bytes(self):
+        from v2.package_rc import UI_ASSETS, verify_packaged_ui
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        with TemporaryDirectory() as td:
+            root = Path(td) / "repo"
+            built = Path(td) / "build"
+            (root / "v2").mkdir(parents=True)
+            (built / "_internal" / "v2").mkdir(parents=True)
+            for name in UI_ASSETS:
+                raw = ("approved build asset: " + name).encode()
+                (root / "v2" / name).write_bytes(raw)
+                (built / "_internal" / "v2" / name).write_bytes(raw)
+            self.assertEqual(set(verify_packaged_ui(built, root)), set(UI_ASSETS))
+            (built / "_internal" / "v2" / "app.js").write_bytes(b"stale application")
+            with self.assertRaisesRegex(ValueError, "differs from checked-out source: app.js"):
+                verify_packaged_ui(built, root)
+            (built / "_internal" / "v2" / "app.js").unlink()
+            with self.assertRaisesRegex(ValueError, "Missing deployed UI asset: app.js"):
+                verify_packaged_ui(built, root)
+
     def test_n11_package_rc_validates_candidate_and_rejects_test_only_or_incomplete_builds(self):
         import hashlib
         from v2.package_rc import PINNED_WEBVIEW2_SDK, PINNED_WEBVIEW2_SHA256, REQUIRED_DESKTOP_FILES, validate_native_build
