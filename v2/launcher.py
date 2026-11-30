@@ -1360,9 +1360,24 @@ class App:
         added=sorted(keys_b-keys_a)
         removed=sorted(keys_a-keys_b)
         changed=sorted(k for k in (keys_a & keys_b) if docs_a[k]!=docs_b[k])
+        # Compare only evidence pinned to each historical snapshot. Legacy
+        # versions without a pin cannot be retrospectively inferred from live rules.
+        def config_evidence(run):
+            folder=self.state/"approved"/"versions"/run
+            manifest=read_json(folder/"manifest.json",{})
+            result={"parser_version":manifest.get("parser_version") or None,
+                    "extraction_configuration":manifest.get("config_fingerprint") or None}
+            for key in ("classification_studio","custom_fields"):
+                path=folder/(key+".json")
+                result[key]=hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+            return result
+        ca,cb=config_evidence(run_a),config_evidence(run_b)
+        configuration={key:{"status":"NOT_PINNED" if ca[key] is None or cb[key] is None else ("UNCHANGED" if ca[key]==cb[key] else "CHANGED"),
+                            "a":ca[key],"b":cb[key]} for key in ca}
         return {
             "run_a":run_a,
             "run_b":run_b,
+            "configuration":configuration,
             "events_a":len(rows_a),
             "events_b":len(rows_b),
             "events_delta":len(rows_b)-len(rows_a),
