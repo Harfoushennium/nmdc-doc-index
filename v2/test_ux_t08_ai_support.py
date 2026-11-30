@@ -91,7 +91,7 @@ class UxT08AiSupportTests(unittest.TestCase):
         import time
         import xlsxwriter
         with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp);data=root/"DATA";(data/"METHODS").mkdir(parents=True)
+            root=Path(tmp);data=root/"project"/"DATA";(data/"METHODS").mkdir(parents=True)
             source=data/"METHODS"/"2701_Methods_Register.xlsx"
             with xlsxwriter.Workbook(str(source)) as wb:
                 ws=wb.add_worksheet("Procedures")
