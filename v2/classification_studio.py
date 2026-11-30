@@ -223,6 +223,10 @@ def _validate_pattern(pattern_name: str, custom_regex: str) -> re.Pattern:
 def validate_studio(studio: dict) -> None:
     if not isinstance(studio, dict):
         raise ValueError("Studio config must be a JSON object.")
+    from nmdc_profiler.extractor import OUTPUT_FIELDS
+    from v2.custom_fields import DOC_COLUMNS
+    from v2.excel_multisheet import INDEX_BASE_FIELDS, REVISION_BASE_FIELDS, TRANSACTION_BASE_FIELDS
+    protected=MANDATORY_PROTECTED|{str(k).casefold() for k in (*OUTPUT_FIELDS,*DOC_COLUMNS,*INDEX_BASE_FIELDS,*REVISION_BASE_FIELDS,*TRANSACTION_BASE_FIELDS)}
     lists = studio.get("search_lists", [])
     list_ids = set()
     for sl in lists:
@@ -245,7 +249,7 @@ def validate_studio(studio: dict) -> None:
         if fid in field_ids:
             raise ValueError(f"Duplicate field id: {fid}")
         field_ids.add(fid)
-        if heading.casefold() in seen_headings or heading.casefold() in MANDATORY_PROTECTED:
+        if heading.casefold() in seen_headings or heading.casefold() in protected or heading.casefold().startswith("__nmdc_"):
             raise ValueError(f"Duplicate or protected Excel heading: {heading}")
         seen_headings.add(heading.casefold())
         if method not in DETECTION_METHODS:
