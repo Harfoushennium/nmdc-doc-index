@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import zipfile
 import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
@@ -74,22 +75,30 @@ def audit_model(model,layout,records):
                 issue("COVERAGE_IDENTITY_VALUE",row,col,name+" matches source value","Missing or different extracted value")
         expected=[]
         for event_type,cols in layout.event_groups:
-            event={}
+            event={};dates=[];refs=[];statuses=[]
             for col in cols:
                 raw=get(col)
                 if not raw:continue
                 label=extractor._event_value_label(header_paths[col],col)
                 key=label if label not in event else label+"@"+extractor._col_letter(col)
-                if extractor._event_field_kind(label)=="date":raw=extractor._normalize_date(raw)[0]
+                kind=extractor._event_field_kind(label)
+                normalized_label=extractor.norm_text(label)
+                if kind=="date":
+                    raw,warning=extractor._normalize_date(raw)
+                    if raw and not warning and re.fullmatch(r"\d{4}-\d{2}-\d{2}",raw):
+                        rank=40 if "actual" in normalized_label else 30 if any(x in normalized_label for x in ("response","approval")) else 10 if "planned" in normalized_label else 20
+                        dates.append((rank,col,raw))
+                if kind=="reference" or re.fullmatch(r"(?:outgoing )?(?:ref|reference)(?: no)?",normalized_label):refs.append(raw)
+                if kind=="status":statuses.append(raw)
                 event[key]=raw
-            if event:expected.append((event_type,_stable(event)))
-        if not expected:expected=[("RECORD","{}")]
+            if event:expected.append((event_type,_stable(event),max(dates,default=(0,0,""))[2],"; ".join(refs),"; ".join(statuses)))
+        if not expected:expected=[("RECORD","{}","","","")]
         expected_events+=len(expected)
         actual_events=[]
         for record in actual:
             try:values_json=json.loads(record.get("Event Values JSON") or "{}")
             except (TypeError,ValueError):values_json={"invalid":True}
-            actual_events.append((record.get("Event Type",""),_stable(values_json)))
+            actual_events.append((record.get("Event Type",""),_stable(values_json),_identity(record.get("Event Date")),_identity(record.get("Event Reference")),_identity(record.get("Event Status"))))
         if Counter(actual_events)!=Counter(expected):
             issue("COVERAGE_EVENT_MISMATCH",row,min(event_columns or {layout.document_col or 1}),str(len(expected))+" mapped source event group(s), all values preserved",str(len(actual_events))+" extracted event(s); count or values differ")
         expected_meta={}
