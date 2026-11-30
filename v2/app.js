@@ -929,7 +929,7 @@ async function renderReview(s, seq) {
 
   if (reviewTab === "decisions") {
     const host=el("div");c.append(host);
-    const grid=window.NmdcGrid.create(host,{rows:r.files,rowId:f=>f["Source File"],selectable:false,reorderable:true,
+    const grid=window.NmdcGrid.create(host,{rows:r.files,rowId:f=>f["Source File"],selectable:false,reorderable:true,initialActiveId:r.files[0]?.["Source File"],
       columns:[
         {key:"Accept Update?",label:"Accept",render:f=>{
           const cb=el("input");cb.type="checkbox";cb.checked=!!f["Accept Update?"];
