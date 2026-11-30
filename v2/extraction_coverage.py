@@ -164,7 +164,7 @@ def discover_sources(
                 "included": included,
                 "approved_rows": approved_counts.get(rel, 0),
                 "explicit_remove": False,
-                "_logical_key": _logical_register_key(rel),
+                "_logical_key": root_entry["id"] + "::" + _logical_register_key(rel),
             })
 
     # Apply newest-only deduplication within confirmed logical register groups (never conflating distinct registers).
@@ -259,6 +259,15 @@ def audit_workbook_coverage(workbook_path: Path, relative_path: str, extracted_r
                         "unaccounted_rows": None,
                         "status": "UNKNOWN",
                     })
+                    flags.append({
+                        "issue_category": "EXTRACTION", "Flag Level": "BLOCKING",
+                        "Flag Code": "WORKSHEET_STRUCTURE_UNKNOWN", "Source File": relative_path,
+                        "Worksheet Name": name, "Source Row": "", "Source Cell": "",
+                        "Expected": "Readable worksheet XML", "Actual": "Worksheet relationship target missing",
+                        "Affected Count": "UNKNOWN",
+                        "Plain-English Problem": f"Worksheet '{name}' could not be inspected.",
+                        "Recommended User Action": "Report parser issue and inspect the source structure.",
+                    })
                     continue
                 ws_xml = ET.fromstring(zf.read(target))
                 merges = ws_xml.findall(f".//{{{NS_MAIN}}}mergeCell")
@@ -280,7 +289,7 @@ def audit_workbook_coverage(workbook_path: Path, relative_path: str, extracted_r
                 total_non_empty += len(data_rows)
                 total_unaccounted += len(unaccounted)
 
-                sheet_status = "VERIFIED" if not unaccounted else ("PARTIAL" if extracted_set else "SKIPPED_OR_UNKNOWN")
+                sheet_status = "ROW_COVERAGE_ONLY" if not unaccounted else ("PARTIAL" if extracted_set else "SKIPPED_OR_UNKNOWN")
                 sheets_report.append({
                     "worksheet": name,
                     "non_empty_rows": len(data_rows),
@@ -329,7 +338,12 @@ def audit_workbook_coverage(workbook_path: Path, relative_path: str, extracted_r
             }],
         }
 
-    overall = "VERIFIED" if total_unaccounted == 0 else ("PARTIAL" if len(extracted_rows) > 0 else "UNKNOWN")
+    # Row presence is not proof of correct column values, revision/event
+    # extraction, or intentional structural/exclusion semantics.
+    unknown = not sheets_report or any(sheet["status"] == "UNKNOWN" for sheet in sheets_report)
+    overall = ("UNKNOWN" if unknown else
+               "ROW_COVERAGE_ONLY" if total_unaccounted == 0 else
+               "PARTIAL" if extracted_rows else "UNKNOWN")
     return {
         "source_file": relative_path,
         "coverage_status": overall,
