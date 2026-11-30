@@ -377,10 +377,10 @@ async function renderDashboard(s, seq) {
         { key: "enabled", label: "Enabled" },
       ],
       onDeleteKey: async ids => {
-        if (!ids.length) return;
-        if(!save.disabled)throw Error("Save or undo folder inclusion changes before removing folders.");
-        await api("/api/source-roots", { action: "remove", ids: [...ids] });
-        await render();
+        if (!ids.size) return;
+        if(!save.disabled){notice("Save or undo folder inclusion changes before removing folders.");return;}
+        try{await api("/api/source-roots", { action: "remove", ids: [...ids] });await render();}
+        catch(error){notice(error.message);}
       },
     });
     const actBar = toolbar(srcCard);
@@ -412,20 +412,6 @@ async function renderDashboard(s, seq) {
     kpiWrap.append(c);
   }
 
-  if (metrics?.groups) {
-    for (const [field, rows] of Object.entries(metrics.groups)) {
-      const chart = card("Documents by " + field);
-      if (mode === "new") chart.classList.add("faded");
-      for (const row of rows) {
-        const line = toolbar(chart);
-        const meter = el("progress");
-        meter.max = Math.max(1, metrics.documents);
-        meter.value = row.count;
-        line.append(el("span", row.value + ": " + row.count), meter);
-      }
-    }
-  }
-
   // Project portfolio (R05)
   const portfolio = metrics?.portfolio?.projects || [];
   const portCard = card("Project Portfolio (" + portfolio.length + " projects)");
@@ -448,6 +434,19 @@ async function renderDashboard(s, seq) {
     };
     pSearch.oninput = drawPort;
     drawPort();
+  }
+  if (metrics?.groups) {
+    for (const [field, rows] of Object.entries(metrics.groups)) {
+      const chart = card("Documents by " + field);
+      if (mode === "new") chart.classList.add("faded");
+      for (const row of rows) {
+        const line = toolbar(chart);
+        const meter = el("progress");
+        meter.max = Math.max(1, metrics.documents);
+        meter.value = row.count;
+        line.append(el("span", row.value + ": " + row.count), meter);
+      }
+    }
   }
 }
 
