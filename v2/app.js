@@ -729,22 +729,46 @@ async function renderClassification(s, seq) {
       const runPreview=async()=>{
         const res=await api("/api/classification/preview",{field:f,studio:draft});
         prevBox.replaceChildren(el("p","Matched: "+res.found+" / "+res.applicable+" · Missing required: "+res.missing_required+" · Valid blanks: "+res.valid_blanks+" · Conflicts: "+res.conflicts+" · Stale: "+res.stale_decisions));
-        const host=el("div");prevBox.append(host);
-        const grid=window.NmdcGrid.create(host,{rows:res.rows||[],rowId:r=>r.doc_key,reorderable:true,
-          columns:[{key:"document_no",label:"Document"},{key:"document_title",label:"Title"},{key:"value",label:"Proposed value"},{key:"status",label:"Status"}],
+        const allRows=res.rows||[];
+        const impact=res.impact_counts||{};
+        prevBox.append(el("p","Impact versus approved index: "+Object.entries(impact).map(([k,v])=>k.replaceAll("_"," ")+": "+v).join(" · "),"muted"));
+        const groupBar=toolbar(prevBox), filterBox=el("div"),host=el("div");
+        prevBox.append(filterBox,host);
+        const groupFields=[["source_family","Source family"],["project_no","Project"],["discipline","Discipline"],["category","Category"],["subcategory","Subcategory"],["value","Proposed value"],["status","Review status"],["impact","Change impact"]];
+        let visibleRows=allRows,groupKey=state.previewGroup||"status",groupValue=state.previewValue??null;
+        const groupSelect=select(groupFields,groupKey,v=>{groupKey=v;groupValue=null;state.previewGroup=v;state.previewValue=null;drawGroups();applyFilter();});
+        groupBar.append(el("label","Group by"),groupSelect,button("Show all",()=>{groupValue=null;state.previewValue=null;drawGroups();applyFilter();}));
+        const grid=window.NmdcGrid.create(host,{rows:allRows,rowId:r=>r.doc_key,reorderable:true,
+          columns:[{key:"document_no",label:"Document"},{key:"document_title",label:"Title"},{key:"project_no",label:"Project"},{key:"previous_value",label:"Approved value"},{key:"value",label:"Proposed value"},{key:"impact",label:"Impact"},{key:"status",label:"Status"}],
           renderDetail:(detail,r)=>detail.append(el("p",(r.evidence||[]).join(" · ")||"No matching evidence"),el("p",r.source_file||"","muted"))});
+        function drawGroups(){
+          const groups=new Map();for(const r of allRows){const k=String(r[groupKey]??"");groups.set(k,(groups.get(k)||0)+1);}
+          filterBox.replaceChildren();
+          const entries=[...groups.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
+          const groupPick=select([["","All groups"],...entries.map(([k,n],i)=>[String(i+1),(k||"(Blank)")+" ("+n+")"])],groupValue===null?"":String(entries.findIndex(([k])=>k===groupValue)+1),v=>{groupValue=v?entries[Number(v)-1][0]:null;state.previewValue=groupValue;applyFilter();});
+          filterBox.append(groupPick);
+        }
+        function applyFilter(){
+          visibleRows=groupValue===null?allRows:allRows.filter(r=>String(r[groupKey]??"")===groupValue);
+          grid.setRows(visibleRows);grid.setChecked([]);
+          count.textContent=visibleRows.length+" of "+allRows.length+" documents";
+        }
+        const count=el("span","","muted");groupBar.append(count);drawGroups();applyFilter();
         const actions=toolbar(prevBox);
+        state.decisionUndo||=[];
         const apply=async(action)=>{
-          const ids=grid.getChecked();if(!ids.size)throw Error("Check at least one document.");
-          const selected=res.rows.filter(r=>ids.has(r.doc_key));
-          if(action==="accept_blank"&&(f.requirement==="required"||selected.some(r=>r.status==="MISSING_REQUIRED")))throw Error("Required applicable values cannot be blank.");
+          const ids=grid.getChecked();
+          const selected=visibleRows.filter(r=>ids.has(r.doc_key));if(!selected.length)throw Error("Check at least one visible document.");
+          if(action==="accept_blank"&&["required","conditional"].includes(f.requirement)&&selected.some(r=>r.applicable))throw Error("Required applicable values cannot be blank.");
           let value="";if(action==="assign"){value=prompt("Verified value","")||"";if(!value.trim())return;}
           let reason="";if(action!=="reopen"){reason=prompt("Reason / source evidence","")||"";if(!reason.trim())return;}
+          draft.decisions||={};
           const decisions=draft.decisions[f.id]||={};
+          state.decisionUndo.push(JSON.parse(JSON.stringify(decisions)));
           for(const row of selected){if(action==="reopen")delete decisions[row.doc_key];else decisions[row.doc_key]={action,value,reason,fingerprint:row.fingerprint};}
           await runPreview();
         };
-        actions.append(button("Assign value",()=>apply("assign")),button("Accept valid blank",()=>apply("accept_blank")),button("Reopen decision",()=>apply("reopen")));
+        actions.append(button("Assign value",()=>apply("assign")),button("Accept valid blank",()=>apply("accept_blank")),button("Reopen decision",()=>apply("reopen")),button("Undo last decision",async()=>{if(!state.decisionUndo.length)return;draft.decisions[f.id]=state.decisionUndo.pop();await runPreview();},undefined,!state.decisionUndo.length));
       };
       w.append(button("Run Live Preview",runPreview,"primary"),prevBox);
     }else if(state.step===6){
