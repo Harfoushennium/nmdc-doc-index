@@ -499,20 +499,25 @@ async function renderFiles(s, seq) {
   if (seq !== sequence) return;
   if (cov?.workbooks?.length) {
     const covCard = card("Extraction coverage verification (" + cov.total + " workbooks · " + (cov.issues || 0) + " flags)");
-    const counts = { ROW_COVERAGE_ONLY: 0, PARTIAL: 0, UNKNOWN: 0, UNREADABLE: 0 };
+    const counts = {};
     for (const w of cov.workbooks) counts[w.coverage_status] = (counts[w.coverage_status] || 0) + 1;
-    covCard.append(el("p",
-      "Row coverage only (not full extraction verification): " + counts.ROW_COVERAGE_ONLY +
-      " · Partial: " + counts.PARTIAL +
-      " · Unknown: " + counts.UNKNOWN +
-      " · Unreadable: " + counts.UNREADABLE, "muted"));
+    covCard.append(el("p", Object.entries(counts).map(([k,v])=>k.replaceAll("_"," ")+": "+v).join(" · "), "muted"));
+    covCard.append(el("p", cov.scope_note || "Row coverage only; mapped values have not been independently reconciled.", "muted"));
+    if(cov.run_id) covCard.append(el("p","Evidence run: "+cov.run_id,"muted"));
     table(covCard, cov.workbooks.map(w => ({
       Workbook: w.source_file,
       Status: w.coverage_status,
       Sheets: Array.isArray(w.worksheets) ? w.worksheets.length : 0,
       "Extracted Rows": w.extracted_rows ?? 0,
+      "Unaccounted Rows": w.unaccounted_rows ?? "Unknown",
+      Reason: w.selection_reason || "",
       Flags: (w.flags || []).length,
-    })), ["Workbook", "Status", "Sheets", "Extracted Rows", "Flags"]);
+    })), ["Workbook", "Status", "Sheets", "Extracted Rows","Unaccounted Rows","Reason","Flags"]);
+    for(const w of cov.workbooks.filter(x=>x.worksheets?.some(s=>s.issues?.length))){
+      const details=el("details");details.append(el("summary",w.source_file+" — "+w.coverage_status));
+      const rows=w.worksheets.flatMap(s=>(s.issues||[]).map(i=>({Worksheet:s.worksheet,Cell:i.cell,Row:i.row,Code:i.code,Expected:i.expected,Actual:i.actual})));
+      table(details,rows,["Worksheet","Cell","Row","Code","Expected","Actual"]);covCard.append(details);
+    }
   }
 
   // Existing permanent scope inventory controls
