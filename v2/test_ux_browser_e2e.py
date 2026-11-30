@@ -157,6 +157,13 @@ class UxBrowserE2ETests(unittest.TestCase):
                     # 6. History (populated grid) & 7. Settings (6 grouped tabs + dark theme)
                     page.locator("nav").get_by_role("button", name="History", exact=True).click()
                     expect(page.locator("#title")).to_have_text("History")
+                    op=page.get_by_label("History operation filter")
+                    op.select_option("APPROVED")
+                    expect(page.get_by_role("cell",name="APPROVED",exact=True).first).to_be_visible()
+                    page.get_by_label("History from date").fill("2099-01-01")
+                    expect(page.get_by_text("0 matching operations",exact=True)).to_be_visible()
+                    page.get_by_role("button",name="Clear history filters",exact=True).click()
+                    expect(page.get_by_role("cell",name="APPROVED",exact=True).first).to_be_visible()
 
                     page.locator("nav").get_by_role("button", name="Settings", exact=True).click()
                     expect(page.get_by_role("button", name="AI Support & Maintenance", exact=True)).to_be_visible()
