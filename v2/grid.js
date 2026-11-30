@@ -153,11 +153,13 @@
         };
         if (opts.reorderable) {
           th.draggable = true;
-          th.ondragstart = ev => ev.dataTransfer?.setData("text/plain", String(colIdx));
-          th.ondragover = ev => ev.preventDefault();
+          th.ondragstart = ev => ev.dataTransfer?.setData("application/x-nmdc-column", String(colIdx));
+          th.ondragover = ev => { if(Array.from(ev.dataTransfer?.types||[]).includes("application/x-nmdc-column"))ev.preventDefault(); };
           th.ondrop = ev => {
             ev.preventDefault();
-            const from = Number(ev.dataTransfer?.getData("text/plain"));
+            const raw=ev.dataTransfer?.getData("application/x-nmdc-column");
+            if(raw==null||raw==="")return;
+            const from = Number(raw);
             if (!Number.isInteger(from) || from === colIdx || from < 0 || from >= columns.length) return;
             const [moved] = columns.splice(from, 1);
             columns.splice(colIdx, 0, moved);
@@ -173,6 +175,15 @@
         const id = rowId(row, idx);
         const tr = document.createElement("tr");
         tr.dataset.rowId = id;
+        if (typeof opts.onRowDrag === "function" && canCheck(row)) {
+          tr.draggable = true;
+          tr.ondragstart = ev => {
+            const visibleIds = new Set(visIds);
+            const group = checked.has(id) ? checked : highlighted.has(id) ? highlighted : new Set([id]);
+            opts.onRowDrag(ev, [...group].filter(k=>visibleIds.has(k)&&eligible(k)));
+          };
+          tr.ondragend = ev => { if (opts.onRowDragEnd) opts.onRowDragEnd(ev); };
+        }
         if (highlighted.has(id)) tr.classList.add("is-selected");
         if (activeId === id) tr.classList.add("is-active");
         if (opts.selectable !== false) {
