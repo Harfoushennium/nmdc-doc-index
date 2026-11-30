@@ -122,6 +122,33 @@ class UxT03ClassificationStudioTests(unittest.TestCase):
         self.assertEqual(enriched[0]["Document Year"], "2026")
         self.assertEqual(enriched[0]["Tech Vessel"], "")
 
+    def test_xlsx_search_list_import_and_dependency_order(self):
+        import base64,io,xlsxwriter
+        from v2.classification_studio import import_search_list_xlsx,evaluate_with_dependencies
+        data=io.BytesIO()
+        with xlsxwriter.Workbook(data,{"in_memory":True}) as book:
+            sheet=book.add_worksheet("Vessels")
+            sheet.write_row(0,0,["Canonical","Aliases"])
+            sheet.write_row(1,0,["DLB-1000","DLB1000;Derrick Lay Barge 1000"])
+            book.add_worksheet("Other")
+        encoded=base64.b64encode(data.getvalue()).decode()
+        self.assertEqual(import_search_list_xlsx(encoded,"v","Vessels")["worksheets"],["Vessels","Other"])
+        lst=import_search_list_xlsx(encoded,"v","Vessels","Vessels")
+        self.assertEqual(lst["items"][0]["canonical"],"DLB-1000")
+        studio=default_studio_config()
+        first={"id":"upstream","name":"First","method":"direct","source_field":"Source Family","position":20}
+        second={"id":"downstream","name":"Second","method":"direct","source_field":"First","position":10}
+        studio["fields"]=[second,first]
+        validate_studio(studio)
+        self.assertEqual(evaluate_with_dependencies(SAMPLE_DOCS,second,studio)["rows"][0]["value"],"METHODS")
+        self.assertEqual(enrich_documents([dict(r) for r in SAMPLE_DOCS],studio)[0][0]["Second"],"METHODS")
+        first["source_field"]="Second"
+        with self.assertRaisesRegex(ValueError,"Circular dependency"):
+            validate_studio(studio)
+        studio["fields"]=[{"id":"reserved","name":"Source Family","method":"manual"}]
+        with self.assertRaisesRegex(ValueError,"protected"):
+            validate_studio(studio)
+
     def test_completeness_conflicts_valid_blanks_stale_decisions_and_persistence(self):
         studio = default_studio_config()
         field = {
