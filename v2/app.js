@@ -1154,28 +1154,42 @@ async function renderResults(s, seq) {
   }
 
   if (resultsTab === "update") {
-    const uCard = card("Update Existing Compatible Workbook (Key-Preserving)");
-    uCard.append(el("p", "In-place updates are temporarily blocked pending preservation verification. A separate data-only XLSX copy retains supported cell values by canonical key; formulas, formatting, macros and advanced workbook features are not guaranteed in the copy. The original workbook remains unchanged.", "muted"));
-    const pathInp = el("input"); pathInp.placeholder = "Full path to existing NMDC .xlsx or .xlsm workbook";
-    const infoBox = el("div");
-    const modeSel = select([["versioned_copy", "Create separate data-only .xlsx copy"]], "versioned_copy", () => {});
-    const polSel = select([["keep_approved", "Keep Approved Values (report conflicts)"], ["preserve_user_edits", "Retain prior values in separate columns"]], "keep_approved", () => {});
-    const uBar = toolbar(uCard);
-    uBar.append(
-      button("Inspect Workbook", async () => {
-        const res = await api("/api/export-inspect", { path: pathInp.value });
-        infoBox.replaceChildren(el("p", "Status: " + res.status + " — " + res.reason));
-      }),
-      button("Create versioned copy", async () => {
-        const inspected=await api("/api/export-inspect",{path:pathInp.value});
-        if(inspected.status==="UNSUPPORTED")throw Error(inspected.reason);
-        if(!confirm("Create a separate data-only copy? The original is unchanged. Existing formulas, formatting and advanced workbook features may not carry into the copy."))return;
-        const res = await api("/api/export-update", { path: pathInp.value, mode: modeSel.value, reconcile_policy: polSel.value });
-        infoBox.replaceChildren(el("p", "Updated: " + res.output_path + " · Backup: " + res.backup_path + " · Conflicts: " + res.managed_conflicts_count + " · Orphans archived: " + res.archived_orphans_count));
-        notice("Workbook updated safely.");
-      }, "primary")
-    );
-    uCard.append(el("label", "Target Workbook Path"), pathInp, el("label", "Update Mode"), modeSel, el("label", "Conflict Policy"), polSel, uBar, infoBox);
+    const uCard = card("Update Existing Workbook");
+    uCard.append(el("p","Inspect the original workbook and review changes before updating. Compatible managed tables retain existing user cells, formulas, formatting and unrelated workbook parts. Unsupported structural changes require a separate data-only copy; the original is protected.","muted"));
+    const pathInp=el("input");pathInp.placeholder="Existing NMDC workbook path";
+    const infoBox=el("div");
+    let inspected=null;
+    const polSel=select([["keep_approved","Use approved index values"],["preserve_user_edits","Preserve prior values in separate columns (copy only)"]],"keep_approved",()=>clearPreview());
+    const modeSel=select([["versioned_copy","Separate data-only XLSX copy"]],"versioned_copy",()=>{applyBtn.disabled=!inspected?.tokens?.[modeSel.value];});
+    const applyBtn=button("2. Apply confirmed update",async()=>{
+      if(!inspected?.tokens?.[modeSel.value])throw Error("Inspect the workbook first.");
+      const message=modeSel.value==="update"?"Update the compatible existing managed tables? A verified backup is created before replacement.":"Create a separate data-only copy? Formulas, formatting, macros and advanced workbook features may not carry over. The original is unchanged.";
+      if(!confirm(message))return;
+      const res=await api("/api/export-update",{path:pathInp.value,mode:modeSel.value,reconcile_policy:polSel.value,preview:inspected.tokens[modeSel.value]});
+      infoBox.replaceChildren(el("p","Saved: "+res.output_path),el("p","Backup: "+res.backup_path),el("p","Archived notes: "+res.archived_orphans_count+" · Changed managed values: "+res.managed_conflicts_count));
+      inspected=null;applyBtn.disabled=true;notice("Workbook update completed.");
+    },"primary");
+    function clearPreview(){inspected=null;applyBtn.disabled=true;infoBox.replaceChildren();}
+    pathInp.oninput=clearPreview;applyBtn.disabled=true;
+    const uBar=toolbar(uCard);
+    uBar.append(button("1. Inspect & preview",async()=>{
+      clearPreview();
+      const result=await api("/api/export-inspect",{path:pathInp.value,compare:true,reconcile_policy:polSel.value});
+      inspected=result;
+      infoBox.append(el("p",result.reason));
+      if(result.status==="UNSUPPORTED")return;
+      modeSel.replaceChildren();
+      for(const [key,label] of [["update","Update existing workbook"],["versioned_copy","Create separate data-only copy"]]){
+        if(result.tokens?.[key]){const opt=el("option",label);opt.value=key;modeSel.append(opt);}
+      }
+      table(infoBox,Object.entries(result.counts||{}).map(([name,v])=>({Sheet:name,Existing:v.existing,Added:v.added,Removed:v.removed,"Changed cells":v.changed_cells})),["Sheet","Existing","Added","Removed","Changed cells"]);
+      if(result.differences?.length){
+        const details=el("details");details.append(el("summary","Inspect changed values ("+result.changed_cells+(result.differences_truncated?"; first 200 shown":"")+")"));
+        table(details,result.differences,["sheet","key","field","existing_value","approved_value"]);infoBox.append(details);
+      }
+      applyBtn.disabled=!result.tokens?.[modeSel.value];
+    }),applyBtn);
+    uCard.append(el("label","Workbook path"),pathInp,el("label","Conflict policy"),polSel,el("label","Delivery method"),modeSel,uBar,infoBox);
     return;
   }
 
