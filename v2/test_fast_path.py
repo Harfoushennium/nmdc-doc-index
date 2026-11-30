@@ -2,6 +2,7 @@
 import hashlib, json, os, statistics, subprocess, sys, tempfile, time, urllib.request
 from pathlib import Path
 from nmdc_profiler.runtime_engine import stage_runtime_update
+from nmdc_profiler.update_engine import fingerprint_paths
 from nmdc_profiler.source_access import install_resilient_source_access
 from nmdc_profiler.layout_compat import install_layout_compatibility
 from v2.launcher import App, filter_rows, apply_filters, ordered_fields
@@ -12,6 +13,33 @@ def hashes(root):
 def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
 def signature(stage):
     return {key:sha(stage/key) for key in ("records.jsonl","flags.json","source_decisions.json","record_changes.json")}
+def coverage_parity(serial_stage,parallel_stage,serial_config,parallel_config):
+    # Cache identities intentionally bind absolute configuration paths. Two
+    # isolated workspaces cannot have identical cache identities, even when
+    # their input bytes and complete audit findings are identical.
+    def load(stage,name):
+        return json.loads((stage/name).read_text(encoding="utf-8"))
+    def config_fingerprint(config):
+        paths=[config/"classification_rules.csv",config/"project_identity_overrides.csv"]
+        if (config/"parser_profiles.json").is_file():paths.append(config/"parser_profiles.json")
+        return fingerprint_paths(paths)
+    assert load(serial_stage,"stage_config_hashes.json")==load(parallel_stage,"stage_config_hashes.json"),"Coverage configuration bytes differ"
+    manifests=[load(stage,"manifest.json") for stage in (serial_stage,parallel_stage)]
+    fingerprints=[config_fingerprint(config) for config in (serial_config,parallel_config)]
+    assert [m["config_fingerprint"] for m in manifests]==fingerprints,"Coverage provenance fingerprint mismatch"
+    assert manifests[0]["parser_version"]==manifests[1]["parser_version"]
+    assert manifests[0]["active_source_roots"]==manifests[1]["active_source_roots"]
+    assert {f["relative_path"]:f["sha256"] for f in manifests[0]["files"]}=={f["relative_path"]:f["sha256"] for f in manifests[1]["files"]}
+    a,b=[load(stage,"coverage-evidence.json") for stage in (serial_stage,parallel_stage)]
+    assert a.pop("run_id")==serial_stage.name and b.pop("run_id")==parallel_stage.name
+    assert len(a["workbooks"])==len(b["workbooks"])
+    for i,(left,right) in enumerate(zip(a["workbooks"],b["workbooks"])):
+        x,y=left.pop("identity"),right.pop("identity")
+        assert all(len(v)==64 and all(c in "0123456789abcdef" for c in v) for v in (x,y))
+        assert (x==y)==(fingerprints[0]==fingerprints[1]),("Workspace cache identity mismatch",i)
+        assert left==right,("Serial/parallel audit evidence mismatch",i,[k for k in sorted(set(left)|set(right)) if left.get(k)!=right.get(k)])
+    assert a==b,"Serial/parallel mapped coverage summary mismatch"
+
 def main(exe,data,*,corpus):
     before=hashes(data);assert before
     install_resilient_source_access();install_layout_compatibility()
@@ -23,7 +51,6 @@ def main(exe,data,*,corpus):
             serial_time=time.perf_counter()-t
             serial_stage=serial.state/"staging"/baseline["run_id"]
             expected=signature(serial_stage)
-            expected_coverage=json.loads((serial_stage/"coverage-evidence.json").read_text(encoding="utf-8"));expected_coverage.pop("run_id")
         finally:serial.lock.close()
         workspace=root/"parallel";app=App(workspace)
         try:app.settings["data_dir"]=str(data);app.save_settings()
@@ -61,8 +88,7 @@ def main(exe,data,*,corpus):
             parallel_stage=workspace/"state"/"staging"/parallel["run_id"]
             actual=signature(parallel_stage)
             assert expected==actual,("Serial/parallel stage output mismatch", [k for k in expected if expected[k]!=actual[k]])
-            actual_coverage=json.loads((parallel_stage/"coverage-evidence.json").read_text(encoding="utf-8"));actual_coverage.pop("run_id")
-            assert expected_coverage==actual_coverage,"Serial/parallel mapped coverage mismatch"
+            coverage_parity(serial_stage,parallel_stage,root/"serial"/"config",workspace/"config")
             assert parallel["phase_times"]["extraction_workers"]>1
             if corpus:
                 # The real corpus is read-only evidence, NOT an authorization to
