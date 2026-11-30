@@ -670,6 +670,11 @@ def approve_stage(state_dir: Path, run_id: str | None = None, *, allow_conflicts
     studio_config = stage_dir / "classification_studio.json"
     if studio_config.is_file():
         shutil.copy2(studio_config, version_dir / studio_config.name)
+    coverage=stage_dir/"coverage-evidence.json"
+    if coverage.is_file():
+        # Evidence describes the staged proposal. Deferred contributions are
+        # expressly identified in approval.json; it is not a new data store.
+        shutil.copy2(coverage,version_dir/coverage.name)
     if merged:
         manifest, cache, rows = merged
         _write_json(version_dir / "manifest.json", manifest)
