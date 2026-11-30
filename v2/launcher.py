@@ -544,7 +544,23 @@ class App:
         candidate=dict(studio,fields=[f for f in studio.get("fields",[]) if f.get("id")!=field.get("id")]+[field])
         classification_studio.validate_studio(candidate)
         rows=self.studio_preview_documents()
-        return classification_studio.evaluate_with_dependencies(rows,field,candidate)
+        result=classification_studio.evaluate_with_dependencies(rows,field,candidate)
+        previous={}
+        prior_config=self.approved_studio_config() if self.settings.get("workflow_mode")!="new" else {"fields":[]}
+        prior_field=next((f for f in prior_config.get("fields",[]) if f.get("id")==field.get("id") and f.get("enabled",True)),None)
+        if prior_field:
+            prior_rows=build_document_rows(self.approved()["records"])
+            previous={r["doc_key"]:r for r in classification_studio.evaluate_with_dependencies(prior_rows,prior_field,prior_config)["rows"]}
+        counts=Counter()
+        for row in result["rows"]:
+            old=previous.get(row["doc_key"])
+            row["previous_value"]=old["value"] if old else ""
+            row["previous_status"]=old["status"] if old else ""
+            impact="NEW_FIELD" if not prior_field else "NEW_DOCUMENT" if not old else "CHANGED" if (old["value"],old["status"])!=(row["value"],row["status"]) else "UNCHANGED"
+            row["impact"]=impact
+            counts[impact]+=1
+        result["impact_counts"]=dict(counts)
+        return result
     def import_classification_list(self,body):
         self.idle()
         list_id=str(body.get("id","")).strip() or "list-"+secrets.token_hex(4)
