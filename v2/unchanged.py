@@ -60,7 +60,7 @@ def snapshot(state):
     review=read(root/"file_review.json")
     if any(c.get("accept") is not True for c in review.get("choices",{}).values()):raise ValueError("Deferred choice")
     files=[ptr,latest,stage/"decision.json",stage/"flags.json",stage/"input_proof.json"]+[root/x for x in ("records.jsonl","manifest.json","cache_index.json","approval.json","file_review.json")]
-    files.extend(p for p in (root/"classification_studio.json",stage/"classification_studio.json") if p.is_file())
+    files.extend(p for folder in (root,stage) for name in ("classification_studio.json","coverage-evidence.json") if (p:=folder/name).is_file())
     for rel in read(root/"cache_index.json").values():
         p=(state/rel).resolve()
         if not p.is_relative_to((state/"cache").resolve()):raise ValueError("Invalid extraction cache path")
