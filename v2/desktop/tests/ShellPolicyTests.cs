@@ -74,7 +74,7 @@ namespace NMDC.Desktop
                     Check(!ShellPolicy.SameOrigin(denied, origin), "denied origin: " + denied);
 
                 // Dialog allowlist & request ID validation.
-                foreach (string okPath in new[] { "/api/select", "/api/report-directory", "/api/migration-preview", "/api/migration-source", "/api/restore-copy" })
+                foreach (string okPath in new[] { "/api/select", "/api/source-roots", "/api/report-directory", "/api/migration-preview", "/api/migration-source", "/api/restore-copy" })
                     Check(ShellPolicy.DialogAllowed(okPath), "dialog allowed: " + okPath);
                 Check(!ShellPolicy.DialogAllowed("/api/approve"), "approve denied");
                 Check(!ShellPolicy.DialogAllowed("/api/select?path=evil"), "query dialog denied");

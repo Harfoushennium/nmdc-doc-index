@@ -1,0 +1,1593 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NMDC Document Index — REV04.1 Non-Coder Interactive Prototype</title>
+<style>
+:root{
+  color-scheme:dark;
+  /* Apple macOS HIG Layered Dark Palette — soft graphite with crisp surface depth */
+  --bg:#19191b; --bg-elev:#222225; --bg-card:#2a2a2e; --bg-raised:#333338; --bg-hover:#3a3a40; --bg-input:#1d1d20;
+  --border:rgba(255,255,255,.10); --border-strong:rgba(255,255,255,.19); --border-top:rgba(255,255,255,.14);
+  --ink:#f5f5f7; --ink-soft:#d1d1d6; --muted:#98989f;
+  --accent:#0a84ff; --accent-hover:#389bff; --accent-soft:rgba(10,132,255,.18);
+  --green:#30d158; --green-soft:rgba(48,209,88,.16);
+  --amber:#ff9f0a; --amber-soft:rgba(255,159,10,.17);
+  --red:#ff453a; --red-soft:rgba(255,69,58,.17);
+  --purple:#bf5af2; --purple-soft:rgba(191,90,242,.16);
+  --shadow-sm:0 1px 2px rgba(0,0,0,.32), 0 1px 0 rgba(255,255,255,.06) inset;
+  --shadow-card:0 4px 16px rgba(0,0,0,.26), 0 1px 0 rgba(255,255,255,.07) inset;
+  --shadow:0 18px 44px rgba(0,0,0,.46), 0 1px 0 rgba(255,255,255,.08) inset;
+  --radius:13px; --radius-sm:9px;
+}
+[data-theme="light"]{
+  color-scheme:light;
+  /* Apple macOS HIG Layered Light Palette */
+  --bg:#eef1f6; --bg-elev:#f9fafc; --bg-card:#ffffff; --bg-raised:#ffffff; --bg-hover:#f1f4f9; --bg-input:#f4f6fa;
+  --border:rgba(15,23,42,.09); --border-strong:rgba(15,23,42,.17); --border-top:rgba(255,255,255,.95);
+  --ink:#1d1d1f; --ink-soft:#424245; --muted:#6e6e73;
+  --accent:#0071e3; --accent-hover:#0077ed; --accent-soft:rgba(0,113,227,.11);
+  --green:#248a3d; --green-soft:rgba(40,205,65,.14);
+  --amber:#b25000; --amber-soft:rgba(255,149,0,.15);
+  --red:#d70015; --red-soft:rgba(255,59,48,.13);
+  --purple:#8944ab; --purple-soft:rgba(175,82,222,.13);
+  --shadow-sm:0 1px 2px rgba(15,23,42,.08), 0 1px 0 rgba(255,255,255,.9) inset;
+  --shadow-card:0 4px 14px rgba(15,23,42,.06), 0 1px 2px rgba(15,23,42,.04);
+  --shadow:0 16px 36px rgba(15,23,42,.14);
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Inter,Roboto,sans-serif;-webkit-font-smoothing:antialiased;background:var(--bg);color:var(--ink);overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+
+/* Raised Tactile Apple Buttons */
+button{
+  cursor:pointer;border:1px solid var(--border);border-top-color:var(--border-top);
+  background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,0)),var(--bg-raised);
+  box-shadow:var(--shadow-sm);
+  border-radius:var(--radius-sm);padding:7px 13px;font-weight:500;
+  display:inline-flex;align-items:center;gap:7px;transition:all .14s ease
+}
+button:hover:not(:disabled){background:linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,.01)),var(--bg-hover);border-color:var(--border-strong);transform:translateY(-.5px)}
+button:active:not(:disabled){transform:translateY(.5px);box-shadow:none}
+button:disabled{opacity:.42;cursor:not-allowed;box-shadow:none}
+button.primary{
+  background:linear-gradient(180deg,#2b96ff,#0074eb);border-color:#0066cf;border-top-color:rgba(255,255,255,.32);
+  color:#fff;font-weight:600;box-shadow:0 2px 8px rgba(10,132,255,.36),0 1px 0 rgba(255,255,255,.25) inset
+}
+button.primary:hover:not(:disabled){background:linear-gradient(180deg,#40a2ff,#0a84ff);border-color:#0a84ff}
+button.success{
+  background:linear-gradient(180deg,#3be064,#22b847);border-color:#1c9c3c;border-top-color:rgba(255,255,255,.35);
+  color:#07210d;font-weight:650;box-shadow:0 2px 8px rgba(48,209,88,.32),0 1px 0 rgba(255,255,255,.3) inset
+}
+button.ghost{background:transparent;border-color:transparent;box-shadow:none}
+button.ghost:hover:not(:disabled){background:var(--bg-hover);transform:none;box-shadow:none}
+button.danger{color:var(--red);border-color:rgba(255,69,58,.34);background:var(--red-soft)}
+button.sm{padding:5px 10px;font-size:12.5px}
+input[type="text"],input[type="search"],input[type="number"],input[type="date"],select,textarea{
+  background:var(--bg-input);border:1px solid var(--border);border-radius:var(--radius-sm);padding:7px 11px;width:100%;outline:none;
+  box-shadow:0 1px 2px rgba(0,0,0,.16) inset;transition:border-color .15s,box-shadow .15s
+}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+input[type="checkbox"]{accent-color:var(--accent);width:16px;height:16px;cursor:pointer}
+
+/* Layered 3D SVG Icon Wells */
+.ico{width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;filter:drop-shadow(0 1px 2px rgba(0,0,0,.28))}
+.ico-badge{width:26px;height:26px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 2px 5px rgba(0,0,0,.22),0 1px 0 rgba(255,255,255,.16) inset}
+.ico-badge.blue{background:linear-gradient(180deg,rgba(10,132,255,.28),rgba(10,132,255,.14));color:#5ac8fa}
+.ico-badge.green{background:linear-gradient(180deg,rgba(48,209,88,.28),rgba(48,209,88,.14));color:#30d158}
+.ico-badge.amber{background:linear-gradient(180deg,rgba(255,159,10,.28),rgba(255,159,10,.14));color:#ff9f0a}
+.ico-badge.red{background:linear-gradient(180deg,rgba(255,69,58,.28),rgba(255,69,58,.14));color:#ff453a}
+
+.app{display:grid;grid-template-columns:var(--sidebar-w,224px) minmax(0,1fr);height:100vh}
+.app.collapsed{grid-template-columns:68px minmax(0,1fr)}
+.sidebar{background:var(--bg-elev);border-right:1px solid var(--border);display:flex;flex-direction:column;padding:12px 10px;gap:12px;user-select:none;position:relative;min-width:68px;box-shadow:2px 0 12px rgba(0,0,0,.14)}
+.sidebar-resizer{position:absolute;top:0;right:-4px;width:8px;height:100%;cursor:col-resize;z-index:20}
+.sidebar-resizer:hover,.sidebar-resizer.dragging{background:var(--accent-soft);border-right:2px solid var(--accent)}
+.brand{display:flex;align-items:center;gap:10px;padding:2px 6px}
+.logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(145deg,#389bff,#0066d6);color:#fff;font-weight:800;display:grid;place-items:center;flex-shrink:0;font-size:15px;box-shadow:0 3px 10px rgba(10,132,255,.38),0 1px 0 rgba(255,255,255,.32) inset}
+.brand-text strong{display:block;font-size:14px;line-height:1.2}
+.brand-text span{font-size:11px;color:var(--muted)}
+.app.collapsed .brand-text,.app.collapsed .nav-label,.app.collapsed .nav-meta,.app.collapsed .section-lbl{display:none}
+.section-lbl{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding:0 8px;margin-bottom:3px}
+.nav-group{display:flex;flex-direction:column;gap:3px}
+.nav-btn{width:100%;justify-content:flex-start;padding:7px 9px;border:1px solid transparent;background:transparent;box-shadow:none;border-radius:9px;color:var(--ink-soft);font-weight:500;font-size:13.5px}
+.nav-btn:hover{background:var(--bg-hover);color:var(--ink);transform:none;box-shadow:none}
+.nav-btn.active{background:linear-gradient(180deg,rgba(10,132,255,.22),rgba(10,132,255,.13));color:var(--accent);border-color:rgba(10,132,255,.32);font-weight:600;box-shadow:0 2px 6px rgba(10,132,255,.16)}
+.step-num{width:21px;height:21px;border-radius:50%;background:var(--bg-card);border:1px solid var(--border-strong);font-size:11px;font-weight:700;display:grid;place-items:center;flex-shrink:0;color:var(--muted);box-shadow:var(--shadow-sm)}
+.nav-btn.active .step-num{background:linear-gradient(180deg,#389bff,#0071e3);border-color:transparent;color:#fff}
+.nav-meta{margin-left:auto;font-size:11px;padding:1px 6px;border-radius:999px;font-weight:600}
+.nav-meta.amber{background:var(--amber-soft);color:var(--amber)}
+.nav-meta.green{background:var(--green-soft);color:var(--green)}
+.sidebar-bottom{margin-top:auto;padding-top:10px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:2px}
+
+.main-col{display:flex;flex-direction:column;min-width:0;height:100vh}
+.topbar{height:52px;border-bottom:1px solid var(--border);background:var(--bg-elev);padding:0 18px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-shrink:0;box-shadow:0 1px 6px rgba(0,0,0,.14);z-index:5}
+.topbar-left{display:flex;align-items:center;gap:10px;min-width:0}
+.topbar-title{font-size:15px;font-weight:700;white-space:nowrap}
+.topbar-sub{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topbar-right{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.kbd{font-size:10.5px;padding:1px 5px;border-radius:4px;border:1px solid var(--border-strong);background:var(--bg-input);color:var(--muted)}
+.demo-pill{font-size:11px;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--purple-soft);color:var(--purple);border:1px solid rgba(191,90,242,.28)}
+
+.workspace{flex:1;overflow-y:auto;overflow-x:hidden;padding:14px 18px 24px}
+.container{max-width:1480px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+.actionbar{height:56px;border-top:1px solid var(--border);background:var(--bg-elev);padding:0 18px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-shrink:0;box-shadow:0 -2px 10px rgba(0,0,0,.16);z-index:5}
+.actionbar-hint{font-size:12.5px;color:var(--ink-soft);display:flex;align-items:center;gap:8px}
+.actionbar-right{display:flex;align-items:center;gap:8px}
+
+/* Elevated Layered Cards */
+.card{background:var(--bg-card);border:1px solid var(--border);border-top-color:var(--border-top);border-radius:var(--radius);padding:14px 16px;box-shadow:var(--shadow-card)}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:9px;flex-wrap:wrap}
+.card-head h2,.card-head h3{margin:0;font-size:14.5px;font-weight:650}
+.card-sub{margin:1px 0 0;font-size:12.2px;color:var(--muted)}
+.grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.grid-4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+
+.hero-card{border:1.5px solid var(--border);border-top-color:var(--border-top);background:linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,0)),var(--bg-card);box-shadow:var(--shadow-card);border-radius:13px;padding:13px 15px;cursor:pointer;transition:all .15s ease;display:flex;flex-direction:column;align-items:stretch;gap:6px;text-align:left}
+.hero-card:hover{border-color:var(--border-strong);transform:translateY(-1px)}
+.hero-card.selected{border-color:var(--accent);background:linear-gradient(180deg,var(--accent-soft),var(--bg-card));box-shadow:0 6px 20px rgba(10,132,255,.18),0 1px 0 rgba(255,255,255,.12) inset}
+.hero-top{display:flex;align-items:center;justify-content:space-between}
+.hero-icon{width:32px;height:32px;border-radius:9px;background:var(--bg-raised);display:grid;place-items:center;font-size:15px;box-shadow:var(--shadow-sm)}
+.hero-card.selected .hero-icon{background:linear-gradient(180deg,#389bff,#0071e3);color:#fff;box-shadow:0 3px 8px rgba(10,132,255,.35)}
+.hero-title{font-size:14.5px;font-weight:700}
+.hero-desc{font-size:12.2px;color:var(--ink-soft);line-height:1.38}
+.faded{opacity:.48;transition:opacity .2s}
+
+.kpi{background:linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,0)),var(--bg-card);border:1px solid var(--border);border-top-color:var(--border-top);border-radius:12px;padding:11px 14px;box-shadow:var(--shadow-card)}
+.kpi .k-lbl{font-size:11.5px;color:var(--muted)}
+.kpi .k-val{font-size:20px;font-weight:750;margin-top:1px;letter-spacing:-.02em}
+.kpi .k-sub{font-size:11px;color:var(--muted);margin-top:1px}
+
+.badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap}
+.badge.green{background:var(--green-soft);color:var(--green)}
+.badge.amber{background:var(--amber-soft);color:var(--amber)}
+.badge.red{background:var(--red-soft);color:var(--red)}
+.badge.blue{background:var(--accent-soft);color:var(--accent)}
+.badge.grey{background:var(--bg-hover);color:var(--ink-soft)}
+
+.banner{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 13px;border-radius:11px;font-size:12.5px;flex-wrap:wrap;box-shadow:var(--shadow-sm)}
+.banner.amber{background:var(--amber-soft);border:1px solid rgba(255,159,10,.32);color:var(--ink)}
+.banner.green{background:var(--green-soft);border:1px solid rgba(48,209,88,.32);color:var(--ink)}
+.banner.blue{background:var(--accent-soft);border:1px solid rgba(10,132,255,.32);color:var(--ink)}
+.banner.red{background:var(--red-soft);border:1px solid rgba(255,69,58,.32);color:var(--ink)}
+
+/* Layered Data Table & Filter Zone Separation */
+.filter-bar{background:var(--bg-elev);border:1px solid var(--border);border-radius:10px;padding:8px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;box-shadow:0 1px 3px rgba(0,0,0,.15) inset}
+.chip-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.filter-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:var(--accent-soft);border:1px solid rgba(10,132,255,.32);color:var(--ink);font-size:11.5px;font-weight:500}
+.filter-chip button{border:none;background:transparent;box-shadow:none;padding:0 2px;font-size:12px;color:var(--muted)}
+.filter-chip button:hover{color:var(--ink);background:transparent}
+.check-opt{display:flex;align-items:center;gap:8px;padding:5px 7px;border-radius:7px;cursor:pointer;font-size:12.5px}
+.check-opt:hover{background:var(--bg-hover)}
+
+.table-wrap{border:1px solid var(--border);border-radius:11px;overflow-x:auto;overflow-y:auto;max-height:45vh;background:var(--bg-elev);box-shadow:0 2px 10px rgba(0,0,0,.20)}
+table{width:100%;border-collapse:collapse;font-size:12.5px;table-layout:auto}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--border);max-width:290px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+th{background:linear-gradient(180deg,var(--bg-raised),var(--bg-card));color:var(--ink-soft);font-size:11.5px;font-weight:650;position:sticky;top:0;z-index:2;cursor:pointer;user-select:none;box-shadow:0 1px 0 var(--border-strong)}
+tbody tr{background:var(--bg-card);transition:background .1s;cursor:pointer}
+tbody tr:nth-child(even){background:rgba(255,255,255,.018)}
+[data-theme="light"] tbody tr:nth-child(even){background:rgba(15,23,42,.018)}
+tbody tr:hover{background:var(--bg-hover)}
+tbody tr.highlighted{background:var(--accent-soft);outline:1px solid rgba(10,132,255,.38)}
+tbody tr:last-child td{border-bottom:none}
+.name-cell{display:flex;align-items:center;gap:9px;min-width:0}
+.name-text{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.sub-cell{display:block;font-size:11px;color:var(--muted);font-weight:400;overflow:hidden;text-overflow:ellipsis}
+
+.seg{display:inline-flex;background:var(--bg-input);border:1px solid var(--border);border-radius:9px;padding:3px;gap:2px;box-shadow:0 1px 2px rgba(0,0,0,.18) inset}
+.seg button{border:none;background:transparent;box-shadow:none;padding:5px 10px;border-radius:6px;font-size:12.5px;color:var(--ink-soft)}
+.seg button:hover{transform:none}
+.seg button.active{background:linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,0)),var(--bg-raised);color:var(--ink);font-weight:600;box-shadow:var(--shadow-sm)}
+
+.toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.toolbar-group{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.popover-wrap{position:relative}
+.popover{position:absolute;top:calc(100% + 6px);right:0;min-width:225px;background:var(--bg-elev);border:1px solid var(--border-strong);border-top-color:var(--border-top);border-radius:12px;padding:10px;box-shadow:var(--shadow);z-index:40;display:none;flex-direction:column;gap:4px}
+.popover.open{display:flex}
+
+.ctx-menu{position:fixed;min-width:200px;background:var(--bg-elev);border:1px solid var(--border-strong);border-radius:10px;padding:5px;box-shadow:var(--shadow);z-index:90;display:none;flex-direction:column;gap:2px}
+.ctx-menu.open{display:flex}
+.ctx-menu button{width:100%;justify-content:flex-start;border:none;background:transparent;padding:6px 9px;font-size:12.5px}
+.ctx-menu button:hover{background:var(--bg-hover)}
+
+.float-bar{position:fixed;bottom:64px;left:50%;transform:translateX(-50%);background:rgba(44,44,46,.94);backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.16);color:#f5f5f7;padding:8px 14px;border-radius:12px;box-shadow:var(--shadow);display:flex;align-items:center;gap:8px;z-index:35;animation:popUp .15s ease}
+[data-theme="light"] .float-bar{background:rgba(29,29,31,.94);color:#f5f5f7}
+@keyframes popUp{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
+
+.drawer-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.40);backdrop-filter:blur(4px);z-index:50;display:none;justify-content:flex-end}
+.drawer-backdrop.open{display:flex}
+.drawer{width:var(--drawer-w,460px);min-width:340px;max-width:88vw;background:var(--bg-elev);border-left:1px solid var(--border);height:100%;display:flex;flex-direction:column;box-shadow:var(--shadow);position:relative}
+.drawer-resizer{position:absolute;top:0;left:-4px;width:8px;height:100%;cursor:col-resize;z-index:20}
+.drawer-resizer:hover,.drawer-resizer.dragging{background:var(--accent-soft);border-left:2px solid var(--accent)}
+.drawer-head{padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px}
+.drawer-head h3{margin:0;font-size:15px}
+.drawer-body{flex:1;overflow-y:auto;padding:15px 18px;display:flex;flex-direction:column;gap:12px}
+.drawer-foot{padding:12px 18px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px}
+.kv{display:grid;grid-template-columns:120px 1fr;gap:7px 10px;font-size:12.5px}
+.kv .k{color:var(--muted)}
+
+.modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.46);backdrop-filter:blur(6px);z-index:60;display:none;align-items:center;justify-content:center;padding:16px}
+.modal-backdrop.open{display:flex}
+.modal{width:780px;max-width:96vw;max-height:90vh;background:var(--bg-elev);border:1px solid var(--border-strong);border-radius:16px;box-shadow:var(--shadow);display:flex;flex-direction:column;overflow:hidden}
+.modal-head{padding:18px 22px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.modal-head h3{margin:0;font-size:17px}
+.modal-body{padding:20px 22px;overflow-y:auto;display:flex;flex-direction:column;gap:15px}
+.modal-foot{padding:14px 22px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px}
+
+.studio-layout{display:grid;grid-template-columns:230px minmax(0,1fr);gap:16px;align-items:start}
+.field-list{display:flex;flex-direction:column;gap:5px}
+.field-item{width:100%;justify-content:space-between;padding:10px 12px;border-radius:9px;background:var(--bg-card);border:1px solid var(--border);text-align:left}
+.field-item.active{border-color:var(--accent);background:var(--accent-soft)}
+.bar-row{display:flex;align-items:center;gap:12px;padding:7px 10px;border-radius:8px;cursor:pointer;border:1px solid transparent}
+.bar-row:hover{background:var(--bg-hover)}
+.bar-row.selected{background:var(--accent-soft);border-color:rgba(59,130,246,.35)}
+.bar-track{height:10px;border-radius:999px;background:var(--bg-hover);overflow:hidden;flex:1}
+.bar-fill{height:100%;border-radius:999px;background:var(--accent)}
+
+.drop-zone{border:1px dashed var(--border-strong);border-radius:10px;padding:10px 12px;background:var(--bg-input);transition:all .15s}
+.drop-zone.drag-over{border-color:var(--accent);background:var(--accent-soft)}
+.drag-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:8px;background:var(--bg-card);border:1px solid var(--border);font-size:12.5px;cursor:grab;margin:3px}
+
+.settings-layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:16px;align-items:start}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--bg-hover);border:1px solid var(--border);font-size:12px}
+
+.toast-wrap{position:fixed;bottom:68px;left:calc(var(--sidebar-w,224px) + 18px);z-index:95;display:flex;flex-direction:column;gap:6px;pointer-events:none}
+.app.collapsed ~ .toast-wrap{left:86px}
+.toast{background:rgba(36,36,40,.95);backdrop-filter:blur(16px);border:1px solid var(--border-strong);border-left:3px solid var(--accent);color:var(--ink);padding:9px 14px;border-radius:10px;box-shadow:var(--shadow);font-size:12.5px;font-weight:500;pointer-events:auto;max-width:360px}
+[data-theme="light"] .toast{background:rgba(255,255,255,.96)}
+
+/* UI/UX Pro Max: unified Lucide-style SVG icons, WCAG 2.2 focus ring, unobscured scroll padding & reduced motion */
+.ico{display:inline-block;vertical-align:-2px;flex-shrink:0;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.hero-icon .ico{width:20px;height:20px;vertical-align:0}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible,[tabindex]:focus-visible{
+  outline:2px solid var(--accent);outline-offset:2px
+}
+.workspace{scroll-padding-top:64px;scroll-padding-bottom:76px}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important}
+}
+
+details.adv{border:1px solid var(--border);border-radius:11px;background:var(--bg-elev);padding:11px 14px;box-shadow:var(--shadow-sm)}
+details.adv summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--ink-soft);list-style:none;display:flex;align-items:center;justify-content:space-between}
+details.adv[open] summary{margin-bottom:10px;color:var(--ink)}
+
+@media(max-width:900px){
+  .app{grid-template-columns:68px minmax(0,1fr)}
+  .brand-text,.nav-label,.nav-meta,.section-lbl{display:none}
+  .grid-2,.grid-3,.grid-4,.studio-layout,.settings-layout{grid-template-columns:1fr}
+  .workspace{padding:14px 14px 72px}
+}
+</style>
+</head>
+<body>
+<div id="app" class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo">N</div>
+      <div class="brand-text">
+        <strong>NMDC Index</strong>
+        <span>Document Control</span>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-lbl">Guided Workflow</div>
+      <div class="nav-group" id="primary-nav"></div>
+    </div>
+
+    <div class="sidebar-bottom">
+      <button class="nav-btn" data-nav="History" onclick="go('History')"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg><span class="nav-label">History</span></button>
+      <button class="nav-btn" data-nav="Settings" onclick="go('Settings')"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg><span class="nav-label">Settings</span></button>
+      <button class="nav-btn" onclick="toggleSidebar()" title="Expand or collapse sidebar" aria-label="Toggle compact sidebar"><span id="collapse-ico">«</span><span class="nav-label">Compact menu</span></button>
+    </div>
+    <div class="sidebar-resizer" id="sidebar-resizer" title="Drag to resize sidebar · Double-click to reset"></div>
+  </aside>
+
+  <div class="main-col">
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="topbar-title" id="top-title">Start</span>
+        <span class="topbar-sub" id="top-sub">Choose how to update your document index</span>
+      </div>
+      <div class="topbar-right">
+        <button class="sm" onclick="openQuickSearch()"><svg class="ico" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> Quick Jump <span class="kbd">Ctrl+K</span></button>
+        <span class="demo-pill">REV04.5 · UI/UX Pro Max</span>
+        <button class="sm" onclick="toggleTheme()" id="theme-btn" aria-label="Switch color theme"><svg class="ico" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg> Light</button>
+        <button class="sm" onclick="openHelpModal()"><svg class="ico" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> Need Help?</button>
+      </div>
+    </header>
+
+    <main class="workspace"><div class="container" id="view"></div></main>
+    <footer class="actionbar" id="actionbar"></footer>
+  </div>
+</div>
+
+<div id="float-bar-host"></div>
+<div class="ctx-menu" id="ctx-menu"></div>
+
+<div class="drawer-backdrop" id="drawer-bg" onclick="if(event.target===this)closeDrawer()">
+  <div class="drawer">
+    <div class="drawer-resizer" id="drawer-resizer" title="Drag to widen or narrow panel"></div>
+    <div class="drawer-head"><h3 id="drawer-title">Details</h3><button class="ghost sm" onclick="closeDrawer()">✕</button></div>
+    <div class="drawer-body" id="drawer-body"></div>
+    <div class="drawer-foot" id="drawer-foot"></div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modal-bg" onclick="if(event.target===this)closeModal()">
+  <div class="modal">
+    <div class="modal-head"><h3 id="modal-title">Modal</h3><button class="ghost sm" onclick="closeModal()">✕</button></div>
+    <div class="modal-body" id="modal-body"></div>
+    <div class="modal-foot" id="modal-foot"></div>
+  </div>
+</div>
+
+<div class="toast-wrap" id="toasts"></div>
+
+<script>
+"use strict";
+
+const state = {
+  page: "Start",
+  theme: "dark",
+  showSafetyTip: true,
+  mode: "update",
+  showPortfolio: false,
+  portfolioTab: "approved",
+  folders: [
+    { id: "f1", name: "3291 · Methods", path: "D:\\Demo Registers\\3291\\Methods", group: "METHODS", included: true },
+    { id: "f2", name: "3291 · Technical", path: "D:\\Demo Registers\\3291\\Technical", group: "TECH", included: true },
+    { id: "f3", name: "2745 · Methods", path: "D:\\Demo Registers\\2745\\Methods", group: "METHODS", included: true },
+    { id: "f4", name: "2745 · Technical", path: "D:\\Demo Registers\\2745\\Technical", group: "TECH", included: true },
+  ],
+  folderUndo: null,
+
+  files: [
+    { id: "r1", name: "3291 Methods Register.xlsx", project: "3291", projectName: "Offshore Pipeline Installation", group: "METHODS", modified: "2026-11-27", status: "Changed", included: true, folder: "D:\\Demo Registers\\3291\\Methods", sheet: "Deliverables", known: 4, prev: 2, issues: 0 },
+    { id: "r2", name: "3291 Engineering Deliverables.xlsx", project: "3291", projectName: "Offshore Pipeline Installation", group: "TECH", modified: "2026-11-26", status: "Unchanged", included: true, folder: "D:\\Demo Registers\\3291\\Technical", sheet: "MDL", known: 4, prev: 2, issues: 0 },
+    { id: "r3", name: "2745 Marine Methods.xlsx", project: "2745", projectName: "Marine Construction", group: "METHODS", modified: "2026-11-25", status: "Changed", included: true, folder: "D:\\Demo Registers\\2745\\Methods", sheet: "Procedures", known: 1, prev: 1, issues: 0 },
+    { id: "r4", name: "2745 Technical Register.xlsx", project: "2745", projectName: "Marine Construction", group: "TECH", modified: "2026-11-28", status: "New", included: true, folder: "D:\\Demo Registers\\2745\\Technical", sheet: "Tech Register", known: 2, prev: 0, issues: 0 },
+    { id: "r5", name: "3291 Methods Register OLD.xlsx", project: "3291", projectName: "Offshore Pipeline Installation", group: "METHODS", modified: "2026-10-15", status: "Superseded", included: false, folder: "D:\\Demo Registers\\3291\\Methods", sheet: "Deliverables", known: 0, prev: 0, issues: 0 },
+    { id: "r6", name: "3291 Restricted Register.xlsx", project: "3291", projectName: "Offshore Pipeline Installation", group: "TECH", modified: "2026-11-24", status: "Unreadable", included: true, folder: "D:\\Demo Registers\\3291\\Technical", sheet: "Locked", known: "Unknown", prev: 1, issues: 1 },
+  ],
+  fileSearch: "",
+  fileSearchIn: new Set(["name", "project"]),
+  fileStatusSet: new Set(),
+  fileGroupSet: new Set(),
+  fileSort: { key: "name", asc: true },
+  fileHighlighted: new Set(),
+  lastFileClickIdx: null,
+  fileUndoStack: [],
+  fileRedoStack: [],
+
+  classView: "fix", // "fix" | "docs" | "map" | "excel"
+  selectedFieldId: "vessel",
+  classScope: "all",
+  classMapFilter: "",
+  classSelectedDocs: new Set(),
+  fields: [
+    { id: "group", name: "Main Group", method: "Direct Extraction", req: "Required", heading: "Main Group", enabled: true },
+    { id: "disc", name: "Discipline", method: "Conditional Rules", req: "Required", heading: "Discipline", enabled: true },
+    { id: "cat", name: "Category", method: "Conditional Rules", req: "Required", heading: "Category", enabled: true },
+    { id: "subcat", name: "Subcategory", method: "Conditional Rules", req: "Optional", heading: "Subcategory", enabled: true },
+    { id: "vessel", name: "Vessel Name", method: "Search List Matching", req: "Conditional", heading: "Vessel Name", enabled: true },
+    { id: "pkg", name: "Engineering Package", method: "Pattern Extraction", req: "Optional", heading: "Engineering Package", enabled: true },
+  ],
+  searchLists: [
+    { id: "sl1", name: "NMDC Fleet Vessels", entries: [
+      { official: "DLB-1000", aliases: "DLB1000, Derrick Lay Barge 1000" },
+      { official: "SEP-750", aliases: "SEP750, Jack-Up 750" },
+      { official: "Atlas", aliases: "DLS Atlas, Barge Atlas" },
+    ]}
+  ],
+  docs: [
+    { id: "d1", project: "3291", docNo: "3291-PR-001", title: "Pipeline Installation Procedure — Atlas", rev: "02", status: "IFC", group: "METHODS", disc: "Marine", cat: "Procedure", vessel: "Atlas", vesselState: "found", pkg: "PKG-01", date: "2026-11-27" },
+    { id: "d2", project: "3291", docNo: "3291-PR-002", title: "Riser Lifting Method Statement — DLB-1000", rev: "01", status: "IFA", group: "METHODS", disc: "Marine", cat: "Procedure", vessel: "DLB-1000", vesselState: "found", pkg: "PKG-01", date: "2026-11-26" },
+    { id: "d3", project: "3291", docNo: "3291-DW-014", title: "Subsea Spool Isometric — SEP-750 & Atlas", rev: "03", status: "IFC", group: "TECH", disc: "Piping", cat: "Drawing", vessel: "SEP-750; Atlas", vesselState: "found", pkg: "PKG-02", date: "2026-11-26" },
+    { id: "d4", project: "2745", docNo: "2745-PR-008", title: "Diving Support Operations — SEP-750", rev: "01", status: "IFR", group: "METHODS", disc: "Marine", cat: "Procedure", vessel: "SEP-750", vesselState: "found", pkg: "PKG-01", date: "2026-11-25" },
+    { id: "d5", project: "2745", docNo: "2745-CA-021", title: "Rigging Load Calculation — DLB-1000", rev: "00", status: "IFA", group: "TECH", disc: "Structural", cat: "Calculation", vessel: "DLB-1000", vesselState: "found", pkg: "PKG-03", date: "2026-11-28" },
+    { id: "d6", project: "2745", docNo: "2745-SP-046", title: "Valve specification", rev: "01", status: "IFA", group: "TECH", disc: "Piping", cat: "Specification", vessel: "", vesselState: "pending", pkg: "PKG-02", date: "2026-11-28" },
+    { id: "d7", project: "2745", docNo: "2745-DW-049", title: "Riser assembly drawing", rev: "02", status: "IFC", group: "TECH", disc: "Piping", cat: "Drawing", vessel: "", vesselState: "pending", pkg: "PKG-02", date: "2026-11-28" },
+  ],
+  classUndo: null,
+
+  reviewTab: "decisions",
+  reviewFilter: "all",
+  reviewDecisions: [
+    { id: "r1", file: "3291 Methods Register.xlsx", group: "METHODS", before: 2, proposed: 4, decision: "Accepted", note: "Ready to review", blocker: false, revBefore: "01", revAfter: "02" },
+    { id: "r2", file: "3291 Engineering Deliverables.xlsx", group: "TECH", before: 2, proposed: 4, decision: "Accepted", note: "Ready to review", blocker: false, revBefore: "02", revAfter: "03" },
+    { id: "r3", file: "2745 Marine Methods.xlsx", group: "METHODS", before: 1, proposed: 1, decision: "Accepted", note: "Ready to review", blocker: false, revBefore: "01", revAfter: "01" },
+    { id: "r4", file: "2745 Technical Register.xlsx", group: "TECH", before: 0, proposed: 2, decision: "Accepted", note: "New register", blocker: false, revBefore: "—", revAfter: "02" },
+    { id: "r6", file: "3291 Restricted Register.xlsx", group: "TECH", before: 1, proposed: "Unknown", decision: "Held", note: "Password-protected workbook", blocker: true, revBefore: "01", revAfter: "Unknown" },
+  ],
+  reviewSaved: false,
+  approvedSnapshot: "IDX-029",
+  extractionIssues: [
+    { id: "EX-001", file: "3291 Restricted Register.xlsx", sheet: "Workbook", location: "File open", problem: "File is encrypted or password-protected; could not be read.", status: "Reported", ticket: "PAR-0001" }
+  ],
+
+  exportStep: 1,
+  exportSheets: { index: true, rev: true, tx: true, explorer: false },
+  exportDelivery: "new", // "new" | "update" | "copy"
+  exportPath: "D:\\Demo Output\\NMDC_Document_Index.xlsx",
+  exportPreviewTab: "INDEX",
+  exportCapacityScenario: "normal", // "normal" | "oversized"
+  exportSplitConsented: false,
+  exportInspectResult: null,
+  exportGenerated: false,
+
+  historyFilter: "all",
+  historyDateFrom: "",
+  history: [
+    { id: "H-05", at: "2026-11-30 10:12", date: "2026-11-30", op: "Approval", ref: "IDX-029", desc: "Approved 4 registers (1 held for password review)", status: "Completed" },
+    { id: "H-04", at: "2026-11-28 16:40", date: "2026-11-28", op: "Excel Export", ref: "NMDC_Index_028.xlsx", desc: "Generated 3-sheet Excel workbook (7 documents, 16 events)", status: "Completed" },
+    { id: "H-03", at: "2026-11-28 16:35", date: "2026-11-28", op: "Approval", ref: "IDX-028", desc: "Approved 3 projects baseline snapshot", status: "Completed" },
+    { id: "H-02", at: "2026-11-27 11:05", date: "2026-11-27", op: "Support Report", ref: "SUP-0001", desc: "Reported password-protected workbook handling", status: "Verified" },
+    { id: "H-01", at: "2026-11-25 09:20", date: "2026-11-25", op: "Backup", ref: "BKP-20261125", desc: "Verified recovery snapshot created automatically", status: "Completed" },
+  ],
+  settingsTab: "general",
+  supportRegister: [
+    { id: "SUP-0001", type: "Extraction", area: "Files", title: "Encrypted workbook skipped cleanly", status: "Verified", date: "2026-11-27" },
+    { id: "PAR-0001", type: "Parser Fix", area: "Review", title: "3291 Restricted Register protection alert", status: "Open", date: "2026-11-29" },
+  ],
+  backupRetention: 10,
+};
+
+/* ===================== HELPERS ===================== */
+const SVG_PATHS = {
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>',
+  moon: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
+  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+  refresh: '<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',
+  sparkles: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 3v4M17 5h4"/>',
+  chart: '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>',
+  alert: '<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
+  checkSq: '<polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
+  square: '<rect x="3" y="3" width="18" height="18" rx="2"/>',
+  invert: '<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
+  undo: '<polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>',
+  redo: '<polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/>',
+  play: '<polygon points="5 3 19 12 5 21 5 3"/>',
+  folder: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>',
+  search: '<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
+  file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>',
+  books: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>',
+  checkCircle: '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
+  clipboard: '<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/>',
+  layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
+  list: '<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>',
+  copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  gauge: '<path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
+  palette: '<circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.7-.7 1.7-1.5 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.8.7-1.5 1.5-1.5H16c3.3 0 6-2.7 6-6 0-5-4.5-8.8-10-8.8z"/>',
+  help: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  pkg: '<path d="M16.5 9.4l-9-5.19"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/>',
+  wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+  heart: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>',
+  lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  pause: '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>'
+};
+function svgIcon(name, size = 14) {
+  return `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">${SVG_PATHS[name] || ""}</svg>`;
+}
+function toast(msg) {
+  const host = document.getElementById("toasts");
+  host.innerHTML = "";
+  const t = document.createElement("div");
+  t.className = "toast";
+  t.textContent = msg;
+  host.appendChild(t);
+  setTimeout(() => { t.style.opacity = "0"; t.style.transition = "opacity .25s"; setTimeout(() => t.remove(), 260); }, 2600);
+}
+function toggleTheme() {
+  state.theme = state.theme === "dark" ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", state.theme);
+  document.getElementById("theme-btn").innerHTML = state.theme === "dark" ? `${svgIcon("sun")} Light` : `${svgIcon("moon")} Dark`;
+  if (state.page === "Settings") render();
+}
+function toggleSidebar() {
+  const app = document.getElementById("app");
+  app.classList.toggle("collapsed");
+  document.getElementById("collapse-ico").textContent = app.classList.contains("collapsed") ? "»" : "«";
+}
+function openDrawer(title, bodyHtml, footHtml = "") {
+  document.getElementById("drawer-title").textContent = title;
+  document.getElementById("drawer-body").innerHTML = bodyHtml;
+  document.getElementById("drawer-foot").innerHTML = footHtml;
+  document.getElementById("drawer-bg").classList.add("open");
+}
+function closeDrawer() { document.getElementById("drawer-bg").classList.remove("open"); }
+function openModal(title, bodyHtml, footHtml = "") {
+  document.getElementById("modal-title").textContent = title;
+  document.getElementById("modal-body").innerHTML = bodyHtml;
+  document.getElementById("modal-foot").innerHTML = footHtml;
+  document.getElementById("modal-bg").classList.add("open");
+}
+function closeModal() { document.getElementById("modal-bg").classList.remove("open"); }
+function closeCtx() { document.getElementById("ctx-menu").classList.remove("open"); }
+
+function pendingVessels() { return state.docs.filter(d => d.vesselState === "pending").length; }
+function unreadableCount() { return state.files.filter(f => f.status === "Unreadable" && f.included).length; }
+function go(page) { state.page = page; closeDrawer(); closeCtx(); render(); }
+
+/* ===================== QUICK SEARCH (CTRL+K) ===================== */
+function openQuickSearch() {
+  openModal("Quick Jump (Ctrl+K)", `
+    <input id="qs-inp" type="search" placeholder="Jump to a screen, document number, project, or setting…" oninput="filterQuickSearch(this.value)" autofocus>
+    <div id="qs-list" style="display:flex;flex-direction:column;gap:4px"></div>
+  `, `<button onclick="closeModal()">Close (Esc)</button>`);
+  filterQuickSearch("");
+  setTimeout(() => document.getElementById("qs-inp")?.focus(), 40);
+}
+function filterQuickSearch(q) {
+  const low = (q || "").trim().toLowerCase();
+  const items = [
+    { lbl: "1. Start — Choose Update or Fresh Search", act: () => { closeModal(); go("Start"); } },
+    { lbl: "2. Files — Pick Excel Registers", act: () => { closeModal(); go("Files"); } },
+    { lbl: "3. Organize — Fix Missing Vessels & Rules", act: () => { closeModal(); go("Organize"); } },
+    { lbl: "4. Review — Save & Approve Snapshot", act: () => { closeModal(); go("Review"); } },
+    { lbl: "5. Export — Preview & Create Multi-Sheet Excel", act: () => { closeModal(); go("Export"); } },
+    { lbl: "Add New Classification Field (6-Step Wizard)", act: () => { closeModal(); go("Organize"); openWizard(1); } },
+    { lbl: "Search Lists — NMDC Fleet Vessels", act: () => { closeModal(); openSearchListModal(); } },
+    { lbl: "History — Compare Two Versions", act: () => { closeModal(); go("History"); openCompareModal(); } },
+    { lbl: "Settings — AI Support & Diagnostics", act: () => { closeModal(); state.settingsTab = "support"; go("Settings"); } },
+    ...state.docs.map(d => ({ lbl: `Document: ${d.docNo} — ${d.title}`, act: () => { closeModal(); state.classView = "docs"; go("Organize"); } })),
+  ].filter(i => !low || i.lbl.toLowerCase().includes(low));
+  const host = document.getElementById("qs-list");
+  if (!host) return;
+  host.innerHTML = "";
+  items.slice(0, 10).forEach(i => {
+    const b = document.createElement("button");
+    b.className = "ghost";
+    b.style.justifyContent = "flex-start";
+    b.textContent = i.lbl;
+    b.onclick = i.act;
+    host.appendChild(b);
+  });
+}
+
+/* ===================== KEYBOARD SHORTCUTS (R03 / F02) ===================== */
+document.addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openQuickSearch(); return; }
+  if (e.key === "Escape") { closeModal(); closeDrawer(); closeCtx(); state.fileHighlighted.clear(); if (state.page === "Files") render(); return; }
+  if (e.target.matches("input,textarea,select")) return;
+  if (state.page === "Files") {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
+      e.preventDefault();
+      state.fileHighlighted = new Set(filteredFiles().map(f => f.id));
+      toast(`Highlighted ${state.fileHighlighted.size} visible files.`);
+      render();
+    } else if (e.key === " " && state.fileHighlighted.size > 0) {
+      e.preventDefault();
+      pushFileUndo();
+      const anyUnchecked = state.files.some(f => state.fileHighlighted.has(f.id) && !f.included);
+      state.files.forEach(f => { if (state.fileHighlighted.has(f.id)) f.included = anyUnchecked; });
+      toast(anyUnchecked ? "Included highlighted files." : "Excluded highlighted files.");
+      render();
+    } else if (e.key === "Delete" && state.fileHighlighted.size > 0) {
+      e.preventDefault();
+      pushFileUndo();
+      state.files.forEach(f => { if (state.fileHighlighted.has(f.id)) f.included = false; });
+      toast("Excluded highlighted files from this run (files on disk are never deleted).");
+      render();
+    }
+  }
+});
+
+/* ===================== NAV ===================== */
+const STEPS = [
+  { id: "Start", num: 1, label: "Start", sub: "Choose how to update your document index" },
+  { id: "Files", num: 2, label: "Files", sub: "Pick which Excel registers to include" },
+  { id: "Organize", num: 3, label: "Organize", sub: "Check labels, vessels, and custom fields" },
+  { id: "Review", num: 4, label: "Review", sub: "Save choices and approve before exporting" },
+  { id: "Export", num: 5, label: "Export", sub: "Preview and deliver your clean Excel workbook" },
+];
+function renderNav() {
+  const nav = document.getElementById("primary-nav");
+  const pv = pendingVessels();
+  const ur = unreadableCount();
+  nav.innerHTML = STEPS.map(s => {
+    const active = state.page === s.id ? "active" : "";
+    let badge = "";
+    if (s.id === "Files" && ur > 0) badge = `<span class="nav-meta amber">${ur}</span>`;
+    if (s.id === "Organize" && pv > 0) badge = `<span class="nav-meta amber">${pv}</span>`;
+    if (s.id === "Organize" && pv === 0) badge = `<span class="nav-meta green">✓</span>`;
+    if (s.id === "Review" && state.reviewSaved) badge = `<span class="nav-meta green">✓</span>`;
+    return `<button class="nav-btn ${active}" onclick="go('${s.id}')"><span class="step-num">${s.num}</span><span class="nav-label">${s.label}</span>${badge}</button>`;
+  }).join("");
+  document.querySelectorAll(".sidebar-bottom .nav-btn[data-nav]").forEach(b => b.classList.toggle("active", b.dataset.nav === state.page));
+  const meta = STEPS.find(s => s.id === state.page) || (state.page === "History"
+    ? { label: "History", sub: "Past approvals, Excel exports, and version comparisons" }
+    : { label: "Settings", sub: "Appearance, folders, backups, updates, and AI support" });
+  document.getElementById("top-title").textContent = meta.label;
+  document.getElementById("top-sub").textContent = meta.sub;
+}
+
+function folderIconSvg() {
+  return `<span class="ico-badge blue"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h3.67c.7 0 1.37.3 1.84.82l1.17 1.3c.28.31.68.48 1.1.48H18.5A2.5 2.5 0 0 1 21 9.1v8.4A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5v-11Z"/></svg></span>`;
+}
+function fileIconSvg(status) {
+  if (status === "Unreadable") {
+    return `<span class="ico-badge red"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M17 10h-1V7a4 4 0 1 0-8 0v3H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2Zm-7-3a2 2 0 1 1 4 0v3h-4V7Z"/></svg></span>`;
+  }
+  const tone = status === "Superseded" ? "amber" : "green";
+  return `<span class="ico-badge ${tone}"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M6 2a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8.83a2 2 0 0 0-.59-1.42l-4.82-4.82A2 2 0 0 0 13.17 2H6Zm2 9h8v2H8v-2Zm0 4h8v2H8v-2Zm0-8h4v2H8V7Z"/></svg></span>`;
+}
+
+function syncHeaderCheckboxes() {
+  const fChk = document.getElementById("hdr-folders-chk");
+  if (fChk) {
+    const inc = state.folders.filter(f => f.included).length;
+    fChk.checked = state.folders.length > 0 && inc === state.folders.length;
+    fChk.indeterminate = inc > 0 && inc < state.folders.length;
+  }
+  const rChk = document.getElementById("hdr-files-chk");
+  if (rChk) {
+    const list = filteredFiles();
+    const inc = list.filter(f => f.included).length;
+    rChk.checked = list.length > 0 && inc === list.length;
+    rChk.indeterminate = inc > 0 && inc < list.length;
+  }
+}
+
+/* ===================== STEP 1: START ===================== */
+function renderStart() {
+  const incFolders = state.folders.filter(f => f.included).length;
+  const isNew = state.mode === "new";
+  return `
+    ${state.showSafetyTip ? `
+      <div class="banner blue">
+        <div>${svgIcon("shield", 15)} <strong>Safe by design:</strong> Your original Excel files in DATA are strictly read-only. Nothing changes in your approved index until you explicitly approve it in Step 4.</div>
+        <button class="ghost sm" onclick="state.showSafetyTip=false;render()">Dismiss</button>
+      </div>` : ""}
+
+    <div class="grid-2">
+      <button class="hero-card ${state.mode === "update" ? "selected" : ""}" onclick="setMode('update')">
+        <div class="hero-top"><div class="hero-icon">${svgIcon("refresh", 20)}</div><span class="badge ${state.mode === "update" ? "blue" : "grey"}">${state.mode === "update" ? "Selected · Recommended" : "Choose"}</span></div>
+        <div class="hero-title">Update My Existing Index</div>
+        <div class="hero-desc">Continue from your approved index (${state.approvedSnapshot}) and scan only new or changed registers.</div>
+      </button>
+      <button class="hero-card ${state.mode === "new" ? "selected" : ""}" onclick="setMode('new')">
+        <div class="hero-top"><div class="hero-icon">${svgIcon("sparkles", 20)}</div><span class="badge ${state.mode === "new" ? "blue" : "grey"}">${state.mode === "new" ? "Selected" : "Choose"}</span></div>
+        <div class="hero-title">Start a Fresh Search</div>
+        <div class="hero-desc">Build a fresh proposal from selected folders. Your current approved index stays untouched.</div>
+      </button>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div><h3>Your Source Folders</h3><p class="card-sub">Removing a folder here never deletes files on disk or approved records.</p></div>
+        <div class="toolbar-group">
+          ${state.folderUndo ? `<button class="sm" onclick="undoFolder()">${svgIcon("undo")} Undo</button>` : ""}
+          <button class="primary sm" onclick="addDemoFolder()">+ Add Folder…</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th style="width:42px"><input id="hdr-folders-chk" type="checkbox" title="Select or deselect all folders" aria-label="Select all folders" onchange="toggleAllFolders(this.checked)"></th><th>Folder</th><th>Main Group</th><th style="width:64px"></th></tr></thead>
+          <tbody>
+            ${state.folders.map(f => `<tr>
+              <td><input type="checkbox" ${f.included ? "checked" : ""} aria-label="Include ${f.name}" onchange="toggleFolder('${f.id}')"></td>
+              <td title="${f.path}"><div class="name-cell">${folderIconSvg()}<div class="name-text"><strong>${f.name}</strong><span class="sub-cell">${f.path}</span></div></div></td>
+              <td><span class="badge ${f.group === "METHODS" ? "blue" : "grey"}">${f.group}</span></td>
+              <td><button class="ghost sm" title="Remove" aria-label="Remove ${f.name}" onclick="removeFolder('${f.id}')">✕</button></td>
+            </tr>`).join("")}
+          </tbody>
+        </table>
+      </div>
+      <div style="margin-top:8px;font-size:12px;color:var(--muted)">${incFolders} of ${state.folders.length} folders selected for this run.</div>
+    </div>
+
+    <div class="${isNew ? "faded" : ""}">
+      <div class="grid-4">
+        <div class="kpi"><div class="k-lbl">Approved Projects</div><div class="k-val">3</div><div class="k-sub">2 active in proposed update</div></div>
+        <div class="kpi"><div class="k-lbl">Documents Indexed</div><div class="k-val">${state.docs.length}</div><div class="k-sub">3 METHODS · 4 TECH</div></div>
+        <div class="kpi"><div class="k-lbl">Revisions Tracked</div><div class="k-val">12</div><div class="k-sub" style="color:var(--green)">+3 in this update</div></div>
+        <div class="kpi"><div class="k-lbl">Approved Snapshot</div><div class="k-val" style="font-size:19px">${state.approvedSnapshot}</div><div class="k-sub">28 Nov 2026 · NMDC_Index_028.xlsx</div></div>
+      </div>
+    </div>
+
+    <details class="adv" ${state.showPortfolio ? "open" : ""} ontoggle="state.showPortfolio=this.open">
+      <summary><span>${svgIcon("chart", 15)} Project Portfolio &amp; Approved vs. Proposed Breakdown</span><span class="badge grey">Optional detail</span></summary>
+      <div class="toolbar" style="margin-bottom:10px">
+        <div class="seg">
+          <button class="${state.portfolioTab === "approved" ? "active" : ""}" onclick="state.portfolioTab='approved';render()">Approved (3)</button>
+          <button class="${state.portfolioTab === "proposed" ? "active" : ""}" onclick="state.portfolioTab='proposed';render()">Proposed Changes</button>
+        </div>
+        <button class="sm" onclick="go('Export')">Open Excel Preview →</button>
+      </div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Project No.</th><th>Project Name</th><th>METHODS</th><th>TECH</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr><td><strong>3291</strong></td><td>Offshore Pipeline Installation</td><td>2</td><td>3</td><td><span class="badge green">+2 revisions</span></td></tr>
+          <tr><td><strong>2745</strong></td><td>Marine Construction</td><td>1</td><td>1</td><td><span class="badge green">+1 new register</span></td></tr>
+          ${state.portfolioTab === "approved" ? `<tr><td><strong>3108</strong></td><td>Subsea Tie-In Package</td><td>0</td><td>1</td><td><span class="badge grey">Retained</span></td></tr>` : ""}
+        </tbody>
+      </table></div>
+    </details>
+  `;
+}
+function setMode(m) { state.mode = m; toast(m === "new" ? "Fresh Search mode: existing index dimmed." : "Update Existing Index mode active."); render(); }
+function toggleFolder(id) { const f = state.folders.find(x => x.id === id); if (f) f.included = !f.included; render(); }
+function toggleAllFolders(v) { state.folders.forEach(f => f.included = v); render(); }
+function removeFolder(id) { state.folderUndo = JSON.parse(JSON.stringify(state.folders)); state.folders = state.folders.filter(f => f.id !== id); toast("Folder removed (disk files untouched)."); render(); }
+function undoFolder() { if (!state.folderUndo) return; state.folders = state.folderUndo; state.folderUndo = null; toast("Folders restored."); render(); }
+function addDemoFolder() { state.folderUndo = JSON.parse(JSON.stringify(state.folders)); const n = state.folders.length + 1; state.folders.push({ id: "f" + Date.now(), name: `340${n} · Methods`, path: `D:\\Demo Registers\\340${n}\\Methods`, group: "METHODS", included: true }); toast("Added read-only folder."); render(); }
+
+/* ===================== STEP 2: FILES (VERTICAL MULTI-SELECT POPOVERS + TRI-STATE + FILTER CHIPS + UNDO/REDO) ===================== */
+function filteredFiles() {
+  const q = state.fileSearch.trim().toLowerCase();
+  return state.files.filter(f => {
+    if (q) {
+      const fields = state.fileSearchIn.size ? [...state.fileSearchIn] : ["name", "project", "folder", "sheet"];
+      const hay = fields.map(k => String(f[k] || "")).join(" ").toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    if (state.fileStatusSet.size && !state.fileStatusSet.has(f.status)) return false;
+    if (state.fileGroupSet.size && !state.fileGroupSet.has(f.group)) return false;
+    return true;
+  }).sort((a, b) => { const k = state.fileSort.key; const cmp = String(a[k]).localeCompare(String(b[k])); return state.fileSort.asc ? cmp : -cmp; });
+}
+
+function pushFileUndo() {
+  state.fileUndoStack.push(JSON.stringify(state.files));
+  if (state.fileUndoStack.length > 25) state.fileUndoStack.shift();
+  state.fileRedoStack = [];
+}
+
+function renderFiles() {
+  const list = filteredFiles();
+  const incFiltered = list.filter(f => f.included).length;
+  const ur = unreadableCount();
+
+  // Build compact active filter chips
+  const chips = [];
+  if (state.fileSearch.trim()) chips.push({ lbl: `Search: "${state.fileSearch.trim()}"`, act: `state.fileSearch='';render()` });
+  state.fileStatusSet.forEach(s => chips.push({ lbl: `Status: ${s}`, act: `state.fileStatusSet.delete('${s}');render()` }));
+  state.fileGroupSet.forEach(g => chips.push({ lbl: `Group: ${g}`, act: `state.fileGroupSet.delete('${g}');render()` }));
+
+  const searchOpts = [["name","File name"],["project","Project No."],["folder","Folder path"],["sheet","Worksheet"]];
+  const statusOpts = ["Changed","New","Unchanged","Superseded","Unreadable"];
+  const groupOpts = ["METHODS","TECH"];
+
+  return `
+    ${ur > 0 ? `<div class="banner amber"><div>${svgIcon("alert", 15)} <strong>${ur} file could not be read automatically</strong> — <em>3291 Restricted Register.xlsx</em> is password-protected.</div><button class="sm" onclick="inspectFile('r6')">View Details</button></div>` : ""}
+
+    <div class="card">
+      <!-- Top Action Bar -->
+      <div class="toolbar" style="margin-bottom:8px">
+        <div class="toolbar-group">
+          <button class="sm" onclick="toggleVisibleFiles(true)">${svgIcon("checkSq")} Select matching (${list.length})</button>
+          <button class="sm" onclick="toggleVisibleFiles(false)">${svgIcon("square")} Deselect matching</button>
+          <button class="sm" onclick="invertFiles()">${svgIcon("invert")} Invert</button>
+          <button class="sm" ${!state.fileUndoStack.length ? "disabled" : ""} onclick="undoFiles()">${svgIcon("undo")} Undo</button>
+          <button class="sm" ${!state.fileRedoStack.length ? "disabled" : ""} onclick="redoFiles()">${svgIcon("redo")} Redo</button>
+        </div>
+        <div class="toolbar-group">
+          <span class="badge green">${incFiltered} / ${list.length} included</span>
+          <button class="primary sm" onclick="toast('Scan complete: 4 registers read, 1 unchanged reused, 1 password-protected flagged.')">${svgIcon("play")} Scan Selected</button>
+        </div>
+      </div>
+
+      <!-- Second Row: Recessed Search & Vertical Multi-Select Popover Filter Bar -->
+      <div class="filter-bar">
+        <div class="toolbar-group" style="flex:1;min-width:220px">
+          <input type="search" style="max-width:280px" placeholder="Search registers…" aria-label="Search registers" value="${state.fileSearch}" oninput="state.fileSearch=this.value;renderFilesTableOnly()">
+        </div>
+        <div class="toolbar-group">
+          <div class="popover-wrap">
+            <button class="sm" aria-haspopup="true" aria-expanded="false" onclick="toggleMenu('pop-search-in',this)">Search in · ${state.fileSearchIn.size} ▾</button>
+            <div class="popover" id="pop-search-in">
+              <strong style="font-size:12px;padding:2px 6px;color:var(--muted)">Search inside columns</strong>
+              ${searchOpts.map(([k, lbl]) => `<label class="check-opt"><input type="checkbox" ${state.fileSearchIn.has(k)?"checked":""} onchange="toggleSetItem(state.fileSearchIn,'${k}')"> ${lbl}</label>`).join("")}
+            </div>
+          </div>
+
+          <div class="popover-wrap">
+            <button class="sm" aria-haspopup="true" aria-expanded="false" onclick="toggleMenu('pop-status',this)">Status${state.fileStatusSet.size ? ` · ${state.fileStatusSet.size}` : " · All"} ▾</button>
+            <div class="popover" id="pop-status">
+              <strong style="font-size:12px;padding:2px 6px;color:var(--muted)">Filter by status</strong>
+              ${statusOpts.map(s => `<label class="check-opt"><input type="checkbox" ${state.fileStatusSet.has(s)?"checked":""} onchange="toggleSetItem(state.fileStatusSet,'${s}')"> ${s}</label>`).join("")}
+            </div>
+          </div>
+
+          <div class="popover-wrap">
+            <button class="sm" aria-haspopup="true" aria-expanded="false" onclick="toggleMenu('pop-group',this)">Group${state.fileGroupSet.size ? ` · ${state.fileGroupSet.size}` : " · All"} ▾</button>
+            <div class="popover" id="pop-group">
+              <strong style="font-size:12px;padding:2px 6px;color:var(--muted)">Filter by main group</strong>
+              ${groupOpts.map(g => `<label class="check-opt"><input type="checkbox" ${state.fileGroupSet.has(g)?"checked":""} onchange="toggleSetItem(state.fileGroupSet,'${g}')"> ${g}</label>`).join("")}
+            </div>
+          </div>
+
+          <button class="ghost sm" onclick="go('Start')">${svgIcon("folder")} Folders</button>
+        </div>
+      </div>
+
+      ${chips.length ? `
+        <div class="chip-bar">
+          ${chips.map(c => `<span class="filter-chip">${c.lbl} <button onclick="${c.act}" title="Remove filter" aria-label="Remove filter">✕</button></span>`).join("")}
+          <button class="ghost sm" onclick="state.fileSearch='';state.fileStatusSet.clear();state.fileGroupSet.clear();render()">Clear all</button>
+        </div>` : ""}
+
+      <div class="table-wrap" id="files-table-host">${buildFilesTableHtml(list)}</div>
+      <div style="margin-top:8px;font-size:11.8px;color:var(--muted)">
+        Header checkbox selects <strong>all filtered items</strong> (checked / indeterminate / unchecked). Shortcuts: <strong>Shift/Ctrl+Click</strong> · <strong>Space</strong> toggle · <strong>Delete</strong> exclude · <strong>Right-click</strong> menu.
+      </div>
+    </div>
+  `;
+}
+
+function toggleSetItem(set, val) {
+  if (set.has(val)) set.delete(val);
+  else set.add(val);
+  render();
+}
+
+function buildFilesTableHtml(list) {
+  const statusBadge = s => s === "Changed" || s === "New" ? "green" : s === "Unreadable" ? "red" : s === "Superseded" ? "amber" : "grey";
+  return `<table>
+    <thead><tr>
+      <th style="width:42px"><input id="hdr-files-chk" type="checkbox" title="Select or deselect all filtered files" aria-label="Select all filtered files" onchange="toggleVisibleFiles(this.checked)"></th>
+      <th onclick="sortFiles('name')">File Name ↕</th>
+      <th onclick="sortFiles('project')">Project ↕</th>
+      <th onclick="sortFiles('group')">Group ↕</th>
+      <th onclick="sortFiles('modified')">Last Updated ↕</th>
+      <th onclick="sortFiles('status')">Status ↕</th>
+      <th style="width:84px">Details</th>
+    </tr></thead>
+    <tbody>
+      ${list.map((f, idx) => `
+        <tr class="${state.fileHighlighted.has(f.id) ? "highlighted" : ""}" onclick="handleFileRowClick(event,'${f.id}',${idx})" oncontextmenu="openFileCtx(event,'${f.id}')">
+          <td onclick="event.stopPropagation()"><input type="checkbox" ${f.included ? "checked" : ""} aria-label="Include ${f.name}" onchange="toggleFile('${f.id}')"></td>
+          <td title="${f.name} — ${f.projectName}"><div class="name-cell">${fileIconSvg(f.status)}<div class="name-text"><strong>${f.name}</strong><span class="sub-cell">${f.projectName}</span></div></div></td>
+          <td>${f.project}</td>
+          <td><span class="badge ${f.group === "METHODS" ? "blue" : "grey"}">${f.group}</span></td>
+          <td>${f.modified}</td>
+          <td><span class="badge ${statusBadge(f.status)}">${f.status}</span></td>
+          <td><button class="ghost sm" onclick="event.stopPropagation();inspectFile('${f.id}')">Inspect →</button></td>
+        </tr>
+      `).join("")}
+    </tbody>
+  </table>`;
+}
+
+function handleFileRowClick(ev, id, idx) {
+  const list = filteredFiles();
+  if (ev.shiftKey && state.lastFileClickIdx !== null) {
+    const [a, b] = [Math.min(state.lastFileClickIdx, idx), Math.max(state.lastFileClickIdx, idx)];
+    for (let i = a; i <= b; i++) state.fileHighlighted.add(list[i].id);
+  } else if (ev.ctrlKey || ev.metaKey) {
+    if (state.fileHighlighted.has(id)) state.fileHighlighted.delete(id);
+    else state.fileHighlighted.add(id);
+  } else {
+    state.fileHighlighted = new Set([id]);
+  }
+  state.lastFileClickIdx = idx;
+  render();
+}
+function openFileCtx(ev, id) {
+  ev.preventDefault();
+  const f = state.files.find(x => x.id === id);
+  if (!f) return;
+  const menu = document.getElementById("ctx-menu");
+  menu.innerHTML = `
+    <button onclick="inspectFile('${id}');closeCtx()">${svgIcon("search")} Inspect details &amp; coverage</button>
+    <button onclick="toggleFile('${id}');closeCtx()">${f.included ? `${svgIcon("square")} Exclude from this run` : `${svgIcon("checkSq")} Include in this run`}</button>
+    <button onclick="toast('Demo: opens original Excel file read-only.');closeCtx()">${svgIcon("file")} Open original file</button>
+    <button onclick="toast('Demo: opens containing folder.');closeCtx()">${svgIcon("folder")} Open folder</button>
+  `;
+  menu.style.left = Math.min(ev.clientX, window.innerWidth - 220) + "px";
+  menu.style.top = Math.min(ev.clientY, window.innerHeight - 165) + "px";
+  menu.classList.add("open");
+}
+function renderFilesTableOnly() { const host = document.getElementById("files-table-host"); if (host) { host.innerHTML = buildFilesTableHtml(filteredFiles()); syncHeaderCheckboxes(); } }
+function toggleFile(id) { pushFileUndo(); const f = state.files.find(x => x.id === id); if (f) f.included = !f.included; render(); }
+function toggleVisibleFiles(v) { pushFileUndo(); filteredFiles().forEach(f => f.included = v); render(); }
+function invertFiles() { pushFileUndo(); filteredFiles().forEach(f => f.included = !f.included); toast("Inverted filtered files."); render(); }
+function undoFiles() { if (!state.fileUndoStack.length) return; state.fileRedoStack.push(JSON.stringify(state.files)); state.files = JSON.parse(state.fileUndoStack.pop()); toast("Undid file change."); render(); }
+function redoFiles() { if (!state.fileRedoStack.length) return; state.fileUndoStack.push(JSON.stringify(state.files)); state.files = JSON.parse(state.fileRedoStack.pop()); toast("Redid file change."); render(); }
+function sortFiles(k) { state.fileSort = { key: k, asc: state.fileSort.key === k ? !state.fileSort.asc : true }; render(); }
+function inspectFile(id) {
+  const f = state.files.find(x => x.id === id);
+  if (!f) return;
+  openDrawer(f.name, `
+    <div class="banner ${f.status === "Unreadable" ? "amber" : "blue"}"><div><strong>Status: ${f.status}</strong><br>${f.status === "Unreadable" ? "Workbook is encrypted. Unlock outside the app and rescan." : "Verified read-only. Original workbook is never modified."}</div></div>
+    <div class="kv">
+      <div class="k">Project</div><div>${f.project} · ${f.projectName}</div>
+      <div class="k">Main Group</div><div>${f.group}</div>
+      <div class="k">Source Folder</div><div style="word-break:break-all">${f.folder}</div>
+      <div class="k">Worksheet</div><div>${f.sheet}</div>
+      <div class="k">Last Modified</div><div>${f.modified}</div>
+      <div class="k">Extracted Records</div><div><strong>${f.known}</strong> (previously approved: ${f.prev})</div>
+      <div class="k">Coverage</div><div>${f.issues ? `<span class="badge red">Unknown · ${f.issues} issue</span>` : `<span class="badge green">Verified · 0 issues</span>`}</div>
+    </div>
+    <div class="toolbar-group" style="margin-top:8px">
+      <button class="sm" onclick="toast('Demo: opens original file read-only.')">${svgIcon("file")} Open Original</button>
+      <button class="sm" onclick="toast('Demo: opens folder in File Explorer.')">${svgIcon("folder")} Open Folder</button>
+    </div>
+  `, `<button onclick="toggleFile('${f.id}');closeDrawer()">${f.included ? "Exclude from Run" : "Include in Run"}</button><button class="primary" onclick="closeDrawer()">Done</button>`);
+}
+
+/* ===================== STEP 3: ORGANIZE (WITH CLICKABLE DISTRIBUTION + DRAG-DROP HIERARCHY + REV24 RULES) ===================== */
+function renderOrganize() {
+  const field = state.fields.find(f => f.id === state.selectedFieldId) || state.fields[0];
+  const pv = pendingVessels();
+  const scopedDocs = state.classScope === "all" ? state.docs : state.docs.filter(d => d.project === state.classScope);
+  let shownDocs = state.classView === "fix" ? scopedDocs.filter(d => d.vesselState === "pending") : scopedDocs;
+  if (state.classMapFilter && state.classView === "docs") {
+    shownDocs = shownDocs.filter(d => (d.vessel || "Not specified") === state.classMapFilter || d.disc === state.classMapFilter);
+  }
+
+  let mainPanel = "";
+  if (state.classView === "fix" || state.classView === "docs") {
+    mainPanel = `
+      ${state.classView === "fix" && pv === 0 ? `<div class="banner green"><div>${svgIcon("checkCircle", 15)} <strong>Everything is organized!</strong> All documents have a vessel or an approved blank decision.</div><button class="sm" onclick="resetMissingDemo()">Reset 2 Sample Blanks</button></div>` : ""}
+      ${state.classMapFilter && state.classView === "docs" ? `<div class="banner blue"><div>Filtered by visual selection: <strong>${state.classMapFilter}</strong></div><button class="sm" onclick="state.classMapFilter='';render()">Clear Filter</button></div>` : ""}
+      <div class="table-wrap"><table>
+        <thead><tr>
+          <th style="width:42px"><input type="checkbox" aria-label="Select all documents" ${shownDocs.length && shownDocs.every(d => state.classSelectedDocs.has(d.id)) ? "checked" : ""} onchange="toggleAllClassDocs(this.checked)"></th>
+          <th>Project</th><th>Document No.</th><th>Title</th><th>${field.name}</th><th>Status</th>
+        </tr></thead>
+        <tbody>
+          ${shownDocs.map(d => {
+            const val = field.id === "vessel" ? (d.vessel || "—") : field.id === "group" ? d.group : field.id === "disc" ? d.disc : field.id === "cat" ? d.cat : d.pkg;
+            const badge = field.id === "vessel"
+              ? (d.vesselState === "found" ? `<span class="badge green">Found</span>` : d.vesselState === "valid_blank" ? `<span class="badge blue">Blank OK</span>` : `<span class="badge amber">Needs Review</span>`)
+              : `<span class="badge green">Populated</span>`;
+            return `<tr class="${state.classSelectedDocs.has(d.id) ? "highlighted" : ""}" onclick="toggleClassDoc('${d.id}')">
+              <td onclick="event.stopPropagation()"><input type="checkbox" ${state.classSelectedDocs.has(d.id) ? "checked" : ""} aria-label="Select ${d.docNo}" onchange="toggleClassDoc('${d.id}')"></td>
+              <td>${d.project}</td><td><strong>${d.docNo}</strong></td><td>${d.title}</td><td><strong>${val}</strong></td><td>${badge}</td>
+            </tr>`;
+          }).join("")}
+        </tbody>
+      </table></div>
+      <div style="margin-top:9px;font-size:12px;color:var(--muted)">Check any row(s) to open the floating action bar (Assign Value, Blank OK, or Create Rule).</div>
+    `;
+  } else if (state.classView === "map") {
+    const counts = {};
+    scopedDocs.forEach(d => { const k = field.id === "vessel" ? (d.vessel || "Not specified") : d.disc; counts[k] = (counts[k] || 0) + 1; });
+    mainPanel = `
+      <div style="display:flex;flex-direction:column;gap:14px">
+        <div>
+          <div class="card-sub" style="margin-bottom:8px">Click any bar to filter the document table:</div>
+          ${Object.entries(counts).map(([k, v]) => `
+            <div class="bar-row ${state.classMapFilter===k?"selected":""}" onclick="state.classMapFilter='${k}';state.classView='docs';render()">
+              <div style="width:155px;font-weight:600;font-size:13px">${k}</div>
+              <div class="bar-track"><div class="bar-fill" style="width:${Math.round(v / Math.max(1, scopedDocs.length) * 100)}%"></div></div>
+              <div style="width:72px;text-align:right;font-size:12.5px;color:var(--muted)">${v} docs →</div>
+            </div>
+          `).join("")}
+        </div>
+        <div style="padding-top:12px;border-top:1px solid var(--border)">
+          <div class="card-sub" style="margin-bottom:8px"><strong>Interactive Drag-and-Drop Hierarchy (Draft Reassignment):</strong> Drag any document chip onto a Discipline bucket below.</div>
+          <div class="grid-3">
+            ${["Marine","Piping","Structural"].map(disc => `
+              <div class="drop-zone" ondragover="event.preventDefault();this.classList.add('drag-over')" ondragleave="this.classList.remove('drag-over')" ondrop="dropDocToDisc(event,'${disc}')">
+                <div style="font-weight:700;font-size:13px;margin-bottom:6px">${disc} (${scopedDocs.filter(d=>d.disc===disc).length})</div>
+                ${scopedDocs.filter(d=>d.disc===disc).map(d => `<span class="drag-chip" draggable="true" ondragstart="event.dataTransfer.setData('text/plain','${d.id}')">⠿ ${d.docNo}</span>`).join("")}
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      </div>
+    `;
+  } else {
+    mainPanel = `
+      <div class="card-sub" style="margin-bottom:10px">Live preview of your organized columns on the Excel <strong>INDEX</strong> sheet:</div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Project No.</th><th>Document No.</th><th>Document Title</th><th>Main Group</th><th>Discipline</th><th>Vessel Name</th><th>Latest Rev</th></tr></thead>
+        <tbody>${scopedDocs.map(d => `<tr><td>${d.project}</td><td><strong>${d.docNo}</strong></td><td>${d.title}</td><td>${d.group}</td><td>${d.disc}</td><td>${d.vessel || "—"}</td><td>${d.rev}</td></tr>`).join("")}</tbody>
+      </table></div>
+    `;
+  }
+
+  return `
+    <div class="studio-layout">
+      <div class="card" style="padding:14px">
+        <div class="card-head" style="margin-bottom:10px"><h3 style="font-size:14px">Fields</h3><button class="primary sm" onclick="openWizard(1)">+ New</button></div>
+        <div class="field-list">
+          ${state.fields.map(f => {
+            const pend = f.id === "vessel" ? pv : 0;
+            return `<button class="field-item ${state.selectedFieldId === f.id ? "active" : ""}" onclick="state.selectedFieldId='${f.id}';state.classSelectedDocs.clear();render()">
+              <div><strong style="font-size:13px;display:block">${f.name}</strong><span style="font-size:11.5px;color:var(--muted)">${f.method}</span></div>
+              ${pend ? `<span class="badge amber">${pend}</span>` : `<span class="badge green">✓</span>`}
+            </button>`;
+          }).join("")}
+        </div>
+        <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
+          <button class="sm" style="width:100%;justify-content:center" onclick="openSearchListModal()">${svgIcon("books")} Search Lists (Vessels)</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3>${field.name} <span class="badge grey" style="margin-left:6px">${field.method}</span> <span class="badge blue">${field.req}</span></h3>
+            <p class="card-sub">Showing ${scopedDocs.length} documents · ${field.id === "vessel" ? `${scopedDocs.length - pv} resolved, ${pv} to review` : "100% resolved"}</p>
+          </div>
+          <div class="toolbar-group">
+            <select style="width:auto" aria-label="Filter by project" onchange="state.classScope=this.value;render()">
+              <option value="all" ${state.classScope==="all"?"selected":""}>All Projects</option>
+              <option value="3291" ${state.classScope==="3291"?"selected":""}>Project 3291</option>
+              <option value="2745" ${state.classScope==="2745"?"selected":""}>Project 2745</option>
+            </select>
+            <button class="sm" onclick="openWizard(3)">${svgIcon("settings")} Edit Rules</button>
+          </div>
+        </div>
+
+        <div class="toolbar" style="margin-bottom:14px">
+          <div class="seg">
+            <button class="${state.classView === "fix" ? "active" : ""}" onclick="state.classView='fix';state.classSelectedDocs.clear();render()">Fix Missing ${pv ? `(${pv})` : "✓"}</button>
+            <button class="${state.classView === "docs" ? "active" : ""}" onclick="state.classView='docs';state.classSelectedDocs.clear();render()">All Documents</button>
+            <button class="${state.classView === "map" ? "active" : ""}" onclick="state.classView='map';render()">Visual Map &amp; Tree</button>
+            <button class="${state.classView === "excel" ? "active" : ""}" onclick="state.classView='excel';render()">Excel Preview</button>
+          </div>
+          ${state.classUndo ? `<button class="sm" onclick="undoClass()">${svgIcon("undo")} Undo</button>` : ""}
+        </div>
+
+        ${mainPanel}
+      </div>
+    </div>
+  `;
+}
+
+function dropDocToDisc(ev, disc) {
+  ev.preventDefault();
+  const id = ev.dataTransfer.getData("text/plain");
+  state.classUndo = JSON.parse(JSON.stringify(state.docs));
+  const d = state.docs.find(x => x.id === id);
+  if (d) { d.disc = disc; toast(`Moved ${d.docNo} to ${disc} (draft assignment).`); render(); }
+}
+function toggleClassDoc(id) { if (state.classSelectedDocs.has(id)) state.classSelectedDocs.delete(id); else state.classSelectedDocs.add(id); render(); }
+function toggleAllClassDocs(v) { const scoped = state.classScope === "all" ? state.docs : state.docs.filter(d => d.project === state.classScope); const shown = state.classView === "fix" ? scoped.filter(d => d.vesselState === "pending") : scoped; state.classSelectedDocs = v ? new Set(shown.map(d => d.id)) : new Set(); render(); }
+function bulkAssignVessel(val) { state.classUndo = JSON.parse(JSON.stringify(state.docs)); state.docs.forEach(d => { if (state.classSelectedDocs.has(d.id)) { d.vessel = val; d.vesselState = "found"; } }); state.classSelectedDocs.clear(); toast("Assigned '" + val + "' to selected documents."); render(); }
+function bulkMarkBlankOk() { state.classUndo = JSON.parse(JSON.stringify(state.docs)); state.docs.forEach(d => { if (state.classSelectedDocs.has(d.id)) { d.vessel = "Not applicable"; d.vesselState = "valid_blank"; } }); state.classSelectedDocs.clear(); toast("Marked blanks as approved (Not applicable)."); render(); }
+function resetMissingDemo() { state.docs.forEach(d => { if (d.id === "d6" || d.id === "d7") { d.vessel = ""; d.vesselState = "pending"; } }); toast("Restored 2 sample missing vessels."); render(); }
+function undoClass() { if (!state.classUndo) return; state.docs = state.classUndo; state.classUndo = null; toast("Classification change undone."); render(); }
+
+/* ===================== 6-STAGE WIZARD WITH REV24 COMPACT MULTI-RULE TABLE ===================== */
+let wiz = {
+  step: 1, name: "Work Package", method: "Conditional Rules", req: "Optional", heading: "Work Package", conflictMode: "flag",
+  selectedRuleIdx: 0,
+  rules: [
+    { enabled: true, value: "Piping Package", op: "CONTAINS_ANY", terms: ["Riser", "Spool", "Valve"], exclude: ["Cancelled"], matches: 3 },
+    { enabled: true, value: "Marine Operations", op: "CONTAINS_ANY", terms: ["Pipeline", "Diving", "Lifting"], exclude: ["Superseded"], matches: 3 },
+  ]
+};
+function openWizard(step = 1) {
+  wiz.step = step;
+  const steps = ["1. Name", "2. Detection", "3. Rules", "4. Required?", "5. Preview", "6. Excel Output"];
+  const methods = [
+    ["Search List Matching", "Match official names & aliases into one semicolon-separated cell"],
+    ["Conditional Rules", "Compact multi-keyword rules (ANY / ALL / NONE + exclusions)"],
+    ["Pattern Extraction", "Extract structured codes like PKG-01 from document numbers"],
+    ["Direct Extraction", "Copy directly from an existing register column"],
+    ["Derived Value", "Calculate from other organized fields (e.g. Year, Prefix)"],
+    ["Manual Assignment", "Assign verified values directly during review"],
+    ["Combined Method", "Run Search List first, then fall back to Conditional Rules"],
+  ];
+
+  let body = `<div class="seg" style="flex-wrap:wrap">${steps.map((s, i) => `<button class="${wiz.step === i + 1 ? "active" : ""}" onclick="openWizard(${i + 1})">${s}</button>`).join("")}</div>`;
+
+  if (wiz.step === 1) {
+    body += `<div><label style="font-weight:600;display:block;margin-bottom:6px">Field Name</label><input type="text" value="${wiz.name}" oninput="wiz.name=this.value;wiz.heading=this.value"></div>
+      <div class="card-sub">Becomes a dedicated column you can filter in the app and export to Excel.</div>`;
+  } else if (wiz.step === 2) {
+    body += `<div class="grid-2">${methods.map(([m, desc]) => `
+      <button class="hero-card ${wiz.method === m ? "selected" : ""}" style="padding:12px" onclick="wiz.method='${m}';openWizard(2)">
+        <div class="hero-title" style="font-size:13.8px">${m}</div><div class="hero-desc" style="font-size:12px">${desc}</div>
+      </button>`).join("")}</div>`;
+  } else if (wiz.step === 3) {
+    const r = wiz.rules[wiz.selectedRuleIdx] || wiz.rules[0];
+    body += `
+      <div class="toolbar"><span class="card-sub"><strong>REV24 Compact Rule Table:</strong> Click a rule to edit its keywords &amp; exclusions.</span>
+        <div class="toolbar-group">
+          <select style="width:auto;padding:5px 8px;font-size:12px" onchange="wiz.conflictMode=this.value">
+            <option value="flag" ${wiz.conflictMode==="flag"?"selected":""}>Conflicts: Flag for review</option>
+            <option value="first" ${wiz.conflictMode==="first"?"selected":""}>Conflicts: First rule wins</option>
+          </select>
+          <button class="sm" onclick="wiz.rules.push({enabled:true,value:'New Group',op:'CONTAINS_ANY',terms:['Keyword'],exclude:[],matches:0});wiz.selectedRuleIdx=wiz.rules.length-1;openWizard(3)">+ Add Rule</button>
+        </div>
+      </div>
+      <div class="table-wrap"><table>
+        <thead><tr><th style="width:40px">On</th><th>Assigned Value</th><th>Keywords</th><th>Matches</th><th style="width:76px">Priority</th></tr></thead>
+        <tbody>
+          ${wiz.rules.map((rl, i) => `
+            <tr class="${i===wiz.selectedRuleIdx?"highlighted":""}" onclick="wiz.selectedRuleIdx=${i};openWizard(3)">
+              <td onclick="event.stopPropagation()"><input type="checkbox" ${rl.enabled?"checked":""} onchange="wiz.rules[${i}].enabled=this.checked"></td>
+              <td><strong>${rl.value}</strong></td>
+              <td>${rl.terms.length} terms (${rl.op})</td>
+              <td><span class="badge green">${rl.matches}</span></td>
+              <td onclick="event.stopPropagation()"><button class="ghost sm" onclick="moveRule(${i},-1)">↑</button><button class="ghost sm" onclick="moveRule(${i},1)">↓</button></td>
+            </tr>`).join("")}
+        </tbody>
+      </table></div>
+      <div class="card" style="padding:14px;background:var(--bg-input)">
+        <div class="grid-2" style="margin-bottom:10px">
+          <div><label style="font-size:12px;color:var(--muted)">Assigned Value</label><input type="text" value="${r.value}" oninput="wiz.rules[${wiz.selectedRuleIdx}].value=this.value"></div>
+          <div><label style="font-size:12px;color:var(--muted)">Operator</label>
+            <select onchange="wiz.rules[${wiz.selectedRuleIdx}].op=this.value">${["CONTAINS_ANY","CONTAINS_ALL","CONTAINS_NONE","EQUALS_ANY","STARTS_WITH_ANY","ENDS_WITH_ANY"].map(o=>`<option ${r.op===o?"selected":""}>${o}</option>`).join("")}</select>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div><label style="font-size:12px;color:var(--muted)">Keywords (comma-separated)</label><input type="text" value="${r.terms.join(', ')}" oninput="wiz.rules[${wiz.selectedRuleIdx}].terms=this.value.split(',').map(x=>x.trim()).filter(Boolean)"></div>
+          <div><label style="font-size:12px;color:var(--muted)">Exclude if contains (optional)</label><input type="text" value="${r.exclude.join(', ')}" oninput="wiz.rules[${wiz.selectedRuleIdx}].exclude=this.value.split(',').map(x=>x.trim()).filter(Boolean)"></div>
+        </div>
+      </div>`;
+  } else if (wiz.step === 4) {
+    body += `<div class="grid-3">${[["Optional","Blanks allowed quietly"],["Conditional","Flagged for quick review"],["Required","Blocks approval until resolved"]].map(([r, desc]) => `
+      <button class="hero-card ${wiz.req===r?"selected":""}" style="padding:14px" onclick="wiz.req='${r}';openWizard(4)">
+        <div class="hero-title" style="font-size:14.5px">${r}</div><div class="hero-desc" style="font-size:12px">${desc}</div>
+      </button>`).join("")}</div>`;
+  } else if (wiz.step === 5) {
+    body += `<div class="banner green"><div><strong>Live Before/After Preview:</strong> Matched <strong>6 of 7</strong> documents · 0 conflicts.</div></div>
+      <div class="table-wrap"><table><thead><tr><th>Document</th><th>Title</th><th>Before</th><th>After</th></tr></thead>
+      <tbody>
+        <tr><td>3291-DW-014</td><td>Subsea Spool Isometric</td><td>—</td><td><span class="badge green">${wiz.rules[0].value}</span></td></tr>
+        <tr><td>2745-SP-046</td><td>Valve specification</td><td>—</td><td><span class="badge green">${wiz.rules[0].value}</span></td></tr>
+        <tr><td>3291-PR-001</td><td>Pipeline Installation Procedure</td><td>—</td><td><span class="badge blue">${wiz.rules[1]?.value || "Marine"}</span></td></tr>
+      </tbody></table></div>`;
+  } else {
+    body += `<div><label style="font-weight:600;display:block;margin-bottom:6px">Excel Column Heading</label><input type="text" value="${wiz.heading}" oninput="wiz.heading=this.value"></div>
+      <div class="banner blue"><div>Automatically surfaced in <strong>Export → Columns</strong> while keeping your existing Excel layout intact.</div></div>`;
+  }
+
+  openModal("Add / Edit Classification — Step " + wiz.step + " of 6", body, `
+    <button onclick="closeModal()">Cancel</button>
+    <div class="toolbar-group">
+      ${wiz.step > 1 ? `<button onclick="openWizard(${wiz.step - 1})">← Back</button>` : ""}
+      ${wiz.step < 6 ? `<button class="primary" onclick="openWizard(${wiz.step + 1})">Next →</button>` : `<button class="primary" onclick="saveWizardField()">✓ Save Field</button>`}
+    </div>`);
+}
+function moveRule(i, dir) {
+  const j = i + dir;
+  if (j < 0 || j >= wiz.rules.length) return;
+  [wiz.rules[i], wiz.rules[j]] = [wiz.rules[j], wiz.rules[i]];
+  wiz.selectedRuleIdx = j;
+  openWizard(3);
+}
+function saveWizardField() {
+  if (!state.fields.some(f => f.name === wiz.name)) state.fields.push({ id: "c_" + Date.now(), name: wiz.name || "Custom Field", method: wiz.method, req: wiz.req, heading: wiz.heading || wiz.name, enabled: true });
+  closeModal(); toast("Saved classification '" + wiz.name + "'."); render();
+}
+function openSearchListModal() {
+  const sl = state.searchLists[0];
+  openModal("Reusable Search Lists — " + sl.name, `
+    <div class="card-sub">Matches official names &amp; aliases into one clean semicolon-separated cell (no duplicate document rows).</div>
+    <div class="table-wrap"><table><thead><tr><th>Official Name</th><th>Aliases / Variations</th></tr></thead>
+    <tbody>${sl.entries.map(e => `<tr><td><strong>${e.official}</strong></td><td>${e.aliases}</td></tr>`).join("")}</tbody></table></div>
+    <button class="sm" onclick="toast('Demo: imports list from CSV or XLSX with collision check.')">${svgIcon("download")} Import CSV / Excel List</button>
+  `, `<button class="primary" onclick="closeModal()">Done</button>`);
+}
+
+/* ===================== STEP 4: REVIEW (GROUPED EXCEPTIONS + SEPARATE SAVE & APPROVE GATE) ===================== */
+function renderReview() {
+  const acc = state.reviewDecisions.filter(r => r.decision === "Accepted").length;
+  const held = state.reviewDecisions.filter(r => r.decision === "Held").length;
+  const pv = pendingVessels();
+  const list = state.reviewFilter === "all" ? state.reviewDecisions : state.reviewDecisions.filter(r => r.decision === state.reviewFilter);
+
+  return `
+    ${(pv > 0 || state.extractionIssues.length > 0) ? `
+      <div class="banner amber">
+        <div><strong>Grouped Exceptions:</strong> ${pv > 0 ? `${pv} missing vessels in Organize` : "0 classification gaps"} · ${state.extractionIssues.length} unreadable file in Extraction Issues.</div>
+        <div class="toolbar-group">
+          ${pv > 0 ? `<button class="sm" onclick="state.selectedFieldId='vessel';state.classView='fix';go('Organize')">Fix Vessels →</button>` : ""}
+          <button class="sm" onclick="state.reviewTab='issues';render()">View File Problems →</button>
+        </div>
+      </div>` : ""}
+
+    <div class="toolbar">
+      <div class="seg">
+        <button class="${state.reviewTab === "decisions" ? "active" : ""}" onclick="state.reviewTab='decisions';render()">Changes to Approve (${state.reviewDecisions.length})</button>
+        <button class="${state.reviewTab === "issues" ? "active" : ""}" onclick="state.reviewTab='issues';render()">File Problems (${state.extractionIssues.length})</button>
+      </div>
+      <div class="toolbar-group"><span class="badge green">${acc} Accepted</span><span class="badge amber">${held} Held</span><span class="badge ${state.reviewSaved?"green":"amber"}">${state.reviewSaved?"Choices Saved ✓":"Unsaved Draft"}</span></div>
+    </div>
+
+    ${state.reviewTab === "decisions" ? `
+      <div class="card">
+        <div class="toolbar" style="margin-bottom:14px">
+          <select style="width:auto" aria-label="Filter review decisions" onchange="state.reviewFilter=this.value;render()">
+            <option value="all" ${state.reviewFilter==="all"?"selected":""}>Show all registers</option>
+            <option value="Accepted" ${state.reviewFilter==="Accepted"?"selected":""}>Accepted only</option>
+            <option value="Held" ${state.reviewFilter==="Held"?"selected":""}>Held only</option>
+          </select>
+          <div class="toolbar-group">
+            <button class="sm" onclick="acceptEligible()">${svgIcon("checkCircle")} Accept All Ready</button>
+            <button class="sm" onclick="holdBlockers()">${svgIcon("pause")} Hold Problem Files</button>
+          </div>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Register File</th><th>Group</th><th>Before</th><th>Proposed</th><th>Your Decision</th><th>Details</th></tr></thead>
+          <tbody>
+            ${list.map(r => `<tr onclick="inspectDecision('${r.id}')">
+              <td><strong>${r.file}</strong><span class="sub-cell">${r.note}</span></td>
+              <td><span class="badge ${r.group==="METHODS"?"blue":"grey"}">${r.group}</span></td>
+              <td>${r.before}</td><td><strong>${r.proposed}</strong></td>
+              <td><span class="badge ${r.decision==="Accepted"?"green":r.decision==="Held"?"amber":"red"}">${r.decision}</span></td>
+              <td><button class="ghost sm" onclick="event.stopPropagation();inspectDecision('${r.id}')">Compare →</button></td>
+            </tr>`).join("")}
+          </tbody>
+        </table></div>
+      </div>
+    ` : `
+      <div class="card">
+        <div class="card-head">
+          <div><h3>Extraction Issues</h3><p class="card-sub">Report parser/layout gaps to numbered PARSER_FIX_REPORTS outside DATA, then Retry After Fix.</p></div>
+          <div class="toolbar-group">
+            <button class="sm" onclick="toast('Demo: runs full rescan after fix without auto-approving.')">${svgIcon("refresh")} Retry After Fix</button>
+            <button class="primary sm" onclick="openManualIssueModal()">+ Report Missing Row</button>
+          </div>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>ID</th><th>Workbook</th><th>Location</th><th>What Happened</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>${state.extractionIssues.map(i => `<tr><td><strong>${i.id}</strong></td><td>${i.file}</td><td>${i.sheet} · ${i.location}</td><td>${i.problem}</td><td><span class="badge amber">${i.status}</span></td><td><button class="sm" onclick="toast('Created PARSER_FIX_REPORTS/0001 outside DATA.')">Create Fix Report</button></td></tr>`).join("")}</tbody>
+        </table></div>
+      </div>
+    `}
+  `;
+}
+
+function inspectDecision(id) {
+  const r = state.reviewDecisions.find(x => x.id === id);
+  if (!r) return;
+  openDrawer("Compare: " + r.file, `
+    <div class="banner ${r.blocker ? "amber" : "blue"}"><div><strong>${r.blocker ? "Blocked: " : "Ready: "}</strong>${r.note}</div></div>
+    <div class="table-wrap"><table><thead><tr><th>Field</th><th>Before</th><th>Proposed</th></tr></thead>
+    <tbody><tr><td>Records</td><td>${r.before}</td><td><strong>${r.proposed}</strong></td></tr><tr><td>Latest Revision</td><td>${r.revBefore}</td><td><strong>${r.revAfter}</strong></td></tr></tbody></table></div>
+  `, `${!r.blocker ? `<button class="primary" onclick="setDecision('${r.id}','Accepted')">${svgIcon("checkCircle")} Accept</button>` : ""}<button onclick="setDecision('${r.id}','Held')">${svgIcon("pause")} Hold</button><button class="danger" onclick="setDecision('${r.id}','Removed')">Remove…</button>`);
+}
+function setDecision(id, dec) { const r = state.reviewDecisions.find(x => x.id === id); if (r) { r.decision = dec; state.reviewSaved = false; } closeDrawer(); toast("Updated to " + dec + ". Save choices before approving."); render(); }
+function acceptEligible() { state.reviewDecisions.forEach(r => { if (!r.blocker) r.decision = "Accepted"; }); state.reviewSaved = false; toast("Accepted ready files (blockers protected)."); render(); }
+function holdBlockers() { state.reviewDecisions.forEach(r => { if (r.blocker) r.decision = "Held"; }); state.reviewSaved = false; toast("Held problem files."); render(); }
+function saveReviewChoices() { state.reviewSaved = true; toast("Choices saved! You can now approve the snapshot."); render(); }
+function approveSnapshot() {
+  if (!state.reviewSaved) { toast("Please save your review choices first."); return; }
+  state.approvedSnapshot = "IDX-030";
+  state.history.unshift({ id: "H-" + Date.now(), at: "Just now", date: "2026-11-30", op: "Approval", ref: "IDX-030", desc: "Approved updated snapshot from Review", status: "Completed" });
+  toast("Snapshot IDX-030 approved! Ready to export.");
+  go("Export");
+}
+function openManualIssueModal() {
+  openModal("Report a Missing or Wrong Row", `
+    <div class="grid-2">
+      <div><label style="font-size:12px;color:var(--muted)">Workbook</label><input id="mi-file" type="text" value="3291 Methods Register.xlsx"></div>
+      <div><label style="font-size:12px;color:var(--muted)">Worksheet &amp; Row</label><input id="mi-loc" type="text" placeholder="Deliverables · Row 14"></div>
+    </div>
+    <div><label style="font-size:12px;color:var(--muted)">Expected vs. Actual</label><textarea id="mi-desc" rows="3" placeholder="Describe the missing revision or wrong value…"></textarea></div>
+  `, `<button onclick="closeModal()">Cancel</button><button class="primary" onclick="addManualIssue()">Add Issue</button>`);
+}
+function addManualIssue() {
+  state.extractionIssues.push({ id: "EX-00" + (state.extractionIssues.length + 1), file: document.getElementById("mi-file").value || "Workbook", sheet: "Manual", location: document.getElementById("mi-loc").value || "Row", problem: document.getElementById("mi-desc").value || "Manual issue", status: "Open", ticket: "Pending" });
+  closeModal(); toast("Manual extraction issue added."); render();
+}
+
+/* ===================== STEP 5: EXPORT (WITH CAPACITY SPLIT SCENARIO & WORKBOOK INSPECTOR) ===================== */
+function renderExport() {
+  const stepTabs = `<div class="seg" style="margin-bottom:4px">
+    <button class="${state.exportStep===1?"active":""}" onclick="state.exportStep=1;render()">1. What to Include</button>
+    <button class="${state.exportStep===2?"active":""}" onclick="state.exportStep=2;render()">2. Preview Excel</button>
+    <button class="${state.exportStep===3?"active":""}" onclick="state.exportStep=3;render()">3. Save &amp; Deliver</button>
+  </div>`;
+
+  let body = "";
+  if (state.exportStep === 1) {
+    body = `
+      <div class="card">
+        <div class="card-head"><div><h3>Choose Excel Sheets</h3><p class="card-sub">Macro-free Excel workbook (.xlsx) from approved snapshot <strong>${state.approvedSnapshot}</strong>.</p></div></div>
+        <div class="grid-2">
+          <label class="hero-card selected" style="padding:14px"><div class="hero-top"><strong>${svgIcon("clipboard")} INDEX (Latest Revision)</strong><input type="checkbox" checked disabled></div><div class="hero-desc">One row per document with latest revision, status, and links.</div></label>
+          <label class="hero-card selected" style="padding:14px"><div class="hero-top"><strong>${svgIcon("layers")} REVISION HISTORY</strong><input type="checkbox" checked disabled></div><div class="hero-desc">Every revision linked cleanly by stable document key.</div></label>
+          <label class="hero-card selected" style="padding:14px"><div class="hero-top"><strong>${svgIcon("list")} TRANSACTION HISTORY</strong><input type="checkbox" checked disabled></div><div class="hero-desc">Complete submission/response trail with exact source cell traceability.</div></label>
+          <label class="hero-card ${state.exportSheets.explorer ? "selected" : ""}" style="padding:14px"><div class="hero-top"><strong>${svgIcon("search")} DOCUMENT EXPLORER (Optional)</strong><input type="checkbox" ${state.exportSheets.explorer ? "checked" : ""} onchange="state.exportSheets.explorer=this.checked;render()"></div><div class="hero-desc">Macro-free lookup sheet to inspect any document key inside Excel.</div></label>
+        </div>
+      </div>
+      <details class="adv"><summary><span>Columns &amp; Saved Export Profiles (14 columns included)</span><span class="badge grey">Optional</span></summary>
+        <div style="display:flex;flex-wrap:wrap;gap:6px">${["Project No.","Main Group","Discipline","Category","Document No.","Document Title","Latest Revision","Event Date","Status","Vessel Name","Document Link","Source File","Source Sheet","Global_Document_Key"].map(c => `<span class="chip">✓ ${c}</span>`).join("")}</div>
+      </details>`;
+  } else if (state.exportStep === 2) {
+    body = `
+      <div class="card">
+        <div class="card-head">
+          <div><h3>Excel Workbook Preview</h3><p class="card-sub">Inspect your sheets before creating the file.</p></div>
+          <div class="seg">
+            <button class="${state.exportPreviewTab==="INDEX"?"active":""}" onclick="state.exportPreviewTab='INDEX';render()">INDEX (${state.docs.length})</button>
+            <button class="${state.exportPreviewTab==="REV"?"active":""}" onclick="state.exportPreviewTab='REV';render()">REVISION HISTORY (12)</button>
+            <button class="${state.exportPreviewTab==="TX"?"active":""}" onclick="state.exportPreviewTab='TX';render()">TRANSACTION HISTORY (19)</button>
+          </div>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Project</th><th>Document No.</th><th>Title</th><th>Rev</th><th>Status</th><th>Vessel Name</th><th>Date</th></tr></thead>
+          <tbody>${state.docs.map(d => `<tr><td>${d.project}</td><td><strong>${d.docNo}</strong></td><td>${d.title}</td><td>${d.rev}</td><td><span class="badge green">${d.status}</span></td><td>${d.vessel || "—"}</td><td>${d.date}</td></tr>`).join("")}</tbody>
+        </table></div>
+      </div>`;
+  } else {
+    const oversized = state.exportCapacityScenario === "oversized";
+    body = `
+      <div class="card">
+        <div class="card-head"><div><h3>How would you like to save your Excel file?</h3><p class="card-sub">Destination → Inspect → Confirm → Deliver.</p></div></div>
+        <div class="grid-3" style="margin-bottom:14px">
+          ${[
+            ["new", `${svgIcon("file")} Create New Excel File`, "Clean macro-free .xlsx workbook."],
+            ["update", `${svgIcon("refresh")} Safely Update Existing Excel`, "Preserves your extra remark columns by key + verified backup first."],
+            ["copy", `${svgIcon("copy")} Save Versioned Copy`, "Safe .xlsx copy when target has macros (.xlsm)."]
+          ].map(([k, t, d]) => `<button class="hero-card ${state.exportDelivery===k?"selected":""}" style="padding:13px" onclick="state.exportDelivery='${k}';state.exportInspectResult=null;render()"><div class="hero-title" style="font-size:13.8px">${t}</div><div class="hero-desc" style="font-size:12px">${d}</div></button>`).join("")}
+        </div>
+
+        <div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap">
+          <div style="flex:1;min-width:240px"><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:5px">Save Location</label><input type="text" value="${state.exportPath}" oninput="state.exportPath=this.value"></div>
+          <button onclick="toast('Demo: opens native Windows Save As dialog.')">Browse…</button>
+          ${state.exportDelivery !== "new" ? `<button onclick="inspectTargetExcel()">${svgIcon("search")} Inspect Target</button>` : ""}
+          <button class="primary" ${oversized && !state.exportSplitConsented ? "disabled" : ""} onclick="downloadDemoCsv()">${svgIcon("download")} Create &amp; Download File</button>
+        </div>
+
+        ${state.exportInspectResult ? `<div class="banner ${state.exportInspectResult.ok?"green":"amber"}" style="margin-top:12px"><div>${state.exportInspectResult.msg}</div></div>` : ""}
+        ${state.exportGenerated ? `<div class="banner green" style="margin-top:12px"><div><strong>✓ Workbook delivered cleanly!</strong> Snapshot ${state.approvedSnapshot} saved with verified tables.</div><div class="toolbar-group"><button class="sm" onclick="toast('Demo: opens workbook in Microsoft Excel.')">Open in Excel</button><button class="sm" onclick="toast('Demo: opens folder.')">Show Folder</button></div></div>` : ""}
+      </div>
+
+      <details class="adv" ${oversized ? "open" : ""}>
+        <summary><span>${svgIcon("gauge", 15)} Capacity &amp; Large-Workbook Safety Check</span><span class="badge ${oversized?"amber":"green"}">${oversized?"Split Consent Required":"Fits in 1 Workbook"}</span></summary>
+        <div class="toolbar" style="margin-bottom:10px">
+          <span class="card-sub">Test scenario:</span>
+          <select style="width:auto" aria-label="Capacity test scenario" onchange="state.exportCapacityScenario=this.value;state.exportSplitConsented=false;render()">
+            <option value="normal" ${!oversized?"selected":""}>Current Snapshot (Fits in 1 Workbook)</option>
+            <option value="oversized" ${oversized?"selected":""}>Oversized Enterprise Demo (&gt;65,530 Links → Multi-Workbook Partition)</option>
+          </select>
+        </div>
+        ${oversized ? `
+          <div class="banner amber" style="margin-bottom:10px">
+            <div><strong>Excel link ceiling exceeded (74,200 / 65,530):</strong> Will cleanly split by Project into 2 workbooks + <strong>NMDC_MASTER_DIRECTORY.xlsx</strong> + manifest.</div>
+            <label style="display:flex;align-items:center;gap:6px;font-weight:600"><input type="checkbox" ${state.exportSplitConsented?"checked":""} onchange="state.exportSplitConsented=this.checked;render()"> I confirm partitioned export</label>
+          </div>` : ""}
+        <div class="table-wrap"><table>
+          <thead><tr><th>Sheet</th><th>Rows / 1,048,575</th><th>Active Links / 65,530</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td>INDEX</td><td>${oversized?"42,100":state.docs.length}</td><td>${oversized?"74,200":state.docs.length}</td><td><span class="badge ${oversized?"amber":"green"}">${oversized?"Partition":"OK"}</span></td></tr>
+            <tr><td>REVISION HISTORY</td><td>${oversized?"98,400":"12"}</td><td>${oversized?"41,000":"7"}</td><td><span class="badge green">OK</span></td></tr>
+            <tr><td>TRANSACTION HISTORY</td><td>${oversized?"210,500":"19"}</td><td>0</td><td><span class="badge green">OK</span></td></tr>
+          </tbody>
+        </table></div>
+      </details>`;
+  }
+  return `${stepTabs}${body}`;
+}
+function inspectTargetExcel() {
+  if (state.exportPath.toLowerCase().endsWith(".xlsm")) {
+    state.exportInspectResult = { ok: false, msg: "<strong>Macros (.xlsm) detected:</strong> In-place overwrite blocked to protect VBA macros. Switched recommendation to <strong>Save Versioned Copy (.xlsx)</strong>." };
+  } else {
+    state.exportInspectResult = { ok: true, msg: "<strong>Compatible workbook found:</strong> 1 user remark column ('Owner Notes') will be preserved by stable document key + verified backup created before update." };
+  }
+  render();
+}
+function downloadDemoCsv() {
+  const header = "Project No.,Document No.,Document Title,Latest Revision,Status,Vessel Name,Event Date\n";
+  const rows = state.docs.map(d => `"${d.project}","${d.docNo}","${d.title}","${d.rev}","${d.status}","${d.vessel}","${d.date}"`).join("\n");
+  const blob = new Blob([header + rows], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "NMDC_Document_Index_Sample.csv"; a.click();
+  state.exportGenerated = true;
+  state.history.unshift({ id: "H-" + Date.now(), at: "Just now", date: "2026-11-30", op: "Excel Export", ref: "NMDC_Document_Index.xlsx", desc: "Generated sample export from REV04.5 prototype", status: "Completed" });
+  toast("Sample file downloaded!"); render();
+}
+
+/* ===================== HISTORY & SETTINGS ===================== */
+function renderHistory() {
+  const list = state.history.filter(h => (state.historyFilter === "all" || h.op === state.historyFilter) && (!state.historyDateFrom || h.date >= state.historyDateFrom));
+  return `
+    <div class="toolbar">
+      <div class="seg">${["all","Approval","Excel Export","Backup","Support Report"].map(f => `<button class="${state.historyFilter===f?"active":""}" onclick="state.historyFilter='${f}';render()">${f==="all"?"All Activity":f}</button>`).join("")}</div>
+      <div class="toolbar-group">
+        <input type="date" style="width:auto" value="${state.historyDateFrom}" onchange="state.historyDateFrom=this.value;render()" title="Filter from date" aria-label="Filter from date">
+        <button class="sm" onclick="openCompareModal()">${svgIcon("invert")} Compare Versions</button>
+      </div>
+    </div>
+    <div class="card"><div class="table-wrap"><table>
+      <thead><tr><th>Date &amp; Time</th><th>Action</th><th>Reference</th><th>Summary</th><th>Status</th></tr></thead>
+      <tbody>${list.map(h => `<tr onclick="openDrawer('${h.op} · ${h.ref}','<div class=kv><div class=k>Date</div><div>${h.at}</div><div class=k>Reference</div><div><strong>${h.ref}</strong></div><div class=k>Summary</div><div>${h.desc}</div><div class=k>Status</div><div><span class=\\'badge green\\'>${h.status}</span></div></div>','<button onclick=toast(\\'Copied audit record to clipboard.\\')>Copy Summary</button><button class=primary onclick=closeDrawer()>Done</button>')"><td>${h.at}</td><td><strong>${h.op}</strong></td><td>${h.ref}</td><td>${h.desc}</td><td><span class="badge green">${h.status}</span></td></tr>`).join("")}</tbody>
+    </table></div></div>`;
+}
+function openCompareModal() {
+  openModal("Compare Two Approved Versions", `
+    <div class="grid-2"><div><label style="font-size:12px;color:var(--muted)">Earlier Version</label><select><option>IDX-028 (28 Nov 2026)</option></select></div><div><label style="font-size:12px;color:var(--muted)">Newer Version</label><select><option>${state.approvedSnapshot} (Latest)</option></select></div></div>
+    <div class="grid-3"><div class="kpi"><div class="k-lbl">Documents Added</div><div class="k-val" style="color:var(--green)">+1</div></div><div class="kpi"><div class="k-lbl">Revisions Updated</div><div class="k-val" style="color:var(--accent)">+3</div></div><div class="kpi"><div class="k-lbl">Documents Removed</div><div class="k-val">0</div></div></div>
+  `, `<button class="primary" onclick="closeModal()">Close</button>`);
+}
+
+function renderSettings() {
+  const tabs = [
+    ["general", `${svgIcon("palette")} General & Theme`],
+    ["locations", `${svgIcon("folder")} Folders & Locations`],
+    ["support", `${svgIcon("help")} AI Support & Help`],
+    ["updates", `${svgIcon("pkg")} App Updates`],
+    ["recovery", `${svgIcon("shield")} Backups & Recovery`],
+    ["advanced", `${svgIcon("wrench")} Advanced & Migration`]
+  ];
+  let panel = "";
+  if (state.settingsTab === "general") {
+    panel = `<h3>Appearance &amp; Comfort</h3><p class="card-sub">Preferences are remembered automatically across restarts.</p>
+      <div class="grid-2" style="margin-top:14px">
+        <button class="hero-card ${state.theme==="dark"?"selected":""}" style="padding:14px" onclick="if(state.theme!=='dark')toggleTheme()"><strong>${svgIcon("moon")} Dark Mode</strong><span class="hero-desc">Soft Apple graphite dark theme (Default)</span></button>
+        <button class="hero-card ${state.theme==="light"?"selected":""}" style="padding:14px" onclick="if(state.theme!=='light')toggleTheme()"><strong>${svgIcon("sun")} Light Mode</strong><span class="hero-desc">Crisp daytime macOS light theme</span></button>
+      </div>`;
+  } else if (state.settingsTab === "locations") {
+    panel = `<h3>Folders &amp; Locations</h3><p class="card-sub">Reports and backups are always stored outside your read-only DATA folder.</p>
+      <div style="margin-top:14px;display:flex;flex-direction:column;gap:12px">
+        <div><label style="font-size:12px;color:var(--muted)">Report Output Folder</label><input type="text" value="D:\\NMDC_V2_Reports" readonly></div>
+        <div><label style="font-size:12px;color:var(--muted)">Default Excel Output Folder</label><input type="text" value="D:\\Demo Output" readonly></div>
+        <div><button class="sm" onclick="toast('Demo: opens native folder picker.')">Change Report Folder…</button></div>
+      </div>`;
+  } else if (state.settingsTab === "support") {
+    panel = `<div class="card-head"><div><h3>AI Support &amp; Diagnostics</h3><p class="card-sub">Privacy-redacted reports &amp; health checks.</p></div>
+        <div class="toolbar-group"><button class="sm" onclick="toast('All 8 health checks passed!')">${svgIcon("heart")} Run Health Check</button><button class="primary sm" onclick="openHelpModal()">+ Report a Problem</button></div></div>
+      <div class="table-wrap"><table><thead><tr><th>Report ID</th><th>Type</th><th>Area</th><th>Title</th><th>Status</th></tr></thead>
+      <tbody>${state.supportRegister.map(s => `<tr><td><strong>${s.id}</strong></td><td>${s.type}</td><td>${s.area}</td><td>${s.title}</td><td><span class="badge ${s.status==="Verified"?"green":"amber"}">${s.status}</span></td></tr>`).join("")}</tbody></table></div>`;
+  } else if (state.settingsTab === "updates") {
+    panel = `<h3>Verified App Updates</h3><p class="card-sub">Verifies SHA-256 checksums &amp; rejects untrusted or TEST_ONLY packages with zero arbitrary code execution.</p>
+      <div class="banner green" style="margin-top:12px"><div><strong>Current Engine:</strong> NMDC V2 · RC-NMDC-UX-001 Candidate · Healthy.</div></div>
+      <div style="margin-top:12px"><button class="primary sm" onclick="toast('Demo: SHA-256 verifies update ZIP safely.')">Verify Update Package (.zip)…</button></div>`;
+  } else if (state.settingsTab === "recovery") {
+    panel = `<h3>Backups &amp; Safe Recovery</h3><p class="card-sub">At least one verified good backup is always protected from automatic cleanup.</p>
+      <div style="margin-top:14px;display:flex;flex-direction:column;gap:12px">
+        <div style="max-width:220px"><label style="font-size:12px;color:var(--muted)">Backups to keep (1–100)</label><input type="number" min="1" max="100" value="${state.backupRetention}" onchange="state.backupRetention=this.value;toast('Retention saved.')"></div>
+        <div class="toolbar-group">
+          <button class="primary sm" onclick="toast('Verified backup created.')">${svgIcon("save")} Create Backup</button>
+          <button class="sm" onclick="toast('Search cache rebuilt safely.')">${svgIcon("refresh")} Rebuild Search Cache</button>
+          <button class="sm" onclick="toast('Demo: restores backup to a new isolated folder.')">${svgIcon("folder")} Restore to New Folder…</button>
+          <button class="danger sm" onclick="toast('Creates verified backup before resetting runtime views.')">Reset Workspace…</button>
+        </div>
+      </div>`;
+  } else {
+    panel = `<h3>Legacy Excel (.xlsm) Migration</h3><p class="card-sub">Read-only preview and isolated side-by-side import of older NMDC workbooks.</p>
+      <div style="margin-top:14px"><button class="primary sm" onclick="toast('Demo: opens read-only legacy migration preview.')">Preview Legacy Package…</button></div>`;
+  }
+  return `<div class="settings-layout"><div class="card" style="padding:10px;display:flex;flex-direction:column;gap:4px">${tabs.map(([id, lbl]) => `<button class="nav-btn ${state.settingsTab===id?"active":""}" onclick="state.settingsTab='${id}';render()">${lbl}</button>`).join("")}</div><div class="card">${panel}</div></div>`;
+}
+
+function openHelpModal() {
+  openModal("Need Help? Report an Issue", `
+    <div class="banner green"><div>${svgIcon("lock", 15)} <strong>Privacy Protected:</strong> No raw document rows, Excel files, or passwords are ever included.</div></div>
+    <div class="grid-2">
+      <div><label style="font-size:12px;color:var(--muted)">Issue Type</label><select id="hp-type"><option>Extraction</option><option>Classification</option><option>Excel Export</option><option>General Help</option></select></div>
+      <div><label style="font-size:12px;color:var(--muted)">Current Screen</label><input type="text" value="${state.page}" readonly></div>
+    </div>
+    <div><label style="font-size:12px;color:var(--muted)">Short Title</label><input id="hp-title" type="text" placeholder="e.g., Missing revision in Project 3291"></div>
+    <div><label style="font-size:12px;color:var(--muted)">What happened?</label><textarea id="hp-desc" rows="3" placeholder="Explain in your own words…"></textarea></div>
+  `, `<button onclick="closeModal()">Cancel</button><button class="primary" onclick="submitHelp()">Create Support Report</button>`);
+}
+function submitHelp() {
+  const id = "SUP-000" + (state.supportRegister.length + 1);
+  state.supportRegister.unshift({ id, type: document.getElementById("hp-type").value, area: state.page, title: document.getElementById("hp-title").value || "User support request", status: "Reported", date: "Just now" });
+  closeModal(); toast("Created " + id + " outside DATA (privacy-redacted)."); if (state.page === "Settings") render();
+}
+
+function renderActionBar() {
+  const bar = document.getElementById("actionbar");
+  const pv = pendingVessels();
+  if (state.page === "Start") {
+    bar.innerHTML = `<div class="actionbar-hint">Step 1 of 5 · <strong>${state.folders.filter(f => f.included).length} folders</strong> ready</div><div class="actionbar-right"><button class="primary" onclick="go('Files')">Find My Files →</button></div>`;
+  } else if (state.page === "Files") {
+    bar.innerHTML = `<div class="actionbar-hint">Step 2 of 5 · <strong>${state.files.filter(f => f.included).length} registers</strong> selected</div><div class="actionbar-right"><button onclick="go('Start')">← Back</button><button class="primary" onclick="go('Organize')">Continue to Organize →</button></div>`;
+  } else if (state.page === "Organize") {
+    bar.innerHTML = `<div class="actionbar-hint">Step 3 of 5 · ${pv ? `<strong>${pv} vessels</strong> ready for quick review` : "All classifications complete ✓"}</div><div class="actionbar-right"><button onclick="go('Files')">← Back</button><button class="primary" onclick="go('Review')">Continue to Review →</button></div>`;
+  } else if (state.page === "Review") {
+    bar.innerHTML = `<div class="actionbar-hint">Step 4 of 5 · ${state.reviewSaved ? "Choices saved ✓ Ready to approve" : "Step 1: Save choices · Step 2: Approve"}</div>
+      <div class="actionbar-right">
+        <button onclick="go('Organize')">← Back</button>
+        <button class="${!state.reviewSaved?"primary":""}" onclick="saveReviewChoices()">1. Save Choices</button>
+        <button class="success" ${!state.reviewSaved?"disabled":""} onclick="approveSnapshot()">2. Approve Snapshot →</button>
+      </div>`;
+  } else if (state.page === "Export") {
+    bar.innerHTML = `<div class="actionbar-hint">Step 5 of 5 · Approved snapshot <strong>${state.approvedSnapshot}</strong></div>
+      <div class="actionbar-right">
+        ${state.exportStep > 1 ? `<button onclick="state.exportStep--;render()">← Previous</button>` : `<button onclick="go('Review')">← Back to Review</button>`}
+        ${state.exportStep < 3 ? `<button class="primary" onclick="state.exportStep++;render()">Next Step →</button>` : `<button class="primary" onclick="downloadDemoCsv()">${svgIcon("download")} Create Excel File</button>`}
+      </div>`;
+  } else {
+    bar.innerHTML = `<div class="actionbar-hint">Read-only DATA · Approved snapshots exported only</div><div class="actionbar-right"><button class="primary" onclick="go('Start')">Back to Start</button></div>`;
+  }
+}
+
+function renderFloatBar() {
+  const host = document.getElementById("float-bar-host");
+  if (state.page === "Organize" && state.classSelectedDocs.size > 0) {
+    host.innerHTML = `<div class="float-bar"><strong>${state.classSelectedDocs.size} selected</strong>
+      <button class="primary sm" onclick="bulkAssignVessel('SEP-750')">Assign SEP-750</button>
+      <button class="sm" style="background:#1e3354;border-color:#35527d;color:#fff" onclick="bulkAssignVessel('Atlas')">Assign Atlas</button>
+      <button class="sm" style="background:#1e3354;border-color:#35527d;color:#fff" onclick="bulkMarkBlankOk()">✓ Blank is OK</button>
+      <button class="ghost sm" style="color:#cbd5e1" onclick="state.classSelectedDocs.clear();render()">Cancel</button></div>`;
+  } else host.innerHTML = "";
+}
+
+function toggleMenu(id, btn) {
+  document.querySelectorAll(".popover").forEach(p => { if (p.id !== id) p.classList.remove("open"); });
+  document.querySelectorAll("[aria-haspopup='true']").forEach(b => { if (b !== btn) b.setAttribute("aria-expanded", "false"); });
+  const pop = document.getElementById(id);
+  const open = pop ? pop.classList.toggle("open") : false;
+  if (btn) btn.setAttribute("aria-expanded", String(open));
+}
+document.addEventListener("click", e => {
+  if (!e.target.closest(".popover-wrap")) {
+    document.querySelectorAll(".popover").forEach(p => p.classList.remove("open"));
+    document.querySelectorAll("[aria-haspopup='true']").forEach(b => b.setAttribute("aria-expanded", "false"));
+  }
+  if (!e.target.closest(".ctx-menu")) closeCtx();
+});
+
+function render() {
+  renderNav();
+  const view = document.getElementById("view");
+  if (state.page === "Start") view.innerHTML = renderStart();
+  else if (state.page === "Files") view.innerHTML = renderFiles();
+  else if (state.page === "Organize") view.innerHTML = renderOrganize();
+  else if (state.page === "Review") view.innerHTML = renderReview();
+  else if (state.page === "Export") view.innerHTML = renderExport();
+  else if (state.page === "History") view.innerHTML = renderHistory();
+  else if (state.page === "Settings") view.innerHTML = renderSettings();
+  renderActionBar();
+  renderFloatBar();
+  syncHeaderCheckboxes();
+}
+render();
+
+/* ===================== DRAG-TO-RESIZE SIDEBAR & RIGHT INSPECTOR PANEL ===================== */
+(() => {
+  const appEl = document.getElementById("app");
+  const sbHandle = document.getElementById("sidebar-resizer");
+  const drHandle = document.getElementById("drawer-resizer");
+  let mode = null;
+
+  sbHandle.addEventListener("mousedown", e => {
+    e.preventDefault();
+    mode = "sidebar";
+    sbHandle.classList.add("dragging");
+    document.body.style.cursor = "col-resize";
+  });
+  sbHandle.addEventListener("dblclick", () => {
+    appEl.classList.remove("collapsed");
+    document.documentElement.style.setProperty("--sidebar-w", "224px");
+    document.getElementById("collapse-ico").textContent = "«";
+  });
+
+  drHandle.addEventListener("mousedown", e => {
+    e.preventDefault();
+    mode = "drawer";
+    drHandle.classList.add("dragging");
+    document.body.style.cursor = "col-resize";
+  });
+  drHandle.addEventListener("dblclick", () => {
+    document.documentElement.style.setProperty("--drawer-w", "460px");
+  });
+
+  window.addEventListener("mousemove", e => {
+    if (!mode) return;
+    if (mode === "sidebar") {
+      if (e.clientX < 110) {
+        appEl.classList.add("collapsed");
+        document.getElementById("collapse-ico").textContent = "»";
+      } else {
+        appEl.classList.remove("collapsed");
+        document.getElementById("collapse-ico").textContent = "«";
+        const w = Math.max(175, Math.min(360, e.clientX));
+        document.documentElement.style.setProperty("--sidebar-w", w + "px");
+      }
+    } else if (mode === "drawer") {
+      const w = Math.max(340, Math.min(window.innerWidth * 0.85, window.innerWidth - e.clientX));
+      document.documentElement.style.setProperty("--drawer-w", Math.round(w) + "px");
+    }
+  });
+
+  window.addEventListener("mouseup", () => {
+    if (!mode) return;
+    sbHandle.classList.remove("dragging");
+    drHandle.classList.remove("dragging");
+    document.body.style.cursor = "";
+    mode = null;
+  });
+})();
+</script>
+</body>
+</html>

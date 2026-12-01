@@ -48,7 +48,8 @@
   });
 
   window.nmdcDesktopSelection = async (path, body, timeoutMs = 300000) => {
-    if (!bridge || body === undefined || !paths.has(path) || body.clear) return body;
+    const needsDialog = paths.has(path) || (path === "/api/source-roots" && body && body.action === "add" && !body.path && !body.selected_path);
+    if (!bridge || body === undefined || !needsDialog || body.clear) return body;
     if (dialogInFlight) throw Error("A selection dialog is already open. Complete or cancel it first.");
     dialogInFlight = true;
     const selected_path = await new Promise((resolve, reject) => {

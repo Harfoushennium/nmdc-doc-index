@@ -265,6 +265,7 @@ namespace NMDC.Desktop
                 {
                     var titles = new Dictionary<string, string> {
                         {"/api/select", "Select NMDC DATA folder"},
+                        {"/api/source-roots", "Select read-only source folder to add"},
                         {"/api/report-directory", "Select report parent outside project and workspace"},
                         {"/api/migration-preview", "Select legacy package for read-only preview"},
                         {"/api/migration-source", "Select moved NMDC DATA folder"}

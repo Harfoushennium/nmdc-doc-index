@@ -19,7 +19,7 @@ from nmdc_profiler.layout_compat import install_layout_compatibility
 from nmdc_profiler.review_decisions import apply_review_decisions
 from nmdc_profiler.source_selection import set_source_selection, read_source_exclusions
 from nmdc_profiler.rules import load_rules
-from v2.recovery import create_bundle, restore_to_new_workspace, inventory, reset_workspace, undo_approval, assert_workspace_paths
+from v2.recovery import create_bundle, restore_to_new_workspace, inventory, reset_workspace, undo_approval, assert_workspace_paths, list_verified_backups
 from v2.migration_preview import preview_package
 from v2.migration import import_package
 from v2 import unchanged
@@ -28,6 +28,12 @@ from v2 import custom_fields
 from v2.export_policy import preview_token, link_exceptions, date_exceptions
 from v2.flag_review import FlagReview
 from v2.native_dialogs import pick_path
+from v2 import source_roots
+from v2 import extraction_coverage
+from v2 import classification_studio
+from v2 import excel_multisheet
+from v2 import excel_updater
+from v2 import ai_support
 from collections import Counter
 
 ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
@@ -358,12 +364,16 @@ class App:
                 r["Source Workbook Path"] = str(Path(workbook_root) / source_file) if workbook_root else source_file
                 if r.get("Document Link"):
                     r["Document Link"] = resolve_document_target(r["Document Link"], source_file, workbook_root)
-            if scope=="documents":custom_fields.enrich(rows,self.custom_fields())
+            if scope=="documents":
+                custom_fields.enrich(rows,self.custom_fields())
+                classification_studio.enrich_documents(rows,self.classification_studio_config())
             views[scope]=rows
         return views[scope]
     def view_fields(self,scope,rows=None):
         fields=ordered_fields(self.view(scope) if rows is None else rows,scope)
-        if scope=="documents":fields=list(dict.fromkeys(fields+[f["Field Name"] for f in self.custom_fields()["fields"]]))
+        if scope=="documents":
+            studio_cols=[str(f.get("heading") or f.get("name")) for f in sorted(self.classification_studio_config().get("fields",[]),key=lambda x:int(x.get("position",100))) if f.get("enabled",True)]
+            fields=list(dict.fromkeys(fields+[f["Field Name"] for f in self.custom_fields()["fields"]]+studio_cols))
         return fields
     def query_page(self,scope,query="",column="",sort="",desc=False,filters=None,page=0,group=""):
         rows=self.view(scope);models=self.cache["models"]
@@ -391,6 +401,71 @@ class App:
         for scope in CORE:
             rows=self.view(scope)
             self.cache["models"][scope]=ReadModel(rows,self.view_fields(scope,rows))
+    def list_source_roots(self):
+        return source_roots.normalize_roots(self.settings,self.root)
+    def mutate_source_roots(self,body):
+        self.idle();self.require_clean_review()
+        action=str(body.get("action","")).strip().lower()
+        if action=="add":
+            value=pick_path(body,"Select NMDC source DATA folder",allow_tk=not self.native_host)
+            if not value:return {"cancelled":True,"roots":self.list_source_roots()}
+            roots=source_roots.add_source_root(self.settings,self.root,value,body.get("note",""))
+            self.save_settings()
+            return {"roots":roots,"settings":self.settings}
+        roots=source_roots.update_source_roots(self.settings,self.root,action,body.get("ids"),body.get("enabled"))
+        self.save_settings()
+        return {"roots":roots,"settings":self.settings}
+    def set_workflow_mode(self,body):
+        self.idle()
+        mode=str(body.get("mode","")).strip().lower()
+        if mode not in ("new","update"):raise ValueError("Workflow mode must be 'new' or 'update'.")
+        if mode=="update" and not self.approved()["run_id"]:
+            raise ValueError("No approved index exists yet; start a New Search or import a legacy workspace first.")
+        self.settings["workflow_mode"]=mode
+        self.save_settings()
+        return {"workflow_mode":mode,"settings":self.settings}
+    def discover_files(self):
+        self.idle()
+        roots=self.list_source_roots()
+        approved=self.approved()["records"]
+        excl={k:{"excluded":True,"note":v} for k,v in read_source_exclusions(self.config/"source_exclusions.csv").items()}
+        return extraction_coverage.discover_sources(roots,approved,excl)
+    def coverage_report(self):
+        self.idle()
+        roots=self.list_source_roots()
+        records=self.approved()["records"]
+        latest=load_latest_stage(self.state)
+        if latest.get("run_id") and latest.get("decision",{}).get("decision","") not in ("APPROVED","REJECTED"):
+            staged_jsonl=latest["stage_dir"]/"records.jsonl"
+            if staged_jsonl.is_file():records=_read_jsonl(staged_jsonl)
+        results=[]
+        for r in roots:
+            if not r.get("enabled"):continue
+            rp=Path(r["path"])
+            if not rp.is_dir():continue
+            for wb in sorted(p for p in rp.rglob("*") if p.is_file() and p.suffix.lower() in extraction_coverage.EXCEL_EXTS):
+                if wb.name.startswith("~$"):continue
+                rel=wb.relative_to(rp).as_posix()
+                results.append(extraction_coverage.audit_workbook_coverage(wb,rel,records))
+        return {"workbooks":results,"total":len(results),"issues":sum(len(w["flags"]) for w in results)}
+    def classification_studio_config(self):
+        return classification_studio.load_studio(self.config)
+    def save_classification_studio(self,body):
+        self.idle()
+        saved=classification_studio.save_studio(self.config,body)
+        self.invalidate()
+        _append_log(self.state,{"event":"CLASSIFICATION_STUDIO_SAVED","at":utc_now(),"fields":len(saved.get("fields",[])),"lists":len(saved.get("search_lists",[]))})
+        return saved
+    def preview_classification_field(self,body):
+        self.idle()
+        studio=body.get("studio") if isinstance(body.get("studio"),dict) else self.classification_studio_config()
+        field=body.get("field")
+        if not isinstance(field,dict):raise ValueError("Provide a classification field definition to preview.")
+        rows=self.view("documents")
+        return classification_studio.evaluate_field(rows,field,studio)
+    def import_classification_list(self,body):
+        self.idle()
+        return classification_studio.import_search_list_text(str(body.get("text","")),str(body.get("id","")).strip() or "list-"+secrets.token_hex(4),str(body.get("name","")).strip() or "Imported List")
     def dashboard(self):
         self.idle()
         approved=self.approved()
@@ -399,7 +474,20 @@ class App:
         for field in ("Source Family","Discipline","Category"):
             counts=Counter(str(r.get(field) or "UNCLASSIFIED") for r in documents)
             groups[field]=[{"value":k,"count":v} for k,v in sorted(counts.items(),key=lambda item:(-item[1],item[0]))]
-        return {"run":approved["run_id"],"events":len(events),"documents":len(documents),"revisions":len(revisions),"groups":groups}
+        prop=self.proposal()
+        portfolio=source_roots.build_project_portfolio(documents,revisions,events)
+        wf=source_roots.workflow_progress(self.settings,self.root,approved["run_id"],prop,self.job)
+        return {
+            "run":approved["run_id"],
+            "events":len(events),
+            "documents":len(documents),
+            "revisions":len(revisions),
+            "groups":groups,
+            "portfolio":portfolio,
+            "source_roots":self.list_source_roots(),
+            "workflow":wf,
+            "proposed":{"run":prop.get("run",""),"files":len(prop.get("files",[])),"flags":len(prop.get("flags",[]))},
+        }
     def save_view(self,body):
         name=str(body.get("name","")).strip();scope=body.get("scope","events")
         if not name or len(name)>100:raise ValueError("Invalid saved view name")
@@ -437,7 +525,67 @@ class App:
                     ch=choices[f["Source File"]];f["Accept Update?"]=ch["accept"];f["Owner Note"]=ch["note"]
             elif dirty:raise ValueError("Saved web draft does not match current files")
         review=FlagReview(s,build_flag_rows(s),baseline)
-        return {"run":run,"files":files,"flags":review.rows,"flag_version":review.payload["version"],"flag_dirty":review.payload["dirty"],"summary":s["summary"],"saved":valid and not dirty,"draft_dirty":dirty,"draft_version":version,"baseline":baseline}
+        manual_path=s["stage_dir"]/"manual_extraction_issues.json"
+        manual_issues=read_json(manual_path,[])
+        all_flags=list(review.rows)+[dict(m) for m in manual_issues if isinstance(m,dict)]
+        blocking_sources={str(fl.get("Source File","")) for fl in all_flags if str(fl.get("Flag Level","")).upper()=="BLOCKING"}
+        for f in files:
+            sf=str(f.get("Source File",""))
+            has_blocker=sf in blocking_sources
+            f["Has Blocker"]=has_blocker
+            f["Eligible For Bulk Accept"]=not has_blocker and f.get("Change Type")!="REMOVED"
+        grouped={}
+        for fl in all_flags:
+            code=str(fl.get("Flag Code","UNKNOWN"))
+            cat="CLASSIFICATION" if "CLASSIF" in code or "UNCLASS" in code else "EXTRACTION"
+            key=(cat,code)
+            grp=grouped.setdefault(key,{"category":cat,"code":code,"level":str(fl.get("Flag Level","REVIEW")),"count":0,"files":[],"return_stage":"Classification" if cat=="CLASSIFICATION" else "Review"})
+            grp["count"]+=1
+            sf=str(fl.get("Source File",""))
+            if sf and sf not in grp["files"]:grp["files"].append(sf)
+        impact={
+            "accepted_files":sum(1 for f in files if f.get("Accept Update?") and f.get("Change Type")!="REMOVED"),
+            "deferred_files":sum(1 for f in files if not f.get("Accept Update?")),
+            "removed_files":sum(1 for f in files if f.get("Accept Update?") and f.get("Change Type")=="REMOVED"),
+            "blocking_files":sum(1 for f in files if f.get("Has Blocker")),
+        }
+        return {"run":run,"files":files,"flags":all_flags,"flag_version":review.payload["version"],"flag_dirty":review.payload["dirty"],"summary":s["summary"],"saved":valid and not dirty,"draft_dirty":dirty,"draft_version":version,"baseline":baseline,"exception_groups":list(grouped.values()),"impact":impact}
+    def add_manual_extraction_issue(self,body):
+        self.idle(); s=load_latest_stage(self.state)
+        run=s.get("run_id","")
+        if not run or s.get("decision",{}).get("decision","") in ("APPROVED","REJECTED"):
+            raise ValueError("No active staged proposal for manual extraction issue.")
+        source_file=str(body.get("source_file","")).strip()
+        worksheet=str(body.get("worksheet","")).strip()
+        location=str(body.get("location","")).strip()
+        expected=str(body.get("expected","")).strip()
+        actual=str(body.get("actual","")).strip()
+        if not source_file or not expected or not actual:
+            raise ValueError("Manual extraction issue requires source_file, expected, and actual.")
+        manual_path=s["stage_dir"]/"manual_extraction_issues.json"
+        existing=read_json(manual_path,[])
+        issue_id=f"MANUAL-{len(existing)+1:04d}"
+        entry={
+            "Flag ID":issue_id,
+            "Flag Level":"REVIEW",
+            "Flag Code":"MANUAL_EXTRACTION_ISSUE",
+            "Source File":source_file,
+            "Worksheet Name":worksheet or "Not identified",
+            "Source Row":location or "—",
+            "Source Cell":location or "—",
+            "Expected":expected,
+            "Actual":actual,
+            "Plain-English Problem":f"Manual report: expected '{expected}', observed '{actual}'.",
+            "Recommended User Action":"Generate a numbered Parser Fix Report and retry after fix.",
+            "User Decision":"NEEDS PARSER/MAPPING FIX",
+            "User Comment":str(body.get("comment","")).strip(),
+            "Resolution Status":"OPEN",
+            "created_at":utc_now(),
+        }
+        existing.append(entry)
+        _write_json_atomic(manual_path,existing)
+        _append_log(self.state,{"event":"MANUAL_EXTRACTION_ISSUE_ADDED","at":utc_now(),"run_id":run,"issue_id":issue_id,"source_file":source_file})
+        return entry
     def draft_choices(self,body,dirty=True):
         self.idle();p=self.proposal()
         if not p["run"] or body.get("run")!=p["run"]:raise ValueError("Proposal changed")
@@ -782,6 +930,172 @@ class App:
         profiles=self.settings.setdefault("export_profiles",{})
         profiles[name]={"scope":scope,"columns":list(dict.fromkeys(cols+CORE[scope]))}
         self.save_settings();return profiles
+    def multisheet_datasets(self, q="", column="", sort="", desc=False, filters=None):
+        events=self.view("events")
+        fields=self.view_fields("events",events)
+        filtered=apply_filters(filter_rows(events,q,column,sort,desc),filters or {},fields)
+        studio_cfg=self.classification_studio_config()
+        cf_cfg=self.custom_fields()
+        dyn_headings=[f.get("heading") or f.get("name","") for f in studio_cfg.get("fields",[]) if f.get("enabled",True) and (f.get("heading") or f.get("name"))]
+        custom_names=[f.get("Field Name","") for f in cf_cfg.get("fields",[]) if f.get("Enabled?",True) and f.get("Field Name")]
+        dyn=list(dict.fromkeys(dyn_headings+custom_names))
+        datasets=excel_multisheet.normalize_multisheet_datasets(filtered,dynamic_fields=dyn)
+        if cf_cfg.get("fields"):
+            datasets["index_rows"]=custom_fields.enrich(datasets["index_rows"],cf_cfg)
+        if studio_cfg.get("fields"):
+            enriched,_=classification_studio.enrich_documents(datasets["index_rows"],studio_cfg)
+            datasets["index_rows"]=enriched
+        return datasets
+    def multisheet_plan(self, query):
+        filters=json.loads(query.get("filters","{}")) if isinstance(query.get("filters"),str) else (query.get("filters") or {})
+        datasets=self.multisheet_datasets(query.get("q",""),query.get("column",""),query.get("sort",""),query.get("desc")=="1",filters)
+        preflight=excel_multisheet.capacity_preflight(datasets,target_fn=excel_target)
+        token=preview_token(self,dict(query,mode="multisheet"),datasets["index_fields"])
+        return {
+            "run":self.approved()["run_id"],
+            "preview":token,
+            "include_explorer":query.get("explorer")=="1",
+            "index_rows":len(datasets["index_rows"]),
+            "revision_rows":len(datasets["revision_rows"]),
+            "transaction_rows":len(datasets["transaction_rows"]),
+            "index_fields":datasets["index_fields"],
+            "preflight":preflight,
+            "links":link_summary(datasets["transaction_rows"],datasets["transaction_fields"]),
+            "exceptions":link_exceptions(datasets["transaction_rows"],datasets["transaction_fields"],excel_target),
+            "date_exceptions":date_exceptions(datasets["transaction_rows"],datasets["transaction_fields"]),
+        }
+    def multisheet_export(self, query):
+        filters=json.loads(query.get("filters","{}")) if isinstance(query.get("filters"),str) else (query.get("filters") or {})
+        datasets=self.multisheet_datasets(query.get("q",""),query.get("column",""),query.get("sort",""),query.get("desc")=="1",filters)
+        expected=preview_token(self,dict(query,mode="multisheet"),datasets["index_fields"])
+        if not hmac.compare_digest(query.get("preview",""),expected):
+            raise ValueError("Export preview changed; preview the current snapshot, configuration and filters again.")
+        preflight=excel_multisheet.capacity_preflight(datasets,target_fn=excel_target)
+        include_explorer=query.get("explorer")=="1"
+        if not preflight["fits_single_workbook"]:
+            if query.get("partition")!="confirmed" or query.get("run")!=self.approved()["run_id"]:
+                raise ValueError("Confirm partitioning for the current approved snapshot.")
+            data=excel_multisheet.partition_multisheet_export(
+                datasets,
+                target_fn=excel_target,
+                snapshot_id=self.approved()["run_id"],
+                include_explorer=include_explorer,
+                owner_confirmed=True,
+            )
+            _append_log(self.state,{"event":"MULTISHEET_EXPORT_PARTITIONED","at":utc_now(),"run_id":self.approved()["run_id"],"rows":len(datasets["transaction_rows"])})
+            return data,"application/zip","NMDC_DOCUMENT_INDEX_PARTS.zip"
+        data=excel_multisheet.build_multisheet_workbook(
+            datasets,
+            target_fn=excel_target,
+            include_explorer=include_explorer,
+        )
+        _append_log(self.state,{"event":"MULTISHEET_EXPORT_CREATED","at":utc_now(),"run_id":self.approved()["run_id"],"documents":len(datasets["index_rows"]),"revisions":len(datasets["revision_rows"]),"events":len(datasets["transaction_rows"]),"explorer":include_explorer})
+        return data,"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","NMDC_DOCUMENT_INDEX.xlsx"
+    def _assert_safe_output_target(self, target):
+        p=Path(target).resolve()
+        def overlap(a,b): return a==b or a in b.parents or b in a.parents
+        if overlap(p,self.root): raise ValueError("Output workbook cannot be inside the application workspace.")
+        for r in self.list_source_roots():
+            if r.get("path") and overlap(p,Path(r["path"]).resolve()):
+                raise ValueError("Output workbook cannot overwrite or live inside a read-only source folder.")
+        if self.settings.get("data_dir") and overlap(p,Path(self.settings["data_dir"]).resolve()):
+            raise ValueError("Output workbook cannot overwrite or live inside DATA.")
+        return p
+    def inspect_workbook(self, body):
+        path=body.get("path") or ""
+        if not path: raise ValueError("Target workbook path is required.")
+        p=self._assert_safe_output_target(path)
+        return excel_updater.inspect_target_workbook(p)
+    def update_existing_workbook(self, body):
+        path=body.get("path") or ""
+        if not path: raise ValueError("Target workbook path is required.")
+        p=self._assert_safe_output_target(path)
+        datasets=self.multisheet_datasets(
+            body.get("q",""),body.get("column",""),body.get("sort",""),bool(body.get("desc")),body.get("filters") or {}
+        )
+        result=excel_updater.safe_update_workbook(
+            p,
+            datasets,
+            target_fn=excel_target,
+            backup_dir=self.root/"export-backups",
+            mode=body.get("mode","update"),
+            reconcile_policy=body.get("reconcile_policy","keep_approved"),
+            include_explorer=bool(body.get("explorer")),
+        )
+        _append_log(self.state,{
+            "event":"WORKBOOK_UPDATED",
+            "at":utc_now(),
+            "run_id":self.approved()["run_id"],
+            "mode":result["mode"],
+            "output_path":result["output_path"],
+            "backup_path":result["backup_path"],
+            "archived_orphans":result["archived_orphans_count"],
+            "managed_conflicts":result["managed_conflicts_count"],
+        })
+        return result
+    def history_entries(self, limit=500):
+        raw=build_history_rows(self.state)[-limit:]
+        enriched=[]
+        for row in raw:
+            item=dict(row)
+            item.setdefault("at", item.get("Timestamp") or item.get("Time") or item.get("at") or "")
+            item.setdefault("operation", item.get("Event") or item.get("event") or "EVENT")
+            item.setdefault("ref", item.get("Run ID") or item.get("Run") or item.get("run_id") or "")
+            item.setdefault("description", item.get("Summary") or item.get("Details") or item.get("operation") or "")
+            item.setdefault("status", item.get("Decision") or item.get("Status") or "RECORDED")
+            item.setdefault("snapshot_id", item.get("Run ID") or item.get("run_id") or "")
+            item.setdefault("historical_export_path", item.get("output_path") or "")
+            enriched.append(item)
+        return enriched
+    def _load_snapshot_records(self, run_id):
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", str(run_id or "")):
+            raise ValueError("Invalid snapshot run ID")
+        p=self.state/"approved"/"versions"/str(run_id)/"records.jsonl"
+        if not p.is_file():
+            raise ValueError(f"Approved snapshot not found: {run_id}")
+        rows=[]
+        for line in p.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                rows.append(json.loads(line))
+        return rows
+    def compare_snapshots(self, run_a, run_b):
+        rows_a=self._load_snapshot_records(run_a)
+        rows_b=self._load_snapshot_records(run_b)
+        docs_a={str(r.get("Global_Document_Key") or r.get("Global Document Key") or r.get("Document No.","")):r for r in rows_a}
+        docs_b={str(r.get("Global_Document_Key") or r.get("Global Document Key") or r.get("Document No.","")):r for r in rows_b}
+        keys_a=set(docs_a); keys_b=set(docs_b)
+        added=sorted(keys_b-keys_a)
+        removed=sorted(keys_a-keys_b)
+        changed=sorted(k for k in (keys_a & keys_b) if docs_a[k].get("Revision")!=docs_b[k].get("Revision") or docs_a[k].get("Event Status")!=docs_b[k].get("Event Status"))
+        return {
+            "run_a":run_a,
+            "run_b":run_b,
+            "events_a":len(rows_a),
+            "events_b":len(rows_b),
+            "events_delta":len(rows_b)-len(rows_a),
+            "documents_a":len(keys_a),
+            "documents_b":len(keys_b),
+            "added_documents":len(added),
+            "removed_documents":len(removed),
+            "changed_documents":len(changed),
+            "sample_added":added[:50],
+            "sample_removed":removed[:50],
+            "sample_changed":changed[:50],
+        }
+    def list_backups(self):
+        return list_verified_backups(self.root)
+    def rebuild_cache(self):
+        self.idle()
+        cache_dir=self.state/"cache"
+        if cache_dir.exists():
+            shutil.rmtree(cache_dir)
+        self.invalidate()
+        rebuilt_events=0
+        if (self.state/"approved"/"current.json").is_file():
+            self.prepare_views()
+            rebuilt_events=len(self.approved()["records"])
+        _append_log(self.state,{"event":"CACHE_REBUILT","at":utc_now(),"events":rebuilt_events})
+        return {"status":"rebuilt","events":rebuilt_events,"preserved":["approved snapshots","source folders","exports","settings","rules"]}
 
 def server_for(app):
     class Handler(BaseHTTPRequestHandler):
@@ -805,7 +1119,7 @@ def server_for(app):
         def do_GET(self):
             try:
                 u=urlsplit(self.path); path=u.path
-                if path in ("/","/app.js","/desktop_bridge.js","/style.css"):
+                if path in ("/","/app.js","/grid.js","/desktop_bridge.js","/style.css"):
                     self.auth(False); f=WEB/("index.html" if path=="/" else path[1:])
                     return self.send(200,f.read_bytes(),"text/html; charset=utf-8" if path=="/" else "text/css; charset=utf-8" if path.endswith(".css") else "application/javascript; charset=utf-8")
                 self.auth()
@@ -816,6 +1130,14 @@ def server_for(app):
                         return self.send(200,{"job":app.job,"settings":app.settings,"approved_run":a["run_id"],"events":len(a["records"])})
                     if path=="/api/review":return self.send(200,app.proposal())
                     if path=="/api/dashboard":return self.send(200,app.dashboard())
+                    if path=="/api/source-roots":return self.send(200,{"roots":app.list_source_roots()})
+                    if path=="/api/discover":return self.send(200,app.discover_files())
+                    if path=="/api/coverage":return self.send(200,app.coverage_report())
+                    if path=="/api/classification/studio":
+                        st=app.classification_studio_config()
+                        docs=app.view("documents")
+                        evals=[{k:v for k,v in classification_studio.evaluate_field(docs,f,st).items() if k!="rows"} for f in st.get("fields",[])]
+                        return self.send(200,{"studio":st,"summaries":evals,"document_count":len(docs)})
                     if path=="/api/review-details":return self.send(200,app.file_details(q.get("run",""),q.get("source",""),max(0,int(q.get("page","0")))))
                     if path=="/api/draft-history":return self.send(200,app.draft_history())
                     if path=="/api/sources":return self.send(200,app.manifest_files())
@@ -823,7 +1145,15 @@ def server_for(app):
                     if path=="/api/config-history":return self.send(200,app.configuration_history())
                     if path=="/api/custom-fields":return self.send(200,app.custom_fields())
                     if path=="/api/project-mappings":return self.send(200,app.project_mappings())
-                    if path=="/api/history":return self.send(200,build_history_rows(app.state)[-500:])
+                    if path=="/api/history":return self.send(200,app.history_entries())
+                    if path=="/api/history/compare":return self.send(200,app.compare_snapshots(q.get("a",""),q.get("b","")))
+                    if path=="/api/backups":return self.send(200,app.list_backups())
+                    if path=="/api/support/diagnostics":return self.send(200,ai_support.collect_health_diagnostics(app))
+                    if path=="/api/support/reports":return self.send(200,{"reports":ai_support.load_support_register(app),"lifecycle":list(ai_support.LIFECYCLE_STATES),"categories":list(ai_support.ALLOWED_CATEGORIES)})
+                    if path=="/api/export-multisheet-plan":return self.send(200,app.multisheet_plan(q))
+                    if path=="/api/export-multisheet":
+                        data,ctype,fname=app.multisheet_export(q)
+                        return self.send(200,data,ctype,fname)
                     if path in ("/api/index","/api/export","/api/export-plan"):
                         scope=q.get("scope","events");filters=json.loads(q.get("filters","{}"))
                         if path=="/api/index":
@@ -863,6 +1193,8 @@ def server_for(app):
                 with app.guard:
                     path=urlsplit(self.path).path
                     if path=="/api/select":result=app.select(body)
+                    elif path=="/api/source-roots":result=app.mutate_source_roots(body)
+                    elif path=="/api/workflow-mode":result=app.set_workflow_mode(body)
                     elif path=="/api/scan":result=app.start(body.get("full") is True)
                     elif path=="/api/cancel":result=app.cancel_job()
                     elif path=="/api/draft":result=app.draft_choices(body)
@@ -874,14 +1206,29 @@ def server_for(app):
                     elif path=="/api/rules":result=app.save_rules(body)
                     elif path=="/api/config-restore":result=app.restore_configuration(body)
                     elif path=="/api/custom-fields":result=app.save_custom_fields(body)
+                    elif path=="/api/classification/studio":result=app.save_classification_studio(body)
+                    elif path=="/api/classification/preview":result=app.preview_classification_field(body)
+                    elif path=="/api/classification/lists/import":result=app.import_classification_list(body)
                     elif path=="/api/project-mappings":result=app.save_project_mappings(body)
                     elif path=="/api/report":result=app.report_flags(body)
+                    elif path=="/api/review/manual-issue":result=app.add_manual_extraction_issue(body)
                     elif path=="/api/flag-draft":result=app.edit_flags(body,False)
                     elif path=="/api/flag-save":result=app.edit_flags(body,True)
                     elif path=="/api/report-directory":result=app.select_report_directory(body)
                     elif path=="/api/profile":result=app.profile(body)
+                    elif path=="/api/export-inspect":result=app.inspect_workbook(body)
+                    elif path=="/api/export-update":result=app.update_existing_workbook(body)
                     elif path=="/api/index-view":result=app.save_view(body)
                     elif path=="/api/backup":result=app.backup("Manual recovery snapshot")
+                    elif path=="/api/cache-rebuild":result=app.rebuild_cache()
+                    elif path=="/api/support/reports":
+                        result=ai_support.create_support_report(app,body)
+                        _append_log(app.state,{"event":"SUPPORT_REPORT_CREATED","at":utc_now(),"report_id":result["report_id"],"category":result["category"]})
+                    elif path=="/api/support/reports/status":
+                        result=ai_support.update_support_status(app,body)
+                        _append_log(app.state,{"event":"SUPPORT_REPORT_UPDATED","at":utc_now(),"report_id":result["report_id"],"status":result["status"]})
+                    elif path=="/api/support/verify-update":
+                        result=ai_support.verify_update_package(body.get("path",""))
                     elif path=="/api/restore-copy":result=app.restore_copy(body)
                     elif path=="/api/undo":result=app.undo(body)
                     elif path=="/api/reset":result=app.reset(body)

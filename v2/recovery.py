@@ -141,6 +141,27 @@ def _prune_archives(archives,keep):
     for _,path in archives[keep:]:path.unlink()
     return [str(path) for _,path in archives[:keep]]
 
+def list_verified_backups(root):
+    """Return newest-first verified backup archives without modifying anything."""
+    root=assert_workspace_paths(root); dest=root/"backups"
+    if not dest.is_dir():return {"backups":[],"skipped":[]}
+    skipped=[]
+    archives=_verified_archives(dest,skipped)
+    archives.sort(reverse=True)
+    items=[]
+    for (seq,created,_,_),path in archives:
+        manifest=verify_bundle(path)
+        items.append({
+            "file":path.name,
+            "path":str(path),
+            "sequence":seq,
+            "created_at":created,
+            "reason":manifest.get("reason",""),
+            "files":len(manifest.get("files",{})),
+            "bytes":path.stat().st_size,
+        })
+    return {"backups":items,"skipped":skipped}
+
 def restore_to_new_workspace(path,target):
     """Restore only to a new isolated folder, never overwrite active or legacy state."""
     target=Path(target).absolute()
