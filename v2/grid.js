@@ -8,10 +8,12 @@
     let filterText = "";
     let sortKey = opts.sortKey || "";
     let sortDesc = !!opts.sortDesc;
-    let checked = new Set(opts.initialChecked || []);
-    let highlighted = new Set();
-    let activeId = null;
-    let anchorIndex = -1;
+    const canCheck = r => !opts.canCheck || opts.canCheck(r);
+    const eligible = id => allRows.some((r,i) => rowId(r,i)===id && canCheck(r));
+    let checked = new Set((opts.initialChecked || []).filter(eligible));
+    let activeId = opts.initialActiveId ?? null;
+    let highlighted = new Set(activeId === null ? [] : [activeId]);
+    let anchorIndex = allRows.findIndex((r,i)=>rowId(r,i)===activeId);
     const undoStack = [];
 
     const root = document.createElement("div");
@@ -86,8 +88,9 @@
     function draw() {
       const rows = visibleRows();
       const visIds = rows.map((r, i) => rowId(r, i));
-      const allChecked = visIds.length > 0 && visIds.every(id => checked.has(id));
-      const someChecked = visIds.some(id => checked.has(id));
+      const checkableIds = rows.map((r,i)=>canCheck(r)?visIds[i]:null).filter(id=>id!==null);
+      const allChecked = checkableIds.length > 0 && checkableIds.every(id => checked.has(id));
+      const someChecked = checkableIds.some(id => checked.has(id));
 
       countLabel.textContent = `${rows.length} shown · ${checked.size} included · ${highlighted.size} selected`;
 
@@ -131,8 +134,8 @@
         master.setAttribute("aria-label", "Include all visible rows");
         master.onchange = () => {
           pushUndo();
-          if (master.checked) visIds.forEach(id => checked.add(id));
-          else visIds.forEach(id => checked.delete(id));
+          if (master.checked) checkableIds.forEach(id => checked.add(id));
+          else checkableIds.forEach(id => checked.delete(id));
           notifySelection();
           draw();
         };
@@ -150,11 +153,13 @@
         };
         if (opts.reorderable) {
           th.draggable = true;
-          th.ondragstart = ev => ev.dataTransfer?.setData("text/plain", String(colIdx));
-          th.ondragover = ev => ev.preventDefault();
+          th.ondragstart = ev => ev.dataTransfer?.setData("application/x-nmdc-column", String(colIdx));
+          th.ondragover = ev => { if(Array.from(ev.dataTransfer?.types||[]).includes("application/x-nmdc-column"))ev.preventDefault(); };
           th.ondrop = ev => {
             ev.preventDefault();
-            const from = Number(ev.dataTransfer?.getData("text/plain"));
+            const raw=ev.dataTransfer?.getData("application/x-nmdc-column");
+            if(raw==null||raw==="")return;
+            const from = Number(raw);
             if (!Number.isInteger(from) || from === colIdx || from < 0 || from >= columns.length) return;
             const [moved] = columns.splice(from, 1);
             columns.splice(colIdx, 0, moved);
@@ -170,6 +175,15 @@
         const id = rowId(row, idx);
         const tr = document.createElement("tr");
         tr.dataset.rowId = id;
+        if (typeof opts.onRowDrag === "function" && canCheck(row)) {
+          tr.draggable = true;
+          tr.ondragstart = ev => {
+            const visibleIds = new Set(visIds);
+            const group = checked.has(id) ? checked : highlighted.has(id) ? highlighted : new Set([id]);
+            opts.onRowDrag(ev, [...group].filter(k=>visibleIds.has(k)&&eligible(k)));
+          };
+          tr.ondragend = ev => { if (opts.onRowDragEnd) opts.onRowDragEnd(ev); };
+        }
         if (highlighted.has(id)) tr.classList.add("is-selected");
         if (activeId === id) tr.classList.add("is-active");
         if (opts.selectable !== false) {
@@ -178,6 +192,7 @@
           const cb = document.createElement("input");
           cb.type = "checkbox";
           cb.checked = checked.has(id);
+          cb.disabled = !canCheck(row);
           cb.setAttribute("aria-label", "Include row " + id);
           cb.onclick = ev => {
             ev.stopPropagation();
@@ -188,6 +203,7 @@
               const targetState = cb.checked;
               for (let j = lo; j <= hi; j++) {
                 const rid = visIds[j];
+                if (!canCheck(rows[j])) continue;
                 if (targetState) checked.add(rid); else checked.delete(rid);
               }
             } else {
@@ -234,7 +250,7 @@
     search.oninput = () => { filterText = search.value.trim(); draw(); };
 
     root.addEventListener("keydown", ev => {
-      if (ev.target === search) return;
+      if (ev.target === search || ["INPUT","TEXTAREA","SELECT","BUTTON"].includes(ev.target?.tagName)) return;
       const rows = visibleRows();
       const visIds = rows.map((r, i) => rowId(r, i));
       if (!visIds.length) return;
@@ -255,7 +271,7 @@
         draw();
         return;
       }
-      if (ev.key === " " && opts.selectable !== false && activeId) {
+      if (ev.key === " " && opts.selectable !== false && activeId && eligible(activeId)) {
         ev.preventDefault();
         pushUndo();
         if (checked.has(activeId)) checked.delete(activeId);
@@ -282,12 +298,13 @@
         columns.splice(to, 0, moved);
         draw();
       },
-      setChecked(ids) { pushUndo(); checked = new Set(ids); notifySelection(); draw(); },
+      setChecked(ids) { pushUndo(); checked = new Set([...ids].filter(eligible)); notifySelection(); draw(); },
       invertChecked() {
         pushUndo();
         const rows = visibleRows();
         rows.forEach((r, i) => {
           const id = rowId(r, i);
+          if (!canCheck(r)) return;
           if (checked.has(id)) checked.delete(id); else checked.add(id);
         });
         notifySelection();

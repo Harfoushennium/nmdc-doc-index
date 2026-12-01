@@ -98,6 +98,40 @@ class CustomFieldAcceptance(unittest.TestCase):
             app=App(root/"workspace")
             try:self.assertEqual(app.view("documents")[0]["Vessels"],"SAFEEN-3000 / DLB-123")
             finally:app.invalidate();app.lock.close()
+    def test_v2_derived_configuration_is_pinned_until_next_approval(self):
+        import time,xlsxwriter
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);data=root/"DATA";(data/"METHODS").mkdir(parents=True)
+            with xlsxwriter.Workbook(str(data/"METHODS"/"2701_Register.xlsx")) as book:
+                ws=book.add_worksheet("Procedures")
+                ws.write_row(0,0,["Document No.","Document Title","Revision","Event Date","Event Status"])
+                ws.write_row(1,0,["2701-PR-001","Alpha fixture","A","2026-01-01","IFC"])
+            app=App(root/"workspace")
+            def scan_approve():
+                app.start(False);deadline=time.monotonic()+45
+                while app.job["status"]=="running" and time.monotonic()<deadline:time.sleep(.05)
+                self.assertEqual(app.job["status"],"complete",app.job)
+                proposal=app.proposal();app.save_choices(proposal);app.approve({"run":proposal["run"]})
+            try:
+                app.select({"selected_path":str(data)})
+                app.save_custom_fields({"fields":[field()],"mappings":[mapping("Alpha","First")]})
+                scan_approve()
+                self.assertEqual(app.view("documents")[0]["Derived"],"First")
+                app.save_custom_fields({"fields":[field()],"mappings":[mapping("Alpha","Second")]})
+                self.assertTrue(app.settings["requires_rescan"])
+                self.assertEqual(app.view("documents")[0]["Derived"],"First")
+                self.assertEqual(app.multisheet_datasets()["index_rows"][0]["Derived"],"First")
+                first=app.approved()["run_id"]
+                scan_approve()
+                second=app.approved()["run_id"]
+                self.assertEqual(app.view("documents")[0]["Derived"],"Second")
+                self.assertEqual(app.multisheet_datasets()["index_rows"][0]["Derived"],"Second")
+                comparison=app.compare_snapshots(first,second)
+                self.assertEqual(comparison["configuration"]["custom_fields"]["status"],"CHANGED")
+                self.assertEqual(comparison["configuration"]["classification_studio"]["status"],"UNCHANGED")
+                app.save_custom_fields({"fields":[field()],"mappings":[mapping("Alpha","Third")]})
+                self.assertEqual(app.compare_snapshots(first,second)["configuration"],comparison["configuration"])
+            finally:app.invalidate();app.lock.close()
     def test_classification_save_reject_and_restore(self):
         import copy
         with tempfile.TemporaryDirectory() as d:

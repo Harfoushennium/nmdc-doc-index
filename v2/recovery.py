@@ -4,7 +4,7 @@ import hashlib, json, math, os, shutil, threading, time, uuid, zlib
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED, BadZipFile
 
-AREAS=("state/approved","state/staging","state/cache","state/logs","state/user_flags","state/custom-fields.json","state/derived/custom-fields.json","config","config-history","settings.json","custom-fields.json","derived/custom-fields.json","migration-evidence","migration-manifest.json")
+AREAS=("state/approved","state/staging","state/cache","state/logs","state/user_flags","state/support","state/custom-fields.json","state/derived/custom-fields.json","config","config-history","settings.json","custom-fields.json","derived/custom-fields.json","migration-evidence","migration-manifest.json")
 MAX_FILES=100_000
 MAX_FILE_BYTES=512*1024**2
 MAX_TOTAL_BYTES=2*1024**3
@@ -259,3 +259,58 @@ def _write_pointer(path,payload):
             json.dump(payload,stream,sort_keys=True);stream.write("\n");stream.flush();os.fsync(stream.fileno())
         os.replace(temp,path)
     finally:temp.unlink(missing_ok=True)
+
+
+def restore_approved_version(root,run_id,confirmation):
+    """Publish a new immutable snapshot of a selected approved version.
+
+    The selected snapshot's manifest and pinned derived configuration are
+    retained. Live rules/source preferences remain draft inputs; a subsequent
+    scan is mandatory. No source or delivered workbook is overwritten.
+    """
+    import re
+    from nmdc_profiler.update_engine import _read_json,_read_jsonl
+    if confirmation!="RESTORE":raise ValueError("Type RESTORE to confirm selected snapshot recovery.")
+    if not re.fullmatch(r"[A-Za-z0-9_-]+",str(run_id)):raise ValueError("Invalid snapshot ID")
+    root=assert_workspace_paths(root);state=root/"state";versions=state/"approved"/"versions"
+    _assert_no_reparse_tree(versions)
+    current_path=state/"approved"/"current.json"
+    if _is_reparse(current_path):raise ValueError("Unsafe approved pointer")
+    current=_read_json(current_path,{})
+    source=versions/run_id
+    if not source.is_dir() or not current.get("run_id"):raise ValueError("Approved snapshot unavailable")
+    approval=_read_json(source/"approval.json",{})
+    manifest=_read_json(source/"manifest.json",{})
+    if approval.get("run_id")!=run_id or approval.get("decision")!="APPROVED" or manifest.get("run_id")!=run_id:
+        raise ValueError("Snapshot identity or approval invalid")
+    for name in ("records.jsonl","cache_index.json","manifest.json"):
+        if not (source/name).is_file():raise ValueError("Snapshot incomplete: "+name)
+    rows=_read_jsonl(source/"records.jsonl")
+    keys=[r.get("Event_Key") for r in rows]
+    if not all(keys) or len(set(keys))!=len(keys):raise ValueError("Snapshot event identity invalid")
+    if (source/"classification_studio.json").is_file():
+        from v2.classification_studio import load_studio
+        load_studio(source)
+    backup=create_bundle(root,"Before selected snapshot recovery")
+    new_id="RECOVERY-"+time.strftime("%Y%m%d-%H%M%S",time.gmtime())+"-"+uuid.uuid4().hex[:8]
+    temp=versions/("."+new_id+".tmp");target=versions/new_id
+    try:
+        shutil.copytree(source,temp)
+        for f in source.rglob("*"):
+            if f.is_file() and digest(f)!=digest(temp/f.relative_to(source)):raise ValueError("Snapshot copy hash mismatch")
+        restored_manifest=dict(manifest,run_id=new_id,recovered_from=run_id)
+        restored_approval=dict(approval,run_id=new_id,decision="APPROVED",approved_at=time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime()),mode="RECOVERY",previous_approved_run_id=current["run_id"],recovered_from=run_id)
+        _write_pointer(temp/"manifest.json",restored_manifest)
+        _write_pointer(temp/"approval.json",restored_approval)
+        # Discard stale derived cache references: an incremental run will rebuild
+        # from verified sources rather than reuse a cache for another baseline.
+        _write_pointer(temp/"cache_index.json",{})
+        temp.rename(target)
+        _write_pointer(current_path,{"run_id":new_id,"version_path":"versions/"+new_id})
+        try:
+            _append_recovery_history(state,{"event":"APPROVED",**restored_approval,"backup_path":backup["path"],"note":"Selected snapshot recovered as new approved version; live configuration remains draft."})
+        except OSError:
+            _write_pointer(current_path,current);raise
+    finally:
+        if temp.exists():shutil.rmtree(temp)
+    return {"decision":"RESTORED_AS_NEW_VERSION","run_id":new_id,"recovered_from":run_id,"events":len(rows),"backup":backup["path"],"requires_rescan":True}

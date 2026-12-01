@@ -79,5 +79,19 @@ footer,.muted{color:#657789;font-size:12px;margin-top:14px}
 .step.current{background:#1c64b0;color:#fff;border-color:#1c64b0;font-weight:600}
 .step.completed{background:#e6f4f1;color:#0a5449;border-color:#0d7061}
 .modal-overlay{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;z-index:100;padding:16px}
-.modal-box{max-width:520px;width:100%;display:grid;gap:8px}
+.modal-box{max-width:640px;width:100%;max-height:calc(100vh - 40px);overflow:auto;display:grid;gap:8px;min-width:0;box-sizing:border-box}
+.modal-box pre{max-height:220px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;min-width:0;font-size:12px}
 @media(max-width:740px){body,body.sidebar-collapsed{display:block}aside{position:static;height:auto;padding:12px}nav{display:flex;flex-wrap:wrap;margin:8px 0}main{padding:12px}}
+
+/* Controlled rebuild: R04 workflow selector only; visual reference match pending. */
+.mode-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.workflow-choice{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:5px;min-height:84px;text-align:left;padding:14px 16px;white-space:normal;border:1px solid #b8c6d5;border-radius:8px;background:#fff}
+.workflow-choice-title{font-size:16px;font-weight:650}
+.workflow-choice-description{font-size:12px;line-height:1.4;color:#657789}
+.workflow-choice.active{border:2px solid #0d7061;background:#eef8f5;padding:13px 15px}
+.workflow-choice:focus-visible{outline:2px solid #1c64b0;outline-offset:3px}
+.dark .workflow-choice.active{background:#1c4741;border-color:#6ca89c}
+.dark .workflow-choice-description{color:#b8cad9}
+.compact .workflow-choice{padding:10px 12px;min-height:72px}
+.compact .workflow-choice.active{padding:9px 11px}
+@media(max-width:620px){.mode-row{grid-template-columns:1fr}}

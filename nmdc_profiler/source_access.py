@@ -127,7 +127,7 @@ def install_resilient_source_access() -> None:
     def resilient_sha256_file(path: Path, chunk_size: int = 1024 * 1024) -> str:
         return _retry_access(lambda: original_sha256_file(path, chunk_size))
 
-    def resilient_scan_sources(data_dir: Path) -> Tuple[List[Dict[str, Any]], List[Dict[str, str]]]:
+    def resilient_scan_sources(data_dir: Path, *, additional_roots=None) -> Tuple[List[Dict[str, Any]], List[Dict[str, str]]]:
         data_dir = Path(data_dir)
         entries: List[Dict[str, Any]] = []
         flags: List[Dict[str, str]] = []
@@ -144,8 +144,12 @@ def install_resilient_source_access() -> None:
             ),
             key=lambda path: path.relative_to(data_dir).as_posix().casefold(),
         )
-        for path in files:
-            rel = path.relative_to(data_dir).as_posix()
+        if additional_roots is not None:
+            from .source_scope import inventory
+            sources = inventory(data_dir, additional_roots)
+        else:
+            sources = [(p.relative_to(data_dir).as_posix(), p) for p in files]
+        for rel, path in sources:
             entry: Dict[str, Any] = {
                 "relative_path": rel,
                 "size": 0,

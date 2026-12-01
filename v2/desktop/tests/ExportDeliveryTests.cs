@@ -48,6 +48,8 @@ namespace NMDC.Desktop
                     File.WriteAllText(d.TemporaryPath, "replacement"); d.Commit(protectedRoots);
                 }
                 Check(File.ReadAllText(target) == "replacement", "Atomic overwrite failed");
+                string[] backups=Directory.GetFiles(root,"*.before-*.xlsx");
+                Check(backups.Length==1 && File.ReadAllText(backups[0])=="complete","Verified prior export backup missing");
                 using (var d = new ExportDelivery(target, protectedRoots))
                 {
                     File.WriteAllText(d.TemporaryPath, "cannot publish");
