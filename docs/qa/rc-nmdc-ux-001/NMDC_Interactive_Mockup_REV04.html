@@ -233,18 +233,31 @@ tbody tr:last-child td{border-bottom:none}
 .settings-layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:16px;align-items:start}
 .chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--bg-hover);border:1px solid var(--border);font-size:12px}
 
-.toast-wrap{position:fixed;top:68px;right:24px;z-index:95;display:flex;flex-direction:column;gap:8px;pointer-events:none}
-.toast{background:var(--bg-elev);border:1px solid var(--accent);color:var(--ink);padding:10px 15px;border-radius:10px;box-shadow:var(--shadow);font-size:13px;font-weight:500;pointer-events:auto}
+.toast-wrap{position:fixed;bottom:68px;left:calc(var(--sidebar-w,224px) + 18px);z-index:95;display:flex;flex-direction:column;gap:6px;pointer-events:none}
+.app.collapsed ~ .toast-wrap{left:86px}
+.toast{background:rgba(36,36,40,.95);backdrop-filter:blur(16px);border:1px solid var(--border-strong);border-left:3px solid var(--accent);color:var(--ink);padding:9px 14px;border-radius:10px;box-shadow:var(--shadow);font-size:12.5px;font-weight:500;pointer-events:auto;max-width:360px}
+[data-theme="light"] .toast{background:rgba(255,255,255,.96)}
 
-details.adv{border:1px solid var(--border);border-radius:10px;background:var(--bg-elev);padding:12px 15px}
+/* UI/UX Pro Max: unified Lucide-style SVG icons, WCAG 2.2 focus ring, unobscured scroll padding & reduced motion */
+.ico{display:inline-block;vertical-align:-2px;flex-shrink:0;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.hero-icon .ico{width:20px;height:20px;vertical-align:0}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible,[tabindex]:focus-visible{
+  outline:2px solid var(--accent);outline-offset:2px
+}
+.workspace{scroll-padding-top:64px;scroll-padding-bottom:76px}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important}
+}
+
+details.adv{border:1px solid var(--border);border-radius:11px;background:var(--bg-elev);padding:11px 14px;box-shadow:var(--shadow-sm)}
 details.adv summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--ink-soft);list-style:none;display:flex;align-items:center;justify-content:space-between}
-details.adv[open] summary{margin-bottom:12px;color:var(--ink)}
+details.adv[open] summary{margin-bottom:10px;color:var(--ink)}
 
 @media(max-width:900px){
   .app{grid-template-columns:68px minmax(0,1fr)}
   .brand-text,.nav-label,.nav-meta,.section-lbl{display:none}
   .grid-2,.grid-3,.grid-4,.studio-layout,.settings-layout{grid-template-columns:1fr}
-  .workspace{padding:16px 16px 96px}
+  .workspace{padding:14px 14px 72px}
 }
 </style>
 </head>
@@ -265,9 +278,9 @@ details.adv[open] summary{margin-bottom:12px;color:var(--ink)}
     </div>
 
     <div class="sidebar-bottom">
-      <button class="nav-btn" data-nav="History" onclick="go('History')"><span>🕘</span><span class="nav-label">History</span></button>
-      <button class="nav-btn" data-nav="Settings" onclick="go('Settings')"><span>⚙️</span><span class="nav-label">Settings</span></button>
-      <button class="nav-btn" onclick="toggleSidebar()" title="Expand or collapse sidebar"><span id="collapse-ico">«</span><span class="nav-label">Compact menu</span></button>
+      <button class="nav-btn" data-nav="History" onclick="go('History')"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg><span class="nav-label">History</span></button>
+      <button class="nav-btn" data-nav="Settings" onclick="go('Settings')"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg><span class="nav-label">Settings</span></button>
+      <button class="nav-btn" onclick="toggleSidebar()" title="Expand or collapse sidebar" aria-label="Toggle compact sidebar"><span id="collapse-ico">«</span><span class="nav-label">Compact menu</span></button>
     </div>
     <div class="sidebar-resizer" id="sidebar-resizer" title="Drag to resize sidebar · Double-click to reset"></div>
   </aside>
@@ -279,10 +292,10 @@ details.adv[open] summary{margin-bottom:12px;color:var(--ink)}
         <span class="topbar-sub" id="top-sub">Choose how to update your document index</span>
       </div>
       <div class="topbar-right">
-        <button class="sm" onclick="openQuickSearch()">🔍 Quick Jump <span class="kbd">Ctrl+K</span></button>
-        <span class="demo-pill">REV04.3 · Apple Palette</span>
-        <button class="sm" onclick="toggleTheme()" id="theme-btn">☀️ Light</button>
-        <button class="sm" onclick="openHelpModal()">💬 Need Help?</button>
+        <button class="sm" onclick="openQuickSearch()"><svg class="ico" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> Quick Jump <span class="kbd">Ctrl+K</span></button>
+        <span class="demo-pill">REV04.5 · UI/UX Pro Max</span>
+        <button class="sm" onclick="toggleTheme()" id="theme-btn" aria-label="Switch color theme"><svg class="ico" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg> Light</button>
+        <button class="sm" onclick="openHelpModal()"><svg class="ico" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> Need Help?</button>
       </div>
     </header>
 
@@ -423,18 +436,57 @@ const state = {
 };
 
 /* ===================== HELPERS ===================== */
+const SVG_PATHS = {
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>',
+  moon: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
+  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+  refresh: '<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',
+  sparkles: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 3v4M17 5h4"/>',
+  chart: '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>',
+  alert: '<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
+  checkSq: '<polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
+  square: '<rect x="3" y="3" width="18" height="18" rx="2"/>',
+  invert: '<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
+  undo: '<polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>',
+  redo: '<polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/>',
+  play: '<polygon points="5 3 19 12 5 21 5 3"/>',
+  folder: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>',
+  search: '<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
+  file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>',
+  books: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>',
+  checkCircle: '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
+  clipboard: '<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/>',
+  layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
+  list: '<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>',
+  copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  gauge: '<path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
+  palette: '<circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.7-.7 1.7-1.5 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.8.7-1.5 1.5-1.5H16c3.3 0 6-2.7 6-6 0-5-4.5-8.8-10-8.8z"/>',
+  help: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  pkg: '<path d="M16.5 9.4l-9-5.19"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/>',
+  wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+  heart: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>',
+  lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  pause: '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>'
+};
+function svgIcon(name, size = 14) {
+  return `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">${SVG_PATHS[name] || ""}</svg>`;
+}
 function toast(msg) {
   const host = document.getElementById("toasts");
+  host.innerHTML = "";
   const t = document.createElement("div");
   t.className = "toast";
   t.textContent = msg;
   host.appendChild(t);
-  setTimeout(() => { t.style.opacity = "0"; t.style.transition = "opacity .25s"; setTimeout(() => t.remove(), 260); }, 2800);
+  setTimeout(() => { t.style.opacity = "0"; t.style.transition = "opacity .25s"; setTimeout(() => t.remove(), 260); }, 2600);
 }
 function toggleTheme() {
   state.theme = state.theme === "dark" ? "light" : "dark";
   document.documentElement.setAttribute("data-theme", state.theme);
-  document.getElementById("theme-btn").textContent = state.theme === "dark" ? "☀️ Light" : "🌙 Dark";
+  document.getElementById("theme-btn").innerHTML = state.theme === "dark" ? `${svgIcon("sun")} Light` : `${svgIcon("moon")} Dark`;
   if (state.page === "Settings") render();
 }
 function toggleSidebar() {
@@ -589,18 +641,18 @@ function renderStart() {
   return `
     ${state.showSafetyTip ? `
       <div class="banner blue">
-        <div>🛡️ <strong>Safe by design:</strong> Your original Excel files in DATA are strictly read-only. Nothing changes in your approved index until you explicitly approve it in Step 4.</div>
+        <div>${svgIcon("shield", 15)} <strong>Safe by design:</strong> Your original Excel files in DATA are strictly read-only. Nothing changes in your approved index until you explicitly approve it in Step 4.</div>
         <button class="ghost sm" onclick="state.showSafetyTip=false;render()">Dismiss</button>
       </div>` : ""}
 
     <div class="grid-2">
       <button class="hero-card ${state.mode === "update" ? "selected" : ""}" onclick="setMode('update')">
-        <div class="hero-top"><div class="hero-icon">🔄</div><span class="badge ${state.mode === "update" ? "blue" : "grey"}">${state.mode === "update" ? "Selected · Recommended" : "Choose"}</span></div>
+        <div class="hero-top"><div class="hero-icon">${svgIcon("refresh", 20)}</div><span class="badge ${state.mode === "update" ? "blue" : "grey"}">${state.mode === "update" ? "Selected · Recommended" : "Choose"}</span></div>
         <div class="hero-title">Update My Existing Index</div>
         <div class="hero-desc">Continue from your approved index (${state.approvedSnapshot}) and scan only new or changed registers.</div>
       </button>
       <button class="hero-card ${state.mode === "new" ? "selected" : ""}" onclick="setMode('new')">
-        <div class="hero-top"><div class="hero-icon">✨</div><span class="badge ${state.mode === "new" ? "blue" : "grey"}">${state.mode === "new" ? "Selected" : "Choose"}</span></div>
+        <div class="hero-top"><div class="hero-icon">${svgIcon("sparkles", 20)}</div><span class="badge ${state.mode === "new" ? "blue" : "grey"}">${state.mode === "new" ? "Selected" : "Choose"}</span></div>
         <div class="hero-title">Start a Fresh Search</div>
         <div class="hero-desc">Build a fresh proposal from selected folders. Your current approved index stays untouched.</div>
       </button>
@@ -610,19 +662,19 @@ function renderStart() {
       <div class="card-head">
         <div><h3>Your Source Folders</h3><p class="card-sub">Removing a folder here never deletes files on disk or approved records.</p></div>
         <div class="toolbar-group">
-          ${state.folderUndo ? `<button class="sm" onclick="undoFolder()">↩ Undo</button>` : ""}
+          ${state.folderUndo ? `<button class="sm" onclick="undoFolder()">${svgIcon("undo")} Undo</button>` : ""}
           <button class="primary sm" onclick="addDemoFolder()">+ Add Folder…</button>
         </div>
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th style="width:42px"><input id="hdr-folders-chk" type="checkbox" title="Select or deselect all folders" onchange="toggleAllFolders(this.checked)"></th><th>Folder</th><th>Main Group</th><th style="width:64px"></th></tr></thead>
+          <thead><tr><th style="width:42px"><input id="hdr-folders-chk" type="checkbox" title="Select or deselect all folders" aria-label="Select all folders" onchange="toggleAllFolders(this.checked)"></th><th>Folder</th><th>Main Group</th><th style="width:64px"></th></tr></thead>
           <tbody>
             ${state.folders.map(f => `<tr>
-              <td><input type="checkbox" ${f.included ? "checked" : ""} onchange="toggleFolder('${f.id}')"></td>
+              <td><input type="checkbox" ${f.included ? "checked" : ""} aria-label="Include ${f.name}" onchange="toggleFolder('${f.id}')"></td>
               <td title="${f.path}"><div class="name-cell">${folderIconSvg()}<div class="name-text"><strong>${f.name}</strong><span class="sub-cell">${f.path}</span></div></div></td>
               <td><span class="badge ${f.group === "METHODS" ? "blue" : "grey"}">${f.group}</span></td>
-              <td><button class="ghost sm" title="Remove" onclick="removeFolder('${f.id}')">✕</button></td>
+              <td><button class="ghost sm" title="Remove" aria-label="Remove ${f.name}" onclick="removeFolder('${f.id}')">✕</button></td>
             </tr>`).join("")}
           </tbody>
         </table>
@@ -640,7 +692,7 @@ function renderStart() {
     </div>
 
     <details class="adv" ${state.showPortfolio ? "open" : ""} ontoggle="state.showPortfolio=this.open">
-      <summary><span>📊 Project Portfolio &amp; Approved vs. Proposed Breakdown</span><span class="badge grey">Optional detail</span></summary>
+      <summary><span>${svgIcon("chart", 15)} Project Portfolio &amp; Approved vs. Proposed Breakdown</span><span class="badge grey">Optional detail</span></summary>
       <div class="toolbar" style="margin-bottom:10px">
         <div class="seg">
           <button class="${state.portfolioTab === "approved" ? "active" : ""}" onclick="state.portfolioTab='approved';render()">Approved (3)</button>
@@ -703,32 +755,32 @@ function renderFiles() {
   const groupOpts = ["METHODS","TECH"];
 
   return `
-    ${ur > 0 ? `<div class="banner amber"><div><strong>⚠️ ${ur} file could not be read automatically</strong> — <em>3291 Restricted Register.xlsx</em> is password-protected.</div><button class="sm" onclick="inspectFile('r6')">View Details</button></div>` : ""}
+    ${ur > 0 ? `<div class="banner amber"><div>${svgIcon("alert", 15)} <strong>${ur} file could not be read automatically</strong> — <em>3291 Restricted Register.xlsx</em> is password-protected.</div><button class="sm" onclick="inspectFile('r6')">View Details</button></div>` : ""}
 
     <div class="card">
       <!-- Top Action Bar -->
       <div class="toolbar" style="margin-bottom:8px">
         <div class="toolbar-group">
-          <button class="sm" onclick="toggleVisibleFiles(true)">☑ Select matching (${list.length})</button>
-          <button class="sm" onclick="toggleVisibleFiles(false)">☐ Deselect matching</button>
-          <button class="sm" onclick="invertFiles()">⇄ Invert</button>
-          <button class="sm" ${!state.fileUndoStack.length ? "disabled" : ""} onclick="undoFiles()">↩ Undo</button>
-          <button class="sm" ${!state.fileRedoStack.length ? "disabled" : ""} onclick="redoFiles()">↪ Redo</button>
+          <button class="sm" onclick="toggleVisibleFiles(true)">${svgIcon("checkSq")} Select matching (${list.length})</button>
+          <button class="sm" onclick="toggleVisibleFiles(false)">${svgIcon("square")} Deselect matching</button>
+          <button class="sm" onclick="invertFiles()">${svgIcon("invert")} Invert</button>
+          <button class="sm" ${!state.fileUndoStack.length ? "disabled" : ""} onclick="undoFiles()">${svgIcon("undo")} Undo</button>
+          <button class="sm" ${!state.fileRedoStack.length ? "disabled" : ""} onclick="redoFiles()">${svgIcon("redo")} Redo</button>
         </div>
         <div class="toolbar-group">
           <span class="badge green">${incFiltered} / ${list.length} included</span>
-          <button class="primary sm" onclick="toast('Scan complete: 4 registers read, 1 unchanged reused, 1 password-protected flagged.')">▶ Scan Selected</button>
+          <button class="primary sm" onclick="toast('Scan complete: 4 registers read, 1 unchanged reused, 1 password-protected flagged.')">${svgIcon("play")} Scan Selected</button>
         </div>
       </div>
 
       <!-- Second Row: Recessed Search & Vertical Multi-Select Popover Filter Bar -->
       <div class="filter-bar">
         <div class="toolbar-group" style="flex:1;min-width:220px">
-          <input type="search" style="max-width:280px" placeholder="Search registers…" value="${state.fileSearch}" oninput="state.fileSearch=this.value;renderFilesTableOnly()">
+          <input type="search" style="max-width:280px" placeholder="Search registers…" aria-label="Search registers" value="${state.fileSearch}" oninput="state.fileSearch=this.value;renderFilesTableOnly()">
         </div>
         <div class="toolbar-group">
           <div class="popover-wrap">
-            <button class="sm" onclick="toggleMenu('pop-search-in')">Search in · ${state.fileSearchIn.size} ▾</button>
+            <button class="sm" aria-haspopup="true" aria-expanded="false" onclick="toggleMenu('pop-search-in',this)">Search in · ${state.fileSearchIn.size} ▾</button>
             <div class="popover" id="pop-search-in">
               <strong style="font-size:12px;padding:2px 6px;color:var(--muted)">Search inside columns</strong>
               ${searchOpts.map(([k, lbl]) => `<label class="check-opt"><input type="checkbox" ${state.fileSearchIn.has(k)?"checked":""} onchange="toggleSetItem(state.fileSearchIn,'${k}')"> ${lbl}</label>`).join("")}
@@ -736,7 +788,7 @@ function renderFiles() {
           </div>
 
           <div class="popover-wrap">
-            <button class="sm" onclick="toggleMenu('pop-status')">Status${state.fileStatusSet.size ? ` · ${state.fileStatusSet.size}` : " · All"} ▾</button>
+            <button class="sm" aria-haspopup="true" aria-expanded="false" onclick="toggleMenu('pop-status',this)">Status${state.fileStatusSet.size ? ` · ${state.fileStatusSet.size}` : " · All"} ▾</button>
             <div class="popover" id="pop-status">
               <strong style="font-size:12px;padding:2px 6px;color:var(--muted)">Filter by status</strong>
               ${statusOpts.map(s => `<label class="check-opt"><input type="checkbox" ${state.fileStatusSet.has(s)?"checked":""} onchange="toggleSetItem(state.fileStatusSet,'${s}')"> ${s}</label>`).join("")}
@@ -744,20 +796,20 @@ function renderFiles() {
           </div>
 
           <div class="popover-wrap">
-            <button class="sm" onclick="toggleMenu('pop-group')">Group${state.fileGroupSet.size ? ` · ${state.fileGroupSet.size}` : " · All"} ▾</button>
+            <button class="sm" aria-haspopup="true" aria-expanded="false" onclick="toggleMenu('pop-group',this)">Group${state.fileGroupSet.size ? ` · ${state.fileGroupSet.size}` : " · All"} ▾</button>
             <div class="popover" id="pop-group">
               <strong style="font-size:12px;padding:2px 6px;color:var(--muted)">Filter by main group</strong>
               ${groupOpts.map(g => `<label class="check-opt"><input type="checkbox" ${state.fileGroupSet.has(g)?"checked":""} onchange="toggleSetItem(state.fileGroupSet,'${g}')"> ${g}</label>`).join("")}
             </div>
           </div>
 
-          <button class="ghost sm" onclick="go('Start')">📁 Folders</button>
+          <button class="ghost sm" onclick="go('Start')">${svgIcon("folder")} Folders</button>
         </div>
       </div>
 
       ${chips.length ? `
         <div class="chip-bar">
-          ${chips.map(c => `<span class="filter-chip">${c.lbl} <button onclick="${c.act}" title="Remove filter">✕</button></span>`).join("")}
+          ${chips.map(c => `<span class="filter-chip">${c.lbl} <button onclick="${c.act}" title="Remove filter" aria-label="Remove filter">✕</button></span>`).join("")}
           <button class="ghost sm" onclick="state.fileSearch='';state.fileStatusSet.clear();state.fileGroupSet.clear();render()">Clear all</button>
         </div>` : ""}
 
@@ -779,7 +831,7 @@ function buildFilesTableHtml(list) {
   const statusBadge = s => s === "Changed" || s === "New" ? "green" : s === "Unreadable" ? "red" : s === "Superseded" ? "amber" : "grey";
   return `<table>
     <thead><tr>
-      <th style="width:42px"><input id="hdr-files-chk" type="checkbox" title="Select or deselect all filtered files" onchange="toggleVisibleFiles(this.checked)"></th>
+      <th style="width:42px"><input id="hdr-files-chk" type="checkbox" title="Select or deselect all filtered files" aria-label="Select all filtered files" onchange="toggleVisibleFiles(this.checked)"></th>
       <th onclick="sortFiles('name')">File Name ↕</th>
       <th onclick="sortFiles('project')">Project ↕</th>
       <th onclick="sortFiles('group')">Group ↕</th>
@@ -790,7 +842,7 @@ function buildFilesTableHtml(list) {
     <tbody>
       ${list.map((f, idx) => `
         <tr class="${state.fileHighlighted.has(f.id) ? "highlighted" : ""}" onclick="handleFileRowClick(event,'${f.id}',${idx})" oncontextmenu="openFileCtx(event,'${f.id}')">
-          <td onclick="event.stopPropagation()"><input type="checkbox" ${f.included ? "checked" : ""} onchange="toggleFile('${f.id}')"></td>
+          <td onclick="event.stopPropagation()"><input type="checkbox" ${f.included ? "checked" : ""} aria-label="Include ${f.name}" onchange="toggleFile('${f.id}')"></td>
           <td title="${f.name} — ${f.projectName}"><div class="name-cell">${fileIconSvg(f.status)}<div class="name-text"><strong>${f.name}</strong><span class="sub-cell">${f.projectName}</span></div></div></td>
           <td>${f.project}</td>
           <td><span class="badge ${f.group === "METHODS" ? "blue" : "grey"}">${f.group}</span></td>
@@ -823,10 +875,10 @@ function openFileCtx(ev, id) {
   if (!f) return;
   const menu = document.getElementById("ctx-menu");
   menu.innerHTML = `
-    <button onclick="inspectFile('${id}');closeCtx()">🔍 Inspect details &amp; coverage</button>
-    <button onclick="toggleFile('${id}');closeCtx()">${f.included ? "☐ Exclude from this run" : "☑ Include in this run"}</button>
-    <button onclick="toast('Demo: opens original Excel file read-only.');closeCtx()">📄 Open original file</button>
-    <button onclick="toast('Demo: opens containing folder.');closeCtx()">📁 Open folder</button>
+    <button onclick="inspectFile('${id}');closeCtx()">${svgIcon("search")} Inspect details &amp; coverage</button>
+    <button onclick="toggleFile('${id}');closeCtx()">${f.included ? `${svgIcon("square")} Exclude from this run` : `${svgIcon("checkSq")} Include in this run`}</button>
+    <button onclick="toast('Demo: opens original Excel file read-only.');closeCtx()">${svgIcon("file")} Open original file</button>
+    <button onclick="toast('Demo: opens containing folder.');closeCtx()">${svgIcon("folder")} Open folder</button>
   `;
   menu.style.left = Math.min(ev.clientX, window.innerWidth - 220) + "px";
   menu.style.top = Math.min(ev.clientY, window.innerHeight - 165) + "px";
@@ -854,8 +906,8 @@ function inspectFile(id) {
       <div class="k">Coverage</div><div>${f.issues ? `<span class="badge red">Unknown · ${f.issues} issue</span>` : `<span class="badge green">Verified · 0 issues</span>`}</div>
     </div>
     <div class="toolbar-group" style="margin-top:8px">
-      <button class="sm" onclick="toast('Demo: opens original file read-only.')">📄 Open Original</button>
-      <button class="sm" onclick="toast('Demo: opens folder in File Explorer.')">📁 Open Folder</button>
+      <button class="sm" onclick="toast('Demo: opens original file read-only.')">${svgIcon("file")} Open Original</button>
+      <button class="sm" onclick="toast('Demo: opens folder in File Explorer.')">${svgIcon("folder")} Open Folder</button>
     </div>
   `, `<button onclick="toggleFile('${f.id}');closeDrawer()">${f.included ? "Exclude from Run" : "Include in Run"}</button><button class="primary" onclick="closeDrawer()">Done</button>`);
 }
@@ -873,11 +925,11 @@ function renderOrganize() {
   let mainPanel = "";
   if (state.classView === "fix" || state.classView === "docs") {
     mainPanel = `
-      ${state.classView === "fix" && pv === 0 ? `<div class="banner green"><div><strong>🎉 Everything is organized!</strong> All documents have a vessel or an approved blank decision.</div><button class="sm" onclick="resetMissingDemo()">Reset 2 Sample Blanks</button></div>` : ""}
+      ${state.classView === "fix" && pv === 0 ? `<div class="banner green"><div>${svgIcon("checkCircle", 15)} <strong>Everything is organized!</strong> All documents have a vessel or an approved blank decision.</div><button class="sm" onclick="resetMissingDemo()">Reset 2 Sample Blanks</button></div>` : ""}
       ${state.classMapFilter && state.classView === "docs" ? `<div class="banner blue"><div>Filtered by visual selection: <strong>${state.classMapFilter}</strong></div><button class="sm" onclick="state.classMapFilter='';render()">Clear Filter</button></div>` : ""}
       <div class="table-wrap"><table>
         <thead><tr>
-          <th style="width:42px"><input type="checkbox" ${shownDocs.length && shownDocs.every(d => state.classSelectedDocs.has(d.id)) ? "checked" : ""} onchange="toggleAllClassDocs(this.checked)"></th>
+          <th style="width:42px"><input type="checkbox" aria-label="Select all documents" ${shownDocs.length && shownDocs.every(d => state.classSelectedDocs.has(d.id)) ? "checked" : ""} onchange="toggleAllClassDocs(this.checked)"></th>
           <th>Project</th><th>Document No.</th><th>Title</th><th>${field.name}</th><th>Status</th>
         </tr></thead>
         <tbody>
@@ -887,7 +939,7 @@ function renderOrganize() {
               ? (d.vesselState === "found" ? `<span class="badge green">Found</span>` : d.vesselState === "valid_blank" ? `<span class="badge blue">Blank OK</span>` : `<span class="badge amber">Needs Review</span>`)
               : `<span class="badge green">Populated</span>`;
             return `<tr class="${state.classSelectedDocs.has(d.id) ? "highlighted" : ""}" onclick="toggleClassDoc('${d.id}')">
-              <td onclick="event.stopPropagation()"><input type="checkbox" ${state.classSelectedDocs.has(d.id) ? "checked" : ""} onchange="toggleClassDoc('${d.id}')"></td>
+              <td onclick="event.stopPropagation()"><input type="checkbox" ${state.classSelectedDocs.has(d.id) ? "checked" : ""} aria-label="Select ${d.docNo}" onchange="toggleClassDoc('${d.id}')"></td>
               <td>${d.project}</td><td><strong>${d.docNo}</strong></td><td>${d.title}</td><td><strong>${val}</strong></td><td>${badge}</td>
             </tr>`;
           }).join("")}
@@ -947,7 +999,7 @@ function renderOrganize() {
           }).join("")}
         </div>
         <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
-          <button class="sm" style="width:100%;justify-content:center" onclick="openSearchListModal()">📚 Search Lists (Vessels)</button>
+          <button class="sm" style="width:100%;justify-content:center" onclick="openSearchListModal()">${svgIcon("books")} Search Lists (Vessels)</button>
         </div>
       </div>
 
@@ -958,12 +1010,12 @@ function renderOrganize() {
             <p class="card-sub">Showing ${scopedDocs.length} documents · ${field.id === "vessel" ? `${scopedDocs.length - pv} resolved, ${pv} to review` : "100% resolved"}</p>
           </div>
           <div class="toolbar-group">
-            <select style="width:auto" onchange="state.classScope=this.value;render()">
+            <select style="width:auto" aria-label="Filter by project" onchange="state.classScope=this.value;render()">
               <option value="all" ${state.classScope==="all"?"selected":""}>All Projects</option>
               <option value="3291" ${state.classScope==="3291"?"selected":""}>Project 3291</option>
               <option value="2745" ${state.classScope==="2745"?"selected":""}>Project 2745</option>
             </select>
-            <button class="sm" onclick="openWizard(3)">⚙️ Edit Rules</button>
+            <button class="sm" onclick="openWizard(3)">${svgIcon("settings")} Edit Rules</button>
           </div>
         </div>
 
@@ -974,7 +1026,7 @@ function renderOrganize() {
             <button class="${state.classView === "map" ? "active" : ""}" onclick="state.classView='map';render()">Visual Map &amp; Tree</button>
             <button class="${state.classView === "excel" ? "active" : ""}" onclick="state.classView='excel';render()">Excel Preview</button>
           </div>
-          ${state.classUndo ? `<button class="sm" onclick="undoClass()">↩ Undo</button>` : ""}
+          ${state.classUndo ? `<button class="sm" onclick="undoClass()">${svgIcon("undo")} Undo</button>` : ""}
         </div>
 
         ${mainPanel}
@@ -1108,7 +1160,7 @@ function openSearchListModal() {
     <div class="card-sub">Matches official names &amp; aliases into one clean semicolon-separated cell (no duplicate document rows).</div>
     <div class="table-wrap"><table><thead><tr><th>Official Name</th><th>Aliases / Variations</th></tr></thead>
     <tbody>${sl.entries.map(e => `<tr><td><strong>${e.official}</strong></td><td>${e.aliases}</td></tr>`).join("")}</tbody></table></div>
-    <button class="sm" onclick="toast('Demo: imports list from CSV or XLSX with collision check.')">📥 Import CSV / Excel List</button>
+    <button class="sm" onclick="toast('Demo: imports list from CSV or XLSX with collision check.')">${svgIcon("download")} Import CSV / Excel List</button>
   `, `<button class="primary" onclick="closeModal()">Done</button>`);
 }
 
@@ -1140,14 +1192,14 @@ function renderReview() {
     ${state.reviewTab === "decisions" ? `
       <div class="card">
         <div class="toolbar" style="margin-bottom:14px">
-          <select style="width:auto" onchange="state.reviewFilter=this.value;render()">
+          <select style="width:auto" aria-label="Filter review decisions" onchange="state.reviewFilter=this.value;render()">
             <option value="all" ${state.reviewFilter==="all"?"selected":""}>Show all registers</option>
             <option value="Accepted" ${state.reviewFilter==="Accepted"?"selected":""}>Accepted only</option>
             <option value="Held" ${state.reviewFilter==="Held"?"selected":""}>Held only</option>
           </select>
           <div class="toolbar-group">
-            <button class="sm" onclick="acceptEligible()">✓ Accept All Ready</button>
-            <button class="sm" onclick="holdBlockers()">⏸ Hold Problem Files</button>
+            <button class="sm" onclick="acceptEligible()">${svgIcon("checkCircle")} Accept All Ready</button>
+            <button class="sm" onclick="holdBlockers()">${svgIcon("pause")} Hold Problem Files</button>
           </div>
         </div>
         <div class="table-wrap"><table>
@@ -1168,7 +1220,7 @@ function renderReview() {
         <div class="card-head">
           <div><h3>Extraction Issues</h3><p class="card-sub">Report parser/layout gaps to numbered PARSER_FIX_REPORTS outside DATA, then Retry After Fix.</p></div>
           <div class="toolbar-group">
-            <button class="sm" onclick="toast('Demo: runs full rescan after fix without auto-approving.')">🔄 Retry After Fix</button>
+            <button class="sm" onclick="toast('Demo: runs full rescan after fix without auto-approving.')">${svgIcon("refresh")} Retry After Fix</button>
             <button class="primary sm" onclick="openManualIssueModal()">+ Report Missing Row</button>
           </div>
         </div>
@@ -1188,7 +1240,7 @@ function inspectDecision(id) {
     <div class="banner ${r.blocker ? "amber" : "blue"}"><div><strong>${r.blocker ? "Blocked: " : "Ready: "}</strong>${r.note}</div></div>
     <div class="table-wrap"><table><thead><tr><th>Field</th><th>Before</th><th>Proposed</th></tr></thead>
     <tbody><tr><td>Records</td><td>${r.before}</td><td><strong>${r.proposed}</strong></td></tr><tr><td>Latest Revision</td><td>${r.revBefore}</td><td><strong>${r.revAfter}</strong></td></tr></tbody></table></div>
-  `, `${!r.blocker ? `<button class="primary" onclick="setDecision('${r.id}','Accepted')">✓ Accept</button>` : ""}<button onclick="setDecision('${r.id}','Held')">⏸ Hold</button><button class="danger" onclick="setDecision('${r.id}','Removed')">Remove…</button>`);
+  `, `${!r.blocker ? `<button class="primary" onclick="setDecision('${r.id}','Accepted')">${svgIcon("checkCircle")} Accept</button>` : ""}<button onclick="setDecision('${r.id}','Held')">${svgIcon("pause")} Hold</button><button class="danger" onclick="setDecision('${r.id}','Removed')">Remove…</button>`);
 }
 function setDecision(id, dec) { const r = state.reviewDecisions.find(x => x.id === id); if (r) { r.decision = dec; state.reviewSaved = false; } closeDrawer(); toast("Updated to " + dec + ". Save choices before approving."); render(); }
 function acceptEligible() { state.reviewDecisions.forEach(r => { if (!r.blocker) r.decision = "Accepted"; }); state.reviewSaved = false; toast("Accepted ready files (blockers protected)."); render(); }
@@ -1229,10 +1281,10 @@ function renderExport() {
       <div class="card">
         <div class="card-head"><div><h3>Choose Excel Sheets</h3><p class="card-sub">Macro-free Excel workbook (.xlsx) from approved snapshot <strong>${state.approvedSnapshot}</strong>.</p></div></div>
         <div class="grid-2">
-          <label class="hero-card selected" style="padding:14px"><div class="hero-top"><strong>📋 INDEX (Latest Revision)</strong><input type="checkbox" checked disabled></div><div class="hero-desc">One row per document with latest revision, status, and links.</div></label>
-          <label class="hero-card selected" style="padding:14px"><div class="hero-top"><strong>📚 REVISION HISTORY</strong><input type="checkbox" checked disabled></div><div class="hero-desc">Every revision linked cleanly by stable document key.</div></label>
-          <label class="hero-card selected" style="padding:14px"><div class="hero-top"><strong>🧾 TRANSACTION HISTORY</strong><input type="checkbox" checked disabled></div><div class="hero-desc">Complete submission/response trail with exact source cell traceability.</div></label>
-          <label class="hero-card ${state.exportSheets.explorer ? "selected" : ""}" style="padding:14px"><div class="hero-top"><strong>🔍 DOCUMENT EXPLORER (Optional)</strong><input type="checkbox" ${state.exportSheets.explorer ? "checked" : ""} onchange="state.exportSheets.explorer=this.checked;render()"></div><div class="hero-desc">Macro-free lookup sheet to inspect any document key inside Excel.</div></label>
+          <label class="hero-card selected" style="padding:14px"><div class="hero-top"><strong>${svgIcon("clipboard")} INDEX (Latest Revision)</strong><input type="checkbox" checked disabled></div><div class="hero-desc">One row per document with latest revision, status, and links.</div></label>
+          <label class="hero-card selected" style="padding:14px"><div class="hero-top"><strong>${svgIcon("layers")} REVISION HISTORY</strong><input type="checkbox" checked disabled></div><div class="hero-desc">Every revision linked cleanly by stable document key.</div></label>
+          <label class="hero-card selected" style="padding:14px"><div class="hero-top"><strong>${svgIcon("list")} TRANSACTION HISTORY</strong><input type="checkbox" checked disabled></div><div class="hero-desc">Complete submission/response trail with exact source cell traceability.</div></label>
+          <label class="hero-card ${state.exportSheets.explorer ? "selected" : ""}" style="padding:14px"><div class="hero-top"><strong>${svgIcon("search")} DOCUMENT EXPLORER (Optional)</strong><input type="checkbox" ${state.exportSheets.explorer ? "checked" : ""} onchange="state.exportSheets.explorer=this.checked;render()"></div><div class="hero-desc">Macro-free lookup sheet to inspect any document key inside Excel.</div></label>
         </div>
       </div>
       <details class="adv"><summary><span>Columns &amp; Saved Export Profiles (14 columns included)</span><span class="badge grey">Optional</span></summary>
@@ -1261,17 +1313,17 @@ function renderExport() {
         <div class="card-head"><div><h3>How would you like to save your Excel file?</h3><p class="card-sub">Destination → Inspect → Confirm → Deliver.</p></div></div>
         <div class="grid-3" style="margin-bottom:14px">
           ${[
-            ["new", "📄 Create New Excel File", "Clean macro-free .xlsx workbook."],
-            ["update", "🔄 Safely Update Existing Excel", "Preserves your extra remark columns by key + verified backup first."],
-            ["copy", "📑 Save Versioned Copy", "Safe .xlsx copy when target has macros (.xlsm)."]
+            ["new", `${svgIcon("file")} Create New Excel File`, "Clean macro-free .xlsx workbook."],
+            ["update", `${svgIcon("refresh")} Safely Update Existing Excel`, "Preserves your extra remark columns by key + verified backup first."],
+            ["copy", `${svgIcon("copy")} Save Versioned Copy`, "Safe .xlsx copy when target has macros (.xlsm)."]
           ].map(([k, t, d]) => `<button class="hero-card ${state.exportDelivery===k?"selected":""}" style="padding:13px" onclick="state.exportDelivery='${k}';state.exportInspectResult=null;render()"><div class="hero-title" style="font-size:13.8px">${t}</div><div class="hero-desc" style="font-size:12px">${d}</div></button>`).join("")}
         </div>
 
         <div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap">
           <div style="flex:1;min-width:240px"><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:5px">Save Location</label><input type="text" value="${state.exportPath}" oninput="state.exportPath=this.value"></div>
           <button onclick="toast('Demo: opens native Windows Save As dialog.')">Browse…</button>
-          ${state.exportDelivery !== "new" ? `<button onclick="inspectTargetExcel()">🔍 Inspect Target</button>` : ""}
-          <button class="primary" ${oversized && !state.exportSplitConsented ? "disabled" : ""} onclick="downloadDemoCsv()">⬇ Create &amp; Download File</button>
+          ${state.exportDelivery !== "new" ? `<button onclick="inspectTargetExcel()">${svgIcon("search")} Inspect Target</button>` : ""}
+          <button class="primary" ${oversized && !state.exportSplitConsented ? "disabled" : ""} onclick="downloadDemoCsv()">${svgIcon("download")} Create &amp; Download File</button>
         </div>
 
         ${state.exportInspectResult ? `<div class="banner ${state.exportInspectResult.ok?"green":"amber"}" style="margin-top:12px"><div>${state.exportInspectResult.msg}</div></div>` : ""}
@@ -1279,10 +1331,10 @@ function renderExport() {
       </div>
 
       <details class="adv" ${oversized ? "open" : ""}>
-        <summary><span>📏 Capacity &amp; Large-Workbook Safety Check</span><span class="badge ${oversized?"amber":"green"}">${oversized?"Split Consent Required":"Fits in 1 Workbook"}</span></summary>
+        <summary><span>${svgIcon("gauge", 15)} Capacity &amp; Large-Workbook Safety Check</span><span class="badge ${oversized?"amber":"green"}">${oversized?"Split Consent Required":"Fits in 1 Workbook"}</span></summary>
         <div class="toolbar" style="margin-bottom:10px">
           <span class="card-sub">Test scenario:</span>
-          <select style="width:auto" onchange="state.exportCapacityScenario=this.value;state.exportSplitConsented=false;render()">
+          <select style="width:auto" aria-label="Capacity test scenario" onchange="state.exportCapacityScenario=this.value;state.exportSplitConsented=false;render()">
             <option value="normal" ${!oversized?"selected":""}>Current Snapshot (Fits in 1 Workbook)</option>
             <option value="oversized" ${oversized?"selected":""}>Oversized Enterprise Demo (&gt;65,530 Links → Multi-Workbook Partition)</option>
           </select>
@@ -1318,7 +1370,7 @@ function downloadDemoCsv() {
   const blob = new Blob([header + rows], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "NMDC_Document_Index_Sample.csv"; a.click();
   state.exportGenerated = true;
-  state.history.unshift({ id: "H-" + Date.now(), at: "Just now", date: "2026-11-30", op: "Excel Export", ref: "NMDC_Document_Index.xlsx", desc: "Generated sample export from REV04.1 prototype", status: "Completed" });
+  state.history.unshift({ id: "H-" + Date.now(), at: "Just now", date: "2026-11-30", op: "Excel Export", ref: "NMDC_Document_Index.xlsx", desc: "Generated sample export from REV04.5 prototype", status: "Completed" });
   toast("Sample file downloaded!"); render();
 }
 
@@ -1329,13 +1381,13 @@ function renderHistory() {
     <div class="toolbar">
       <div class="seg">${["all","Approval","Excel Export","Backup","Support Report"].map(f => `<button class="${state.historyFilter===f?"active":""}" onclick="state.historyFilter='${f}';render()">${f==="all"?"All Activity":f}</button>`).join("")}</div>
       <div class="toolbar-group">
-        <input type="date" style="width:auto" value="${state.historyDateFrom}" onchange="state.historyDateFrom=this.value;render()" title="Filter from date">
-        <button class="sm" onclick="openCompareModal()">⇄ Compare Versions</button>
+        <input type="date" style="width:auto" value="${state.historyDateFrom}" onchange="state.historyDateFrom=this.value;render()" title="Filter from date" aria-label="Filter from date">
+        <button class="sm" onclick="openCompareModal()">${svgIcon("invert")} Compare Versions</button>
       </div>
     </div>
     <div class="card"><div class="table-wrap"><table>
       <thead><tr><th>Date &amp; Time</th><th>Action</th><th>Reference</th><th>Summary</th><th>Status</th></tr></thead>
-      <tbody>${list.map(h => `<tr onclick="openDrawer('${h.op} · ${h.ref}','<div class=kv><div class=k>Date</div><div>${h.at}</div><div class=k>Reference</div><div><strong>${h.ref}</strong></div><div class=k>Summary</div><div>${h.desc}</div><div class=k>Status</div><div><span class=\\'badge green\\'>${h.status}</span></div></div>','<button onclick=toast(\\'Copied audit record to clipboard.\\')>📋 Copy Summary</button><button class=primary onclick=closeDrawer()>Done</button>')"><td>${h.at}</td><td><strong>${h.op}</strong></td><td>${h.ref}</td><td>${h.desc}</td><td><span class="badge green">${h.status}</span></td></tr>`).join("")}</tbody>
+      <tbody>${list.map(h => `<tr onclick="openDrawer('${h.op} · ${h.ref}','<div class=kv><div class=k>Date</div><div>${h.at}</div><div class=k>Reference</div><div><strong>${h.ref}</strong></div><div class=k>Summary</div><div>${h.desc}</div><div class=k>Status</div><div><span class=\\'badge green\\'>${h.status}</span></div></div>','<button onclick=toast(\\'Copied audit record to clipboard.\\')>Copy Summary</button><button class=primary onclick=closeDrawer()>Done</button>')"><td>${h.at}</td><td><strong>${h.op}</strong></td><td>${h.ref}</td><td>${h.desc}</td><td><span class="badge green">${h.status}</span></td></tr>`).join("")}</tbody>
     </table></div></div>`;
 }
 function openCompareModal() {
@@ -1346,13 +1398,20 @@ function openCompareModal() {
 }
 
 function renderSettings() {
-  const tabs = [["general","🎨 General & Theme"],["locations","📁 Folders & Locations"],["support","💬 AI Support & Help"],["updates","📦 App Updates"],["recovery","🛡️ Backups & Recovery"],["advanced","🔧 Advanced & Migration"]];
+  const tabs = [
+    ["general", `${svgIcon("palette")} General & Theme`],
+    ["locations", `${svgIcon("folder")} Folders & Locations`],
+    ["support", `${svgIcon("help")} AI Support & Help`],
+    ["updates", `${svgIcon("pkg")} App Updates`],
+    ["recovery", `${svgIcon("shield")} Backups & Recovery`],
+    ["advanced", `${svgIcon("wrench")} Advanced & Migration`]
+  ];
   let panel = "";
   if (state.settingsTab === "general") {
     panel = `<h3>Appearance &amp; Comfort</h3><p class="card-sub">Preferences are remembered automatically across restarts.</p>
       <div class="grid-2" style="margin-top:14px">
-        <button class="hero-card ${state.theme==="dark"?"selected":""}" style="padding:14px" onclick="if(state.theme!=='dark')toggleTheme()"><strong>🌙 Dark Mode</strong><span class="hero-desc">Calm high-contrast dark theme (Default)</span></button>
-        <button class="hero-card ${state.theme==="light"?"selected":""}" style="padding:14px" onclick="if(state.theme!=='light')toggleTheme()"><strong>☀️ Light Mode</strong><span class="hero-desc">Bright daytime contrast</span></button>
+        <button class="hero-card ${state.theme==="dark"?"selected":""}" style="padding:14px" onclick="if(state.theme!=='dark')toggleTheme()"><strong>${svgIcon("moon")} Dark Mode</strong><span class="hero-desc">Soft Apple graphite dark theme (Default)</span></button>
+        <button class="hero-card ${state.theme==="light"?"selected":""}" style="padding:14px" onclick="if(state.theme!=='light')toggleTheme()"><strong>${svgIcon("sun")} Light Mode</strong><span class="hero-desc">Crisp daytime macOS light theme</span></button>
       </div>`;
   } else if (state.settingsTab === "locations") {
     panel = `<h3>Folders &amp; Locations</h3><p class="card-sub">Reports and backups are always stored outside your read-only DATA folder.</p>
@@ -1363,7 +1422,7 @@ function renderSettings() {
       </div>`;
   } else if (state.settingsTab === "support") {
     panel = `<div class="card-head"><div><h3>AI Support &amp; Diagnostics</h3><p class="card-sub">Privacy-redacted reports &amp; health checks.</p></div>
-        <div class="toolbar-group"><button class="sm" onclick="toast('All 8 health checks passed!')">🩺 Run Health Check</button><button class="primary sm" onclick="openHelpModal()">+ Report a Problem</button></div></div>
+        <div class="toolbar-group"><button class="sm" onclick="toast('All 8 health checks passed!')">${svgIcon("heart")} Run Health Check</button><button class="primary sm" onclick="openHelpModal()">+ Report a Problem</button></div></div>
       <div class="table-wrap"><table><thead><tr><th>Report ID</th><th>Type</th><th>Area</th><th>Title</th><th>Status</th></tr></thead>
       <tbody>${state.supportRegister.map(s => `<tr><td><strong>${s.id}</strong></td><td>${s.type}</td><td>${s.area}</td><td>${s.title}</td><td><span class="badge ${s.status==="Verified"?"green":"amber"}">${s.status}</span></td></tr>`).join("")}</tbody></table></div>`;
   } else if (state.settingsTab === "updates") {
@@ -1375,9 +1434,9 @@ function renderSettings() {
       <div style="margin-top:14px;display:flex;flex-direction:column;gap:12px">
         <div style="max-width:220px"><label style="font-size:12px;color:var(--muted)">Backups to keep (1–100)</label><input type="number" min="1" max="100" value="${state.backupRetention}" onchange="state.backupRetention=this.value;toast('Retention saved.')"></div>
         <div class="toolbar-group">
-          <button class="primary sm" onclick="toast('Verified backup created.')">💾 Create Backup</button>
-          <button class="sm" onclick="toast('Search cache rebuilt safely.')">♻️ Rebuild Search Cache</button>
-          <button class="sm" onclick="toast('Demo: restores backup to a new isolated folder.')">📂 Restore to New Folder…</button>
+          <button class="primary sm" onclick="toast('Verified backup created.')">${svgIcon("save")} Create Backup</button>
+          <button class="sm" onclick="toast('Search cache rebuilt safely.')">${svgIcon("refresh")} Rebuild Search Cache</button>
+          <button class="sm" onclick="toast('Demo: restores backup to a new isolated folder.')">${svgIcon("folder")} Restore to New Folder…</button>
           <button class="danger sm" onclick="toast('Creates verified backup before resetting runtime views.')">Reset Workspace…</button>
         </div>
       </div>`;
@@ -1390,7 +1449,7 @@ function renderSettings() {
 
 function openHelpModal() {
   openModal("Need Help? Report an Issue", `
-    <div class="banner green"><div>🔒 <strong>Privacy Protected:</strong> No raw document rows, Excel files, or passwords are ever included.</div></div>
+    <div class="banner green"><div>${svgIcon("lock", 15)} <strong>Privacy Protected:</strong> No raw document rows, Excel files, or passwords are ever included.</div></div>
     <div class="grid-2">
       <div><label style="font-size:12px;color:var(--muted)">Issue Type</label><select id="hp-type"><option>Extraction</option><option>Classification</option><option>Excel Export</option><option>General Help</option></select></div>
       <div><label style="font-size:12px;color:var(--muted)">Current Screen</label><input type="text" value="${state.page}" readonly></div>
@@ -1425,7 +1484,7 @@ function renderActionBar() {
     bar.innerHTML = `<div class="actionbar-hint">Step 5 of 5 · Approved snapshot <strong>${state.approvedSnapshot}</strong></div>
       <div class="actionbar-right">
         ${state.exportStep > 1 ? `<button onclick="state.exportStep--;render()">← Previous</button>` : `<button onclick="go('Review')">← Back to Review</button>`}
-        ${state.exportStep < 3 ? `<button class="primary" onclick="state.exportStep++;render()">Next Step →</button>` : `<button class="primary" onclick="downloadDemoCsv()">⬇ Create Excel File</button>`}
+        ${state.exportStep < 3 ? `<button class="primary" onclick="state.exportStep++;render()">Next Step →</button>` : `<button class="primary" onclick="downloadDemoCsv()">${svgIcon("download")} Create Excel File</button>`}
       </div>`;
   } else {
     bar.innerHTML = `<div class="actionbar-hint">Read-only DATA · Approved snapshots exported only</div><div class="actionbar-right"><button class="primary" onclick="go('Start')">Back to Start</button></div>`;
@@ -1443,8 +1502,20 @@ function renderFloatBar() {
   } else host.innerHTML = "";
 }
 
-function toggleMenu(id) { document.querySelectorAll(".popover").forEach(p => { if (p.id !== id) p.classList.remove("open"); }); document.getElementById(id)?.classList.toggle("open"); }
-document.addEventListener("click", e => { if (!e.target.closest(".popover-wrap")) document.querySelectorAll(".popover").forEach(p => p.classList.remove("open")); if (!e.target.closest(".ctx-menu")) closeCtx(); });
+function toggleMenu(id, btn) {
+  document.querySelectorAll(".popover").forEach(p => { if (p.id !== id) p.classList.remove("open"); });
+  document.querySelectorAll("[aria-haspopup='true']").forEach(b => { if (b !== btn) b.setAttribute("aria-expanded", "false"); });
+  const pop = document.getElementById(id);
+  const open = pop ? pop.classList.toggle("open") : false;
+  if (btn) btn.setAttribute("aria-expanded", String(open));
+}
+document.addEventListener("click", e => {
+  if (!e.target.closest(".popover-wrap")) {
+    document.querySelectorAll(".popover").forEach(p => p.classList.remove("open"));
+    document.querySelectorAll("[aria-haspopup='true']").forEach(b => b.setAttribute("aria-expanded", "false"));
+  }
+  if (!e.target.closest(".ctx-menu")) closeCtx();
+});
 
 function render() {
   renderNav();
