@@ -7,75 +7,102 @@
 <style>
 :root{
   color-scheme:dark;
-  /* Apple macOS HIG Dark Palette — soft graphite elevations, never pitch black */
-  --bg:#1c1c1e; --bg-elev:#242426; --bg-card:#2c2c2e; --bg-hover:#3a3a3c; --bg-input:#202022;
-  --border:rgba(255,255,255,.10); --border-strong:rgba(255,255,255,.18);
-  --ink:#f5f5f7; --ink-soft:#d1d1d6; --muted:#98989d;
-  --accent:#0a84ff; --accent-hover:#409cff; --accent-soft:rgba(10,132,255,.18);
+  /* Apple macOS HIG Layered Dark Palette — soft graphite with crisp surface depth */
+  --bg:#19191b; --bg-elev:#222225; --bg-card:#2a2a2e; --bg-raised:#333338; --bg-hover:#3a3a40; --bg-input:#1d1d20;
+  --border:rgba(255,255,255,.10); --border-strong:rgba(255,255,255,.19); --border-top:rgba(255,255,255,.14);
+  --ink:#f5f5f7; --ink-soft:#d1d1d6; --muted:#98989f;
+  --accent:#0a84ff; --accent-hover:#389bff; --accent-soft:rgba(10,132,255,.18);
   --green:#30d158; --green-soft:rgba(48,209,88,.16);
   --amber:#ff9f0a; --amber-soft:rgba(255,159,10,.17);
   --red:#ff453a; --red-soft:rgba(255,69,58,.17);
   --purple:#bf5af2; --purple-soft:rgba(191,90,242,.16);
-  --shadow:0 18px 42px rgba(0,0,0,.38);
-  --radius:14px; --radius-sm:9px;
+  --shadow-sm:0 1px 2px rgba(0,0,0,.32), 0 1px 0 rgba(255,255,255,.06) inset;
+  --shadow-card:0 4px 16px rgba(0,0,0,.26), 0 1px 0 rgba(255,255,255,.07) inset;
+  --shadow:0 18px 44px rgba(0,0,0,.46), 0 1px 0 rgba(255,255,255,.08) inset;
+  --radius:13px; --radius-sm:9px;
 }
 [data-theme="light"]{
   color-scheme:light;
-  /* Apple macOS HIG Light Palette */
-  --bg:#f5f5f7; --bg-elev:#ffffff; --bg-card:#ffffff; --bg-hover:#efeff4; --bg-input:#f5f5f7;
-  --border:rgba(0,0,0,.09); --border-strong:rgba(0,0,0,.16);
+  /* Apple macOS HIG Layered Light Palette */
+  --bg:#eef1f6; --bg-elev:#f9fafc; --bg-card:#ffffff; --bg-raised:#ffffff; --bg-hover:#f1f4f9; --bg-input:#f4f6fa;
+  --border:rgba(15,23,42,.09); --border-strong:rgba(15,23,42,.17); --border-top:rgba(255,255,255,.95);
   --ink:#1d1d1f; --ink-soft:#424245; --muted:#6e6e73;
   --accent:#0071e3; --accent-hover:#0077ed; --accent-soft:rgba(0,113,227,.11);
   --green:#248a3d; --green-soft:rgba(40,205,65,.14);
   --amber:#b25000; --amber-soft:rgba(255,149,0,.15);
   --red:#d70015; --red-soft:rgba(255,59,48,.13);
   --purple:#8944ab; --purple-soft:rgba(175,82,222,.13);
-  --shadow:0 14px 34px rgba(0,0,0,.10);
+  --shadow-sm:0 1px 2px rgba(15,23,42,.08), 0 1px 0 rgba(255,255,255,.9) inset;
+  --shadow-card:0 4px 14px rgba(15,23,42,.06), 0 1px 2px rgba(15,23,42,.04);
+  --shadow:0 16px 36px rgba(15,23,42,.14);
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Inter,Roboto,sans-serif;-webkit-font-smoothing:antialiased;background:var(--bg);color:var(--ink);overflow:hidden}
 button,input,select,textarea{font:inherit;color:inherit}
-button{cursor:pointer;border:1px solid var(--border);background:var(--bg-card);border-radius:var(--radius-sm);padding:8px 14px;font-weight:500;display:inline-flex;align-items:center;gap:7px;transition:all .15s ease}
-button:hover:not(:disabled){background:var(--bg-hover);border-color:var(--border-strong)}
-button:disabled{opacity:.42;cursor:not-allowed}
-button.primary{background:var(--accent);border-color:transparent;color:#fff;font-weight:600}
-button.primary:hover:not(:disabled){background:var(--accent-hover)}
-button.success{background:#28cd41;border-color:transparent;color:#0b1f10;font-weight:650}
-button.success:hover:not(:disabled){background:#34d84d}
-button.ghost{background:transparent;border-color:transparent}
-button.ghost:hover:not(:disabled){background:var(--bg-hover)}
-button.danger{color:var(--red);border-color:rgba(255,69,58,.32);background:var(--red-soft)}
+
+/* Raised Tactile Apple Buttons */
+button{
+  cursor:pointer;border:1px solid var(--border);border-top-color:var(--border-top);
+  background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,0)),var(--bg-raised);
+  box-shadow:var(--shadow-sm);
+  border-radius:var(--radius-sm);padding:7px 13px;font-weight:500;
+  display:inline-flex;align-items:center;gap:7px;transition:all .14s ease
+}
+button:hover:not(:disabled){background:linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,.01)),var(--bg-hover);border-color:var(--border-strong);transform:translateY(-.5px)}
+button:active:not(:disabled){transform:translateY(.5px);box-shadow:none}
+button:disabled{opacity:.42;cursor:not-allowed;box-shadow:none}
+button.primary{
+  background:linear-gradient(180deg,#2b96ff,#0074eb);border-color:#0066cf;border-top-color:rgba(255,255,255,.32);
+  color:#fff;font-weight:600;box-shadow:0 2px 8px rgba(10,132,255,.36),0 1px 0 rgba(255,255,255,.25) inset
+}
+button.primary:hover:not(:disabled){background:linear-gradient(180deg,#40a2ff,#0a84ff);border-color:#0a84ff}
+button.success{
+  background:linear-gradient(180deg,#3be064,#22b847);border-color:#1c9c3c;border-top-color:rgba(255,255,255,.35);
+  color:#07210d;font-weight:650;box-shadow:0 2px 8px rgba(48,209,88,.32),0 1px 0 rgba(255,255,255,.3) inset
+}
+button.ghost{background:transparent;border-color:transparent;box-shadow:none}
+button.ghost:hover:not(:disabled){background:var(--bg-hover);transform:none;box-shadow:none}
+button.danger{color:var(--red);border-color:rgba(255,69,58,.34);background:var(--red-soft)}
 button.sm{padding:5px 10px;font-size:12.5px}
 input[type="text"],input[type="search"],input[type="number"],input[type="date"],select,textarea{
-  background:var(--bg-input);border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px 11px;width:100%;outline:none;transition:border-color .15s,box-shadow .15s
+  background:var(--bg-input);border:1px solid var(--border);border-radius:var(--radius-sm);padding:7px 11px;width:100%;outline:none;
+  box-shadow:0 1px 2px rgba(0,0,0,.16) inset;transition:border-color .15s,box-shadow .15s
 }
 input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 input[type="checkbox"]{accent-color:var(--accent);width:16px;height:16px;cursor:pointer}
 
+/* Layered 3D SVG Icon Wells */
+.ico{width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;filter:drop-shadow(0 1px 2px rgba(0,0,0,.28))}
+.ico-badge{width:26px;height:26px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 2px 5px rgba(0,0,0,.22),0 1px 0 rgba(255,255,255,.16) inset}
+.ico-badge.blue{background:linear-gradient(180deg,rgba(10,132,255,.28),rgba(10,132,255,.14));color:#5ac8fa}
+.ico-badge.green{background:linear-gradient(180deg,rgba(48,209,88,.28),rgba(48,209,88,.14));color:#30d158}
+.ico-badge.amber{background:linear-gradient(180deg,rgba(255,159,10,.28),rgba(255,159,10,.14));color:#ff9f0a}
+.ico-badge.red{background:linear-gradient(180deg,rgba(255,69,58,.28),rgba(255,69,58,.14));color:#ff453a}
+
 .app{display:grid;grid-template-columns:var(--sidebar-w,224px) minmax(0,1fr);height:100vh}
 .app.collapsed{grid-template-columns:68px minmax(0,1fr)}
-.sidebar{background:var(--bg-elev);border-right:1px solid var(--border);display:flex;flex-direction:column;padding:12px 10px;gap:12px;user-select:none;position:relative;min-width:68px}
+.sidebar{background:var(--bg-elev);border-right:1px solid var(--border);display:flex;flex-direction:column;padding:12px 10px;gap:12px;user-select:none;position:relative;min-width:68px;box-shadow:2px 0 12px rgba(0,0,0,.14)}
 .sidebar-resizer{position:absolute;top:0;right:-4px;width:8px;height:100%;cursor:col-resize;z-index:20}
 .sidebar-resizer:hover,.sidebar-resizer.dragging{background:var(--accent-soft);border-right:2px solid var(--accent)}
 .brand{display:flex;align-items:center;gap:10px;padding:2px 6px}
-.logo{width:32px;height:32px;border-radius:9px;background:linear-gradient(135deg,#0a84ff,#30d158);color:#fff;font-weight:800;display:grid;place-items:center;flex-shrink:0;font-size:14px}
+.logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(145deg,#389bff,#0066d6);color:#fff;font-weight:800;display:grid;place-items:center;flex-shrink:0;font-size:15px;box-shadow:0 3px 10px rgba(10,132,255,.38),0 1px 0 rgba(255,255,255,.32) inset}
 .brand-text strong{display:block;font-size:14px;line-height:1.2}
 .brand-text span{font-size:11px;color:var(--muted)}
 .app.collapsed .brand-text,.app.collapsed .nav-label,.app.collapsed .nav-meta,.app.collapsed .section-lbl{display:none}
 .section-lbl{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding:0 8px;margin-bottom:3px}
-.nav-group{display:flex;flex-direction:column;gap:2px}
-.nav-btn{width:100%;justify-content:flex-start;padding:7px 9px;border:1px solid transparent;background:transparent;border-radius:8px;color:var(--ink-soft);font-weight:500;font-size:13.5px}
-.nav-btn:hover{background:var(--bg-hover);color:var(--ink)}
-.nav-btn.active{background:var(--accent-soft);color:var(--accent);border-color:rgba(10,132,255,.32);font-weight:600}
-.step-num{width:20px;height:20px;border-radius:50%;background:var(--bg-card);border:1px solid var(--border);font-size:11px;font-weight:700;display:grid;place-items:center;flex-shrink:0;color:var(--muted)}
-.nav-btn.active .step-num{background:var(--accent);border-color:var(--accent);color:#fff}
+.nav-group{display:flex;flex-direction:column;gap:3px}
+.nav-btn{width:100%;justify-content:flex-start;padding:7px 9px;border:1px solid transparent;background:transparent;box-shadow:none;border-radius:9px;color:var(--ink-soft);font-weight:500;font-size:13.5px}
+.nav-btn:hover{background:var(--bg-hover);color:var(--ink);transform:none;box-shadow:none}
+.nav-btn.active{background:linear-gradient(180deg,rgba(10,132,255,.22),rgba(10,132,255,.13));color:var(--accent);border-color:rgba(10,132,255,.32);font-weight:600;box-shadow:0 2px 6px rgba(10,132,255,.16)}
+.step-num{width:21px;height:21px;border-radius:50%;background:var(--bg-card);border:1px solid var(--border-strong);font-size:11px;font-weight:700;display:grid;place-items:center;flex-shrink:0;color:var(--muted);box-shadow:var(--shadow-sm)}
+.nav-btn.active .step-num{background:linear-gradient(180deg,#389bff,#0071e3);border-color:transparent;color:#fff}
 .nav-meta{margin-left:auto;font-size:11px;padding:1px 6px;border-radius:999px;font-weight:600}
 .nav-meta.amber{background:var(--amber-soft);color:var(--amber)}
 .nav-meta.green{background:var(--green-soft);color:var(--green)}
 .sidebar-bottom{margin-top:auto;padding-top:10px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:2px}
 
 .main-col{display:flex;flex-direction:column;min-width:0;height:100vh}
-.topbar{height:50px;border-bottom:1px solid var(--border);background:var(--bg-elev);padding:0 18px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-shrink:0}
+.topbar{height:52px;border-bottom:1px solid var(--border);background:var(--bg-elev);padding:0 18px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-shrink:0;box-shadow:0 1px 6px rgba(0,0,0,.14);z-index:5}
 .topbar-left{display:flex;align-items:center;gap:10px;min-width:0}
 .topbar-title{font-size:15px;font-weight:700;white-space:nowrap}
 .topbar-sub{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -85,11 +112,12 @@ input[type="checkbox"]{accent-color:var(--accent);width:16px;height:16px;cursor:
 
 .workspace{flex:1;overflow-y:auto;overflow-x:hidden;padding:14px 18px 24px}
 .container{max-width:1480px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:12px}
-.actionbar{height:54px;border-top:1px solid var(--border);background:var(--bg-elev);padding:0 18px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-shrink:0}
+.actionbar{height:56px;border-top:1px solid var(--border);background:var(--bg-elev);padding:0 18px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-shrink:0;box-shadow:0 -2px 10px rgba(0,0,0,.16);z-index:5}
 .actionbar-hint{font-size:12.5px;color:var(--ink-soft);display:flex;align-items:center;gap:8px}
 .actionbar-right{display:flex;align-items:center;gap:8px}
 
-.card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:13px 16px}
+/* Elevated Layered Cards */
+.card{background:var(--bg-card);border:1px solid var(--border);border-top-color:var(--border-top);border-radius:var(--radius);padding:14px 16px;box-shadow:var(--shadow-card)}
 .card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:9px;flex-wrap:wrap}
 .card-head h2,.card-head h3{margin:0;font-size:14.5px;font-weight:650}
 .card-sub{margin:1px 0 0;font-size:12.2px;color:var(--muted)}
@@ -97,17 +125,17 @@ input[type="checkbox"]{accent-color:var(--accent);width:16px;height:16px;cursor:
 .grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .grid-4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 
-.hero-card{border:1.5px solid var(--border);background:var(--bg-card);border-radius:12px;padding:13px 15px;cursor:pointer;transition:all .15s ease;display:flex;flex-direction:column;align-items:stretch;gap:5px;text-align:left}
-.hero-card:hover{border-color:var(--border-strong)}
-.hero-card.selected{border-color:var(--accent);background:linear-gradient(180deg,var(--accent-soft),var(--bg-card))}
+.hero-card{border:1.5px solid var(--border);border-top-color:var(--border-top);background:linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,0)),var(--bg-card);box-shadow:var(--shadow-card);border-radius:13px;padding:13px 15px;cursor:pointer;transition:all .15s ease;display:flex;flex-direction:column;align-items:stretch;gap:6px;text-align:left}
+.hero-card:hover{border-color:var(--border-strong);transform:translateY(-1px)}
+.hero-card.selected{border-color:var(--accent);background:linear-gradient(180deg,var(--accent-soft),var(--bg-card));box-shadow:0 6px 20px rgba(10,132,255,.18),0 1px 0 rgba(255,255,255,.12) inset}
 .hero-top{display:flex;align-items:center;justify-content:space-between}
-.hero-icon{width:30px;height:30px;border-radius:8px;background:var(--bg-hover);display:grid;place-items:center;font-size:15px}
-.hero-card.selected .hero-icon{background:var(--accent);color:#fff}
+.hero-icon{width:32px;height:32px;border-radius:9px;background:var(--bg-raised);display:grid;place-items:center;font-size:15px;box-shadow:var(--shadow-sm)}
+.hero-card.selected .hero-icon{background:linear-gradient(180deg,#389bff,#0071e3);color:#fff;box-shadow:0 3px 8px rgba(10,132,255,.35)}
 .hero-title{font-size:14.5px;font-weight:700}
 .hero-desc{font-size:12.2px;color:var(--ink-soft);line-height:1.38}
 .faded{opacity:.48;transition:opacity .2s}
 
-.kpi{background:var(--bg-card);border:1px solid var(--border);border-radius:11px;padding:10px 13px}
+.kpi{background:linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,0)),var(--bg-card);border:1px solid var(--border);border-top-color:var(--border-top);border-radius:12px;padding:11px 14px;box-shadow:var(--shadow-card)}
 .kpi .k-lbl{font-size:11.5px;color:var(--muted)}
 .kpi .k-val{font-size:20px;font-weight:750;margin-top:1px;letter-spacing:-.02em}
 .kpi .k-sub{font-size:11px;color:var(--muted);margin-top:1px}
@@ -119,30 +147,44 @@ input[type="checkbox"]{accent-color:var(--accent);width:16px;height:16px;cursor:
 .badge.blue{background:var(--accent-soft);color:var(--accent)}
 .badge.grey{background:var(--bg-hover);color:var(--ink-soft)}
 
-.banner{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 13px;border-radius:10px;font-size:12.5px;flex-wrap:wrap}
+.banner{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 13px;border-radius:11px;font-size:12.5px;flex-wrap:wrap;box-shadow:var(--shadow-sm)}
 .banner.amber{background:var(--amber-soft);border:1px solid rgba(255,159,10,.32);color:var(--ink)}
 .banner.green{background:var(--green-soft);border:1px solid rgba(48,209,88,.32);color:var(--ink)}
 .banner.blue{background:var(--accent-soft);border:1px solid rgba(10,132,255,.32);color:var(--ink)}
 .banner.red{background:var(--red-soft);border:1px solid rgba(255,69,58,.32);color:var(--ink)}
 
-.table-wrap{border:1px solid var(--border);border-radius:10px;overflow-x:auto;overflow-y:auto;max-height:46vh;background:var(--bg-card)}
+/* Layered Data Table & Filter Zone Separation */
+.filter-bar{background:var(--bg-elev);border:1px solid var(--border);border-radius:10px;padding:8px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;box-shadow:0 1px 3px rgba(0,0,0,.15) inset}
+.chip-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.filter-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:var(--accent-soft);border:1px solid rgba(10,132,255,.32);color:var(--ink);font-size:11.5px;font-weight:500}
+.filter-chip button{border:none;background:transparent;box-shadow:none;padding:0 2px;font-size:12px;color:var(--muted)}
+.filter-chip button:hover{color:var(--ink);background:transparent}
+.check-opt{display:flex;align-items:center;gap:8px;padding:5px 7px;border-radius:7px;cursor:pointer;font-size:12.5px}
+.check-opt:hover{background:var(--bg-hover)}
+
+.table-wrap{border:1px solid var(--border);border-radius:11px;overflow-x:auto;overflow-y:auto;max-height:45vh;background:var(--bg-elev);box-shadow:0 2px 10px rgba(0,0,0,.20)}
 table{width:100%;border-collapse:collapse;font-size:12.5px;table-layout:auto}
-th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--border);max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-th{background:var(--bg-elev);color:var(--muted);font-size:11.5px;font-weight:650;position:sticky;top:0;z-index:1;cursor:pointer;user-select:none}
-tbody tr{transition:background .1s;cursor:pointer}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--border);max-width:290px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+th{background:linear-gradient(180deg,var(--bg-raised),var(--bg-card));color:var(--ink-soft);font-size:11.5px;font-weight:650;position:sticky;top:0;z-index:2;cursor:pointer;user-select:none;box-shadow:0 1px 0 var(--border-strong)}
+tbody tr{background:var(--bg-card);transition:background .1s;cursor:pointer}
+tbody tr:nth-child(even){background:rgba(255,255,255,.018)}
+[data-theme="light"] tbody tr:nth-child(even){background:rgba(15,23,42,.018)}
 tbody tr:hover{background:var(--bg-hover)}
-tbody tr.highlighted{background:var(--accent-soft);outline:1px solid rgba(10,132,255,.35)}
+tbody tr.highlighted{background:var(--accent-soft);outline:1px solid rgba(10,132,255,.38)}
 tbody tr:last-child td{border-bottom:none}
+.name-cell{display:flex;align-items:center;gap:9px;min-width:0}
+.name-text{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .sub-cell{display:block;font-size:11px;color:var(--muted);font-weight:400;overflow:hidden;text-overflow:ellipsis}
 
-.seg{display:inline-flex;background:var(--bg-input);border:1px solid var(--border);border-radius:9px;padding:3px;gap:2px}
-.seg button{border:none;background:transparent;padding:5px 10px;border-radius:6px;font-size:12.5px;color:var(--ink-soft)}
-.seg button.active{background:var(--bg-card);color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.22)}
+.seg{display:inline-flex;background:var(--bg-input);border:1px solid var(--border);border-radius:9px;padding:3px;gap:2px;box-shadow:0 1px 2px rgba(0,0,0,.18) inset}
+.seg button{border:none;background:transparent;box-shadow:none;padding:5px 10px;border-radius:6px;font-size:12.5px;color:var(--ink-soft)}
+.seg button:hover{transform:none}
+.seg button.active{background:linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,0)),var(--bg-raised);color:var(--ink);font-weight:600;box-shadow:var(--shadow-sm)}
 
 .toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .toolbar-group{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .popover-wrap{position:relative}
-.popover{position:absolute;top:calc(100% + 6px);right:0;min-width:270px;background:var(--bg-elev);border:1px solid var(--border-strong);border-radius:12px;padding:12px;box-shadow:var(--shadow);z-index:40;display:none;flex-direction:column;gap:9px}
+.popover{position:absolute;top:calc(100% + 6px);right:0;min-width:225px;background:var(--bg-elev);border:1px solid var(--border-strong);border-top-color:var(--border-top);border-radius:12px;padding:10px;box-shadow:var(--shadow);z-index:40;display:none;flex-direction:column;gap:4px}
 .popover.open{display:flex}
 
 .ctx-menu{position:fixed;min-width:200px;background:var(--bg-elev);border:1px solid var(--border-strong);border-radius:10px;padding:5px;box-shadow:var(--shadow);z-index:90;display:none;flex-direction:column;gap:2px}
@@ -298,11 +340,14 @@ const state = {
     { id: "r6", name: "3291 Restricted Register.xlsx", project: "3291", projectName: "Offshore Pipeline Installation", group: "TECH", modified: "2026-11-24", status: "Unreadable", included: true, folder: "D:\\Demo Registers\\3291\\Technical", sheet: "Locked", known: "Unknown", prev: 1, issues: 1 },
   ],
   fileSearch: "",
-  fileFilters: { project: "", group: "", status: "" },
+  fileSearchIn: new Set(["name", "project"]),
+  fileStatusSet: new Set(),
+  fileGroupSet: new Set(),
   fileSort: { key: "name", asc: true },
   fileHighlighted: new Set(),
   lastFileClickIdx: null,
-  fileUndo: null,
+  fileUndoStack: [],
+  fileRedoStack: [],
 
   classView: "fix", // "fix" | "docs" | "map" | "excel"
   selectedFieldId: "vessel",
@@ -466,14 +511,14 @@ document.addEventListener("keydown", e => {
       render();
     } else if (e.key === " " && state.fileHighlighted.size > 0) {
       e.preventDefault();
-      state.fileUndo = JSON.parse(JSON.stringify(state.files));
+      pushFileUndo();
       const anyUnchecked = state.files.some(f => state.fileHighlighted.has(f.id) && !f.included);
       state.files.forEach(f => { if (state.fileHighlighted.has(f.id)) f.included = anyUnchecked; });
       toast(anyUnchecked ? "Included highlighted files." : "Excluded highlighted files.");
       render();
     } else if (e.key === "Delete" && state.fileHighlighted.size > 0) {
       e.preventDefault();
-      state.fileUndo = JSON.parse(JSON.stringify(state.files));
+      pushFileUndo();
       state.files.forEach(f => { if (state.fileHighlighted.has(f.id)) f.included = false; });
       toast("Excluded highlighted files from this run (files on disk are never deleted).");
       render();
@@ -510,6 +555,33 @@ function renderNav() {
   document.getElementById("top-sub").textContent = meta.sub;
 }
 
+function folderIconSvg() {
+  return `<span class="ico-badge blue"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h3.67c.7 0 1.37.3 1.84.82l1.17 1.3c.28.31.68.48 1.1.48H18.5A2.5 2.5 0 0 1 21 9.1v8.4A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5v-11Z"/></svg></span>`;
+}
+function fileIconSvg(status) {
+  if (status === "Unreadable") {
+    return `<span class="ico-badge red"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M17 10h-1V7a4 4 0 1 0-8 0v3H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2Zm-7-3a2 2 0 1 1 4 0v3h-4V7Z"/></svg></span>`;
+  }
+  const tone = status === "Superseded" ? "amber" : "green";
+  return `<span class="ico-badge ${tone}"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M6 2a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8.83a2 2 0 0 0-.59-1.42l-4.82-4.82A2 2 0 0 0 13.17 2H6Zm2 9h8v2H8v-2Zm0 4h8v2H8v-2Zm0-8h4v2H8V7Z"/></svg></span>`;
+}
+
+function syncHeaderCheckboxes() {
+  const fChk = document.getElementById("hdr-folders-chk");
+  if (fChk) {
+    const inc = state.folders.filter(f => f.included).length;
+    fChk.checked = state.folders.length > 0 && inc === state.folders.length;
+    fChk.indeterminate = inc > 0 && inc < state.folders.length;
+  }
+  const rChk = document.getElementById("hdr-files-chk");
+  if (rChk) {
+    const list = filteredFiles();
+    const inc = list.filter(f => f.included).length;
+    rChk.checked = list.length > 0 && inc === list.length;
+    rChk.indeterminate = inc > 0 && inc < list.length;
+  }
+}
+
 /* ===================== STEP 1: START ===================== */
 function renderStart() {
   const incFolders = state.folders.filter(f => f.included).length;
@@ -544,18 +616,18 @@ function renderStart() {
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th style="width:42px"><input type="checkbox" ${incFolders === state.folders.length && state.folders.length ? "checked" : ""} onchange="toggleAllFolders(this.checked)"></th><th>Folder</th><th>Main Group</th><th style="width:70px"></th></tr></thead>
+          <thead><tr><th style="width:42px"><input id="hdr-folders-chk" type="checkbox" title="Select or deselect all folders" onchange="toggleAllFolders(this.checked)"></th><th>Folder</th><th>Main Group</th><th style="width:64px"></th></tr></thead>
           <tbody>
             ${state.folders.map(f => `<tr>
               <td><input type="checkbox" ${f.included ? "checked" : ""} onchange="toggleFolder('${f.id}')"></td>
-              <td><strong>${f.name}</strong><span class="sub-cell">${f.path}</span></td>
+              <td title="${f.path}"><div class="name-cell">${folderIconSvg()}<div class="name-text"><strong>${f.name}</strong><span class="sub-cell">${f.path}</span></div></div></td>
               <td><span class="badge ${f.group === "METHODS" ? "blue" : "grey"}">${f.group}</span></td>
               <td><button class="ghost sm" title="Remove" onclick="removeFolder('${f.id}')">✕</button></td>
             </tr>`).join("")}
           </tbody>
         </table>
       </div>
-      <div style="margin-top:9px;font-size:12.5px;color:var(--muted)">${incFolders} of ${state.folders.length} folders selected for this run.</div>
+      <div style="margin-top:8px;font-size:12px;color:var(--muted)">${incFolders} of ${state.folders.length} folders selected for this run.</div>
     </div>
 
     <div class="${isNew ? "faded" : ""}">
@@ -569,7 +641,7 @@ function renderStart() {
 
     <details class="adv" ${state.showPortfolio ? "open" : ""} ontoggle="state.showPortfolio=this.open">
       <summary><span>📊 Project Portfolio &amp; Approved vs. Proposed Breakdown</span><span class="badge grey">Optional detail</span></summary>
-      <div class="toolbar" style="margin-bottom:12px">
+      <div class="toolbar" style="margin-bottom:10px">
         <div class="seg">
           <button class="${state.portfolioTab === "approved" ? "active" : ""}" onclick="state.portfolioTab='approved';render()">Approved (3)</button>
           <button class="${state.portfolioTab === "proposed" ? "active" : ""}" onclick="state.portfolioTab='proposed';render()">Proposed Changes</button>
@@ -594,94 +666,132 @@ function removeFolder(id) { state.folderUndo = JSON.parse(JSON.stringify(state.f
 function undoFolder() { if (!state.folderUndo) return; state.folders = state.folderUndo; state.folderUndo = null; toast("Folders restored."); render(); }
 function addDemoFolder() { state.folderUndo = JSON.parse(JSON.stringify(state.folders)); const n = state.folders.length + 1; state.folders.push({ id: "f" + Date.now(), name: `340${n} · Methods`, path: `D:\\Demo Registers\\340${n}\\Methods`, group: "METHODS", included: true }); toast("Added read-only folder."); render(); }
 
-/* ===================== STEP 2: FILES (FULL R03/R07 KEYBOARD & CONTEXT MENU) ===================== */
+/* ===================== STEP 2: FILES (VERTICAL MULTI-SELECT POPOVERS + TRI-STATE + FILTER CHIPS + UNDO/REDO) ===================== */
 function filteredFiles() {
   const q = state.fileSearch.trim().toLowerCase();
   return state.files.filter(f => {
-    if (q && !(f.name.toLowerCase().includes(q) || f.project.includes(q) || f.group.toLowerCase().includes(q))) return false;
-    if (state.fileFilters.project && f.project !== state.fileFilters.project) return false;
-    if (state.fileFilters.group && f.group !== state.fileFilters.group) return false;
-    if (state.fileFilters.status && f.status !== state.fileFilters.status) return false;
+    if (q) {
+      const fields = state.fileSearchIn.size ? [...state.fileSearchIn] : ["name", "project", "folder", "sheet"];
+      const hay = fields.map(k => String(f[k] || "")).join(" ").toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    if (state.fileStatusSet.size && !state.fileStatusSet.has(f.status)) return false;
+    if (state.fileGroupSet.size && !state.fileGroupSet.has(f.group)) return false;
     return true;
   }).sort((a, b) => { const k = state.fileSort.key; const cmp = String(a[k]).localeCompare(String(b[k])); return state.fileSort.asc ? cmp : -cmp; });
 }
 
+function pushFileUndo() {
+  state.fileUndoStack.push(JSON.stringify(state.files));
+  if (state.fileUndoStack.length > 25) state.fileUndoStack.shift();
+  state.fileRedoStack = [];
+}
+
 function renderFiles() {
   const list = filteredFiles();
-  const incCount = state.files.filter(f => f.included).length;
+  const incFiltered = list.filter(f => f.included).length;
   const ur = unreadableCount();
-  const activeFilters = Object.values(state.fileFilters).filter(Boolean).length;
+
+  // Build compact active filter chips
+  const chips = [];
+  if (state.fileSearch.trim()) chips.push({ lbl: `Search: "${state.fileSearch.trim()}"`, act: `state.fileSearch='';render()` });
+  state.fileStatusSet.forEach(s => chips.push({ lbl: `Status: ${s}`, act: `state.fileStatusSet.delete('${s}');render()` }));
+  state.fileGroupSet.forEach(g => chips.push({ lbl: `Group: ${g}`, act: `state.fileGroupSet.delete('${g}');render()` }));
+
+  const searchOpts = [["name","File name"],["project","Project No."],["folder","Folder path"],["sheet","Worksheet"]];
+  const statusOpts = ["Changed","New","Unchanged","Superseded","Unreadable"];
+  const groupOpts = ["METHODS","TECH"];
 
   return `
     ${ur > 0 ? `<div class="banner amber"><div><strong>⚠️ ${ur} file could not be read automatically</strong> — <em>3291 Restricted Register.xlsx</em> is password-protected.</div><button class="sm" onclick="inspectFile('r6')">View Details</button></div>` : ""}
 
     <div class="card">
-      <div class="toolbar" style="margin-bottom:14px">
-        <div class="toolbar-group" style="flex:1;min-width:240px">
-          <input type="search" style="max-width:290px" placeholder="Search file name or project…" value="${state.fileSearch}" oninput="state.fileSearch=this.value;renderFilesTableOnly()">
-          <span class="badge green">${incCount} included</span>
-          <span class="badge grey">${state.files.length - incCount} skipped</span>
-          ${state.fileHighlighted.size ? `<span class="badge blue">${state.fileHighlighted.size} highlighted</span>` : ""}
-        </div>
-
+      <!-- Top Action Bar -->
+      <div class="toolbar" style="margin-bottom:8px">
         <div class="toolbar-group">
-          <div class="popover-wrap">
-            <button class="sm" onclick="togglePopover('file-filter-pop')">🎛️ Filters ${activeFilters ? `(${activeFilters})` : "▾"}</button>
-            <div class="popover" id="file-filter-pop">
-              <strong>Filter files</strong>
-              <div><label style="font-size:12px;color:var(--muted)">Project</label>
-                <select onchange="state.fileFilters.project=this.value;render()"><option value="">All projects</option><option value="3291" ${state.fileFilters.project==="3291"?"selected":""}>3291</option><option value="2745" ${state.fileFilters.project==="2745"?"selected":""}>2745</option></select>
-              </div>
-              <div><label style="font-size:12px;color:var(--muted)">Main group</label>
-                <select onchange="state.fileFilters.group=this.value;render()"><option value="">All groups</option><option value="METHODS" ${state.fileFilters.group==="METHODS"?"selected":""}>METHODS</option><option value="TECH" ${state.fileFilters.group==="TECH"?"selected":""}>TECH</option></select>
-              </div>
-              <div><label style="font-size:12px;color:var(--muted)">Status</label>
-                <select onchange="state.fileFilters.status=this.value;render()"><option value="">All statuses</option>${["Changed","New","Unchanged","Superseded","Unreadable"].map(s=>`<option value="${s}" ${state.fileFilters.status===s?"selected":""}>${s}</option>`).join("")}</select>
-              </div>
-              <button class="sm" onclick="state.fileFilters={project:'',group:'',status:''};render()">Clear all filters</button>
-            </div>
-          </div>
-
-          <div class="popover-wrap">
-            <button class="sm" onclick="togglePopover('file-more-pop')">⋯ More Actions</button>
-            <div class="popover" id="file-more-pop" style="min-width:215px">
-              <button class="ghost sm" onclick="invertFiles()">⇄ Invert included files</button>
-              <button class="ghost sm" onclick="excludeAllFiles()">☐ Exclude all files</button>
-              <button class="ghost sm" onclick="includeReadyFiles()">☑ Include all readable latest</button>
-              ${state.fileUndo ? `<button class="ghost sm" onclick="undoFiles()">↩ Undo last change</button>` : ""}
-              <button class="ghost sm" onclick="go('Start')">📁 Change source folders</button>
-            </div>
-          </div>
-
-          <button class="primary sm" onclick="toast('Scan complete: 4 registers read, 1 unchanged reused, 1 password-protected flagged.')">▶ Scan Selected Files</button>
+          <button class="sm" onclick="toggleVisibleFiles(true)">☑ Select matching (${list.length})</button>
+          <button class="sm" onclick="toggleVisibleFiles(false)">☐ Deselect matching</button>
+          <button class="sm" onclick="invertFiles()">⇄ Invert</button>
+          <button class="sm" ${!state.fileUndoStack.length ? "disabled" : ""} onclick="undoFiles()">↩ Undo</button>
+          <button class="sm" ${!state.fileRedoStack.length ? "disabled" : ""} onclick="redoFiles()">↪ Redo</button>
+        </div>
+        <div class="toolbar-group">
+          <span class="badge green">${incFiltered} / ${list.length} included</span>
+          <button class="primary sm" onclick="toast('Scan complete: 4 registers read, 1 unchanged reused, 1 password-protected flagged.')">▶ Scan Selected</button>
         </div>
       </div>
 
+      <!-- Second Row: Recessed Search & Vertical Multi-Select Popover Filter Bar -->
+      <div class="filter-bar">
+        <div class="toolbar-group" style="flex:1;min-width:220px">
+          <input type="search" style="max-width:280px" placeholder="Search registers…" value="${state.fileSearch}" oninput="state.fileSearch=this.value;renderFilesTableOnly()">
+        </div>
+        <div class="toolbar-group">
+          <div class="popover-wrap">
+            <button class="sm" onclick="toggleMenu('pop-search-in')">Search in · ${state.fileSearchIn.size} ▾</button>
+            <div class="popover" id="pop-search-in">
+              <strong style="font-size:12px;padding:2px 6px;color:var(--muted)">Search inside columns</strong>
+              ${searchOpts.map(([k, lbl]) => `<label class="check-opt"><input type="checkbox" ${state.fileSearchIn.has(k)?"checked":""} onchange="toggleSetItem(state.fileSearchIn,'${k}')"> ${lbl}</label>`).join("")}
+            </div>
+          </div>
+
+          <div class="popover-wrap">
+            <button class="sm" onclick="toggleMenu('pop-status')">Status${state.fileStatusSet.size ? ` · ${state.fileStatusSet.size}` : " · All"} ▾</button>
+            <div class="popover" id="pop-status">
+              <strong style="font-size:12px;padding:2px 6px;color:var(--muted)">Filter by status</strong>
+              ${statusOpts.map(s => `<label class="check-opt"><input type="checkbox" ${state.fileStatusSet.has(s)?"checked":""} onchange="toggleSetItem(state.fileStatusSet,'${s}')"> ${s}</label>`).join("")}
+            </div>
+          </div>
+
+          <div class="popover-wrap">
+            <button class="sm" onclick="toggleMenu('pop-group')">Group${state.fileGroupSet.size ? ` · ${state.fileGroupSet.size}` : " · All"} ▾</button>
+            <div class="popover" id="pop-group">
+              <strong style="font-size:12px;padding:2px 6px;color:var(--muted)">Filter by main group</strong>
+              ${groupOpts.map(g => `<label class="check-opt"><input type="checkbox" ${state.fileGroupSet.has(g)?"checked":""} onchange="toggleSetItem(state.fileGroupSet,'${g}')"> ${g}</label>`).join("")}
+            </div>
+          </div>
+
+          <button class="ghost sm" onclick="go('Start')">📁 Folders</button>
+        </div>
+      </div>
+
+      ${chips.length ? `
+        <div class="chip-bar">
+          ${chips.map(c => `<span class="filter-chip">${c.lbl} <button onclick="${c.act}" title="Remove filter">✕</button></span>`).join("")}
+          <button class="ghost sm" onclick="state.fileSearch='';state.fileStatusSet.clear();state.fileGroupSet.clear();render()">Clear all</button>
+        </div>` : ""}
+
       <div class="table-wrap" id="files-table-host">${buildFilesTableHtml(list)}</div>
-      <div style="margin-top:10px;font-size:12px;color:var(--muted)">
-        Power shortcuts (optional): <strong>Click</strong> highlights · <strong>Shift+Click</strong> range · <strong>Ctrl+Click</strong> toggle · <strong>Space</strong> include/exclude · <strong>Delete</strong> exclude only · <strong>Right-click</strong> menu.
+      <div style="margin-top:8px;font-size:11.8px;color:var(--muted)">
+        Header checkbox selects <strong>all filtered items</strong> (checked / indeterminate / unchecked). Shortcuts: <strong>Shift/Ctrl+Click</strong> · <strong>Space</strong> toggle · <strong>Delete</strong> exclude · <strong>Right-click</strong> menu.
       </div>
     </div>
   `;
+}
+
+function toggleSetItem(set, val) {
+  if (set.has(val)) set.delete(val);
+  else set.add(val);
+  render();
 }
 
 function buildFilesTableHtml(list) {
   const statusBadge = s => s === "Changed" || s === "New" ? "green" : s === "Unreadable" ? "red" : s === "Superseded" ? "amber" : "grey";
   return `<table>
     <thead><tr>
-      <th style="width:42px"><input type="checkbox" ${list.length && list.every(f => f.included) ? "checked" : ""} onchange="toggleVisibleFiles(this.checked)"></th>
+      <th style="width:42px"><input id="hdr-files-chk" type="checkbox" title="Select or deselect all filtered files" onchange="toggleVisibleFiles(this.checked)"></th>
       <th onclick="sortFiles('name')">File Name ↕</th>
       <th onclick="sortFiles('project')">Project ↕</th>
       <th onclick="sortFiles('group')">Group ↕</th>
       <th onclick="sortFiles('modified')">Last Updated ↕</th>
       <th onclick="sortFiles('status')">Status ↕</th>
-      <th style="width:86px">Details</th>
+      <th style="width:84px">Details</th>
     </tr></thead>
     <tbody>
       ${list.map((f, idx) => `
         <tr class="${state.fileHighlighted.has(f.id) ? "highlighted" : ""}" onclick="handleFileRowClick(event,'${f.id}',${idx})" oncontextmenu="openFileCtx(event,'${f.id}')">
           <td onclick="event.stopPropagation()"><input type="checkbox" ${f.included ? "checked" : ""} onchange="toggleFile('${f.id}')"></td>
-          <td><strong>${f.name}</strong><span class="sub-cell">${f.projectName}</span></td>
+          <td title="${f.name} — ${f.projectName}"><div class="name-cell">${fileIconSvg(f.status)}<div class="name-text"><strong>${f.name}</strong><span class="sub-cell">${f.projectName}</span></div></div></td>
           <td>${f.project}</td>
           <td><span class="badge ${f.group === "METHODS" ? "blue" : "grey"}">${f.group}</span></td>
           <td>${f.modified}</td>
@@ -718,17 +828,16 @@ function openFileCtx(ev, id) {
     <button onclick="toast('Demo: opens original Excel file read-only.');closeCtx()">📄 Open original file</button>
     <button onclick="toast('Demo: opens containing folder.');closeCtx()">📁 Open folder</button>
   `;
-  menu.style.left = Math.min(ev.clientX, window.innerWidth - 230) + "px";
-  menu.style.top = Math.min(ev.clientY, window.innerHeight - 170) + "px";
+  menu.style.left = Math.min(ev.clientX, window.innerWidth - 220) + "px";
+  menu.style.top = Math.min(ev.clientY, window.innerHeight - 165) + "px";
   menu.classList.add("open");
 }
-function renderFilesTableOnly() { const host = document.getElementById("files-table-host"); if (host) host.innerHTML = buildFilesTableHtml(filteredFiles()); }
-function toggleFile(id) { state.fileUndo = JSON.parse(JSON.stringify(state.files)); const f = state.files.find(x => x.id === id); if (f) f.included = !f.included; render(); }
-function toggleVisibleFiles(v) { state.fileUndo = JSON.parse(JSON.stringify(state.files)); filteredFiles().forEach(f => f.included = v); render(); }
-function invertFiles() { state.fileUndo = JSON.parse(JSON.stringify(state.files)); state.files.forEach(f => f.included = !f.included); toast("Inverted included files."); render(); }
-function excludeAllFiles() { state.fileUndo = JSON.parse(JSON.stringify(state.files)); state.files.forEach(f => f.included = false); toast("Excluded all files (files on disk untouched)."); render(); }
-function includeReadyFiles() { state.fileUndo = JSON.parse(JSON.stringify(state.files)); state.files.forEach(f => f.included = f.status !== "Superseded" && f.status !== "Unreadable"); toast("Included all readable latest registers."); render(); }
-function undoFiles() { if (!state.fileUndo) return; state.files = state.fileUndo; state.fileUndo = null; toast("File choices restored."); render(); }
+function renderFilesTableOnly() { const host = document.getElementById("files-table-host"); if (host) { host.innerHTML = buildFilesTableHtml(filteredFiles()); syncHeaderCheckboxes(); } }
+function toggleFile(id) { pushFileUndo(); const f = state.files.find(x => x.id === id); if (f) f.included = !f.included; render(); }
+function toggleVisibleFiles(v) { pushFileUndo(); filteredFiles().forEach(f => f.included = v); render(); }
+function invertFiles() { pushFileUndo(); filteredFiles().forEach(f => f.included = !f.included); toast("Inverted filtered files."); render(); }
+function undoFiles() { if (!state.fileUndoStack.length) return; state.fileRedoStack.push(JSON.stringify(state.files)); state.files = JSON.parse(state.fileUndoStack.pop()); toast("Undid file change."); render(); }
+function redoFiles() { if (!state.fileRedoStack.length) return; state.fileUndoStack.push(JSON.stringify(state.files)); state.files = JSON.parse(state.fileRedoStack.pop()); toast("Redid file change."); render(); }
 function sortFiles(k) { state.fileSort = { key: k, asc: state.fileSort.key === k ? !state.fileSort.asc : true }; render(); }
 function inspectFile(id) {
   const f = state.files.find(x => x.id === id);
@@ -1334,7 +1443,7 @@ function renderFloatBar() {
   } else host.innerHTML = "";
 }
 
-function togglePopover(id) { document.querySelectorAll(".popover").forEach(p => { if (p.id !== id) p.classList.remove("open"); }); document.getElementById(id)?.classList.toggle("open"); }
+function toggleMenu(id) { document.querySelectorAll(".popover").forEach(p => { if (p.id !== id) p.classList.remove("open"); }); document.getElementById(id)?.classList.toggle("open"); }
 document.addEventListener("click", e => { if (!e.target.closest(".popover-wrap")) document.querySelectorAll(".popover").forEach(p => p.classList.remove("open")); if (!e.target.closest(".ctx-menu")) closeCtx(); });
 
 function render() {
@@ -1349,6 +1458,7 @@ function render() {
   else if (state.page === "Settings") view.innerHTML = renderSettings();
   renderActionBar();
   renderFloatBar();
+  syncHeaderCheckboxes();
 }
 render();
 
