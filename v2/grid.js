@@ -1,18 +1,25 @@
 "use strict";
-// Shared compact professional data-grid (T01 / R03) reused across Sources, Files, Classification, Review, and History.
+// Shared REV04.5 compact Explorer data-grid (T01 / R03 / NMDC-UX-REV04.5)
+// Supports tri-state header checkbox (Option C: all filtered items), vertical multi-select filter popovers,
+// active filter chips, Undo + Redo stacks, column sorting/reordering, and full keyboard navigation.
 (() => {
   function createGrid(container, opts) {
     const rowId = opts.rowId || ((r, i) => String(r.id ?? i));
     let allRows = Array.isArray(opts.rows) ? [...opts.rows] : [];
     let columns = (opts.columns || []).map(c => ({ ...c }));
     let filterText = "";
+    let searchInKeys = new Set(columns.map(c => c.key));
+    const facetDefs = Array.isArray(opts.facetFilters) ? opts.facetFilters : [];
+    const facetState = new Map(facetDefs.map(f => [f.key, new Set()]));
     let sortKey = opts.sortKey || "";
     let sortDesc = !!opts.sortDesc;
     let checked = new Set(opts.initialChecked || []);
     let highlighted = new Set();
     let activeId = null;
     let anchorIndex = -1;
+    let openPopKey = null;
     const undoStack = [];
+    const redoStack = [];
 
     const root = document.createElement("div");
     root.className = "nmdc-grid";
@@ -20,17 +27,29 @@
     root.setAttribute("role", "region");
     root.setAttribute("aria-label", opts.label || "Data table");
 
+    // Row 1: Compact Top Action Bar
     const topBar = document.createElement("div");
     topBar.className = "nmdc-grid-bar";
+    const bulkWrap = document.createElement("div");
+    bulkWrap.className = "nmdc-grid-bulk";
+    const countLabel = document.createElement("span");
+    countLabel.className = "nmdc-grid-count";
+    topBar.append(bulkWrap, countLabel);
+
+    // Row 2: Recessed Search & Vertical Multi-Select Popover Filter Bar
+    const filterBar = document.createElement("div");
+    filterBar.className = "filter-bar";
     const search = document.createElement("input");
     search.type = "search";
     search.placeholder = opts.searchPlaceholder || "Filter table…";
     search.setAttribute("aria-label", "Filter " + (opts.label || "table"));
-    const countLabel = document.createElement("span");
-    countLabel.className = "nmdc-grid-count";
-    const bulkWrap = document.createElement("div");
-    bulkWrap.className = "nmdc-grid-bulk";
-    topBar.append(search, countLabel, bulkWrap);
+    const facetWrap = document.createElement("div");
+    facetWrap.className = "nmdc-grid-bulk";
+    filterBar.append(search, facetWrap);
+
+    // Row 3: Active Filter Chips
+    const chipBar = document.createElement("div");
+    chipBar.className = "chip-bar";
 
     const wrap = document.createElement("div");
     wrap.className = "scroll";
@@ -42,16 +61,33 @@
 
     const detail = document.createElement("div");
     detail.className = "nmdc-grid-detail";
-    root.append(topBar, wrap, detail);
+    root.append(topBar, filterBar, chipBar, wrap, detail);
     container.append(root);
+
+    if (typeof document.addEventListener === "function") {
+      document.addEventListener("click", ev => {
+        if (!openPopKey) return;
+        const target = ev.target;
+        if (target && typeof target.closest === "function" && target.closest(".popover-wrap")) return;
+        openPopKey = null;
+        drawFilterControls();
+      });
+    }
 
     function visibleRows() {
       let rows = allRows;
       if (filterText) {
         const needle = filterText.toLowerCase();
+        const keys = searchInKeys.size ? [...searchInKeys] : columns.map(c => c.key);
         rows = rows.filter(r =>
-          columns.some(c => String(r[c.key] ?? "").toLowerCase().includes(needle))
+          keys.some(k => String(r[k] ?? "").toLowerCase().includes(needle))
         );
+      }
+      for (const def of facetDefs) {
+        const chosen = facetState.get(def.key);
+        if (chosen && chosen.size) {
+          rows = rows.filter(r => chosen.has(String(r[def.key] ?? "")));
+        }
       }
       if (sortKey) {
         rows = [...rows].sort((a, b) => {
@@ -69,6 +105,7 @@
     function pushUndo() {
       undoStack.push(new Set(checked));
       if (undoStack.length > 30) undoStack.shift();
+      redoStack.length = 0;
     }
 
     function notifySelection() {
@@ -83,33 +120,176 @@
       opts.renderDetail(detail, row);
     }
 
+    function buildPopover(key, triggerText, titleText, items, selectedSet, onToggle) {
+      const wrapPop = document.createElement("div");
+      wrapPop.className = "popover-wrap";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "sm";
+      btn.textContent = triggerText;
+      btn.setAttribute("aria-haspopup", "true");
+      btn.setAttribute("aria-expanded", String(openPopKey === key));
+      btn.onclick = ev => {
+        if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
+        openPopKey = openPopKey === key ? null : key;
+        drawFilterControls();
+      };
+      const pop = document.createElement("div");
+      pop.className = "popover" + (openPopKey === key ? " open" : "");
+      const ttl = document.createElement("div");
+      ttl.className = "popover-title";
+      ttl.textContent = titleText;
+      pop.append(ttl);
+      for (const [val, lbl] of items) {
+        const lab = document.createElement("label");
+        lab.className = "check-opt";
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = selectedSet.has(val);
+        cb.onchange = () => onToggle(val, cb.checked);
+        const sp = document.createElement("span");
+        sp.textContent = lbl;
+        lab.append(cb, sp);
+        pop.append(lab);
+      }
+      wrapPop.append(btn, pop);
+      return wrapPop;
+    }
+
+    function drawFilterControls() {
+      facetWrap.replaceChildren();
+      if (columns.length > 1) {
+        facetWrap.append(buildPopover(
+          "__search_in",
+          `Search in · ${searchInKeys.size} ▾`,
+          "Search inside columns",
+          columns.map(c => [c.key, c.label]),
+          searchInKeys,
+          (val, on) => {
+            if (on) searchInKeys.add(val); else searchInKeys.delete(val);
+            draw();
+          }
+        ));
+      }
+      for (const def of facetDefs) {
+        const uniq = [...new Set(allRows.map(r => String(r[def.key] ?? "")).filter(Boolean))].sort();
+        if (!uniq.length) continue;
+        const chosen = facetState.get(def.key);
+        facetWrap.append(buildPopover(
+          def.key,
+          `${def.label}${chosen.size ? ` · ${chosen.size}` : " · All"} ▾`,
+          `Filter by ${def.label}`,
+          uniq.map(v => [v, v]),
+          chosen,
+          (val, on) => {
+            if (on) chosen.add(val); else chosen.delete(val);
+            draw();
+          }
+        ));
+      }
+
+      // Active filter chips
+      chipBar.replaceChildren();
+      const chips = [];
+      if (filterText) {
+        chips.push({ label: `Search: "${filterText}"`, clear: () => { filterText = ""; search.value = ""; draw(); } });
+      }
+      for (const def of facetDefs) {
+        const chosen = facetState.get(def.key);
+        for (const v of chosen) {
+          chips.push({ label: `${def.label}: ${v}`, clear: () => { chosen.delete(v); draw(); } });
+        }
+      }
+      if (chips.length) {
+        for (const c of chips) {
+          const pill = document.createElement("span");
+          pill.className = "filter-chip";
+          pill.textContent = c.label + " ";
+          const x = document.createElement("button");
+          x.type = "button";
+          x.textContent = "✕";
+          x.setAttribute("aria-label", "Remove " + c.label);
+          x.onclick = c.clear;
+          pill.append(x);
+          chipBar.append(pill);
+        }
+        const clearAll = document.createElement("button");
+        clearAll.type = "button";
+        clearAll.className = "ghost sm";
+        clearAll.textContent = "Clear all";
+        clearAll.onclick = () => {
+          filterText = "";
+          search.value = "";
+          for (const s of facetState.values()) s.clear();
+          draw();
+        };
+        chipBar.append(clearAll);
+        chipBar.style.display = "flex";
+      } else {
+        chipBar.style.display = "none";
+      }
+    }
+
     function draw() {
       const rows = visibleRows();
       const visIds = rows.map((r, i) => rowId(r, i));
-      const allChecked = visIds.length > 0 && visIds.every(id => checked.has(id));
-      const someChecked = visIds.some(id => checked.has(id));
+      const incFiltered = visIds.filter(id => checked.has(id)).length;
+      const allChecked = visIds.length > 0 && incFiltered === visIds.length;
+      const someChecked = incFiltered > 0 && !allChecked;
 
-      countLabel.textContent = `${rows.length} shown · ${checked.size} included · ${highlighted.size} selected`;
+      countLabel.textContent = `${rows.length} shown · ${incFiltered} / ${rows.length} included · ${highlighted.size} selected`;
 
       bulkWrap.replaceChildren();
       if (opts.selectable !== false) {
-        const undoBtn = document.createElement("button");
-        undoBtn.type = "button";
-        undoBtn.textContent = "Undo";
-        undoBtn.disabled = undoStack.length === 0;
-        undoBtn.onclick = () => {
-          if (!undoStack.length) return;
-          checked = undoStack.pop();
+        const selBtn = document.createElement("button");
+        selBtn.type = "button";
+        selBtn.className = "sm";
+        selBtn.textContent = `Select matching (${visIds.length})`;
+        selBtn.onclick = () => {
+          pushUndo();
+          visIds.forEach(id => checked.add(id));
           notifySelection();
           draw();
         };
-        bulkWrap.append(undoBtn);
+
+        const deselBtn = document.createElement("button");
+        deselBtn.type = "button";
+        deselBtn.className = "sm";
+        deselBtn.textContent = "Deselect matching";
+        deselBtn.onclick = () => {
+          pushUndo();
+          visIds.forEach(id => checked.delete(id));
+          notifySelection();
+          draw();
+        };
+
+        const invBtn = document.createElement("button");
+        invBtn.type = "button";
+        invBtn.className = "sm";
+        invBtn.textContent = "Invert";
+        invBtn.onclick = () => api.invertChecked();
+
+        const undoBtn = document.createElement("button");
+        undoBtn.type = "button";
+        undoBtn.className = "sm";
+        undoBtn.textContent = "Undo";
+        undoBtn.disabled = undoStack.length === 0;
+        undoBtn.onclick = () => api.undo();
+
+        const redoBtn = document.createElement("button");
+        redoBtn.type = "button";
+        redoBtn.className = "sm";
+        redoBtn.textContent = "Redo";
+        redoBtn.disabled = redoStack.length === 0;
+        redoBtn.onclick = () => api.redo();
+
+        bulkWrap.append(selBtn, deselBtn, invBtn, undoBtn, redoBtn);
       }
       for (const act of (opts.bulkActions || [])) {
         const btn = document.createElement("button");
         btn.type = "button";
+        btn.className = act.primary ? "primary sm" : "sm";
         btn.textContent = act.label;
-        if (act.primary) btn.className = "primary";
         btn.onclick = () => act.onClick({
           checked: new Set(checked),
           highlighted: new Set(highlighted),
@@ -119,6 +299,8 @@
         bulkWrap.append(btn);
       }
 
+      drawFilterControls();
+
       thead.replaceChildren();
       const hr = document.createElement("tr");
       if (opts.selectable !== false) {
@@ -127,7 +309,8 @@
         const master = document.createElement("input");
         master.type = "checkbox";
         master.checked = allChecked;
-        master.indeterminate = !allChecked && someChecked;
+        master.indeterminate = someChecked;
+        master.title = "Select or deselect all filtered rows";
         master.setAttribute("aria-label", "Include all visible rows");
         master.onchange = () => {
           pushUndo();
@@ -295,7 +478,16 @@
       },
       undo() {
         if (!undoStack.length) return false;
+        redoStack.push(new Set(checked));
         checked = undoStack.pop();
+        notifySelection();
+        draw();
+        return true;
+      },
+      redo() {
+        if (!redoStack.length) return false;
+        undoStack.push(new Set(checked));
+        checked = redoStack.pop();
         notifySelection();
         draw();
         return true;

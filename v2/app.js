@@ -64,7 +64,94 @@ function button(text, fn, cls) {
   return e;
 }
 
-function notice(text) { $("notice").textContent = text || ""; }
+function toast(msg) {
+  const host = $("toasts");
+  if (!host || !msg) return;
+  host.replaceChildren();
+  const t = el("div", msg, "toast");
+  host.append(t);
+  setTimeout(() => { t.style.opacity = "0"; t.style.transition = "opacity .25s"; setTimeout(() => t.remove(), 260); }, 2800);
+}
+
+function notice(text) {
+  $("notice").textContent = text || "";
+  if (text) toast(text);
+}
+
+function makeIconBadge(kind) {
+  const sp = document.createElement("span");
+  const isLock = kind === "unreadable" || kind === "encrypted";
+  const isFolder = kind === "folder";
+  const tone = isFolder ? "blue" : isLock ? "red" : kind === "excluded" || kind === "superseded" ? "amber" : "green";
+  sp.className = "ico-badge " + tone;
+  sp.setAttribute("aria-hidden", "true");
+  const path = isFolder
+    ? '<path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h3.67c.7 0 1.37.3 1.84.82l1.17 1.3c.28.31.68.48 1.1.48H18.5A2.5 2.5 0 0 1 21 9.1v8.4A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5v-11Z"/>'
+    : isLock
+      ? '<path d="M17 10h-1V7a4 4 0 1 0-8 0v3H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2Zm-7-3a2 2 0 1 1 4 0v3h-4V7Z"/>'
+      : '<path d="M6 2a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8.83a2 2 0 0 0-.59-1.42l-4.82-4.82A2 2 0 0 0 13.17 2H6Zm2 9h8v2H8v-2Zm0 4h8v2H8v-2Zm0-8h4v2H8V7Z"/>';
+  sp.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">${path}</svg>`;
+  return sp;
+}
+
+function openDrawer(titleText, bodyNodes, footNodes = []) {
+  const bg = $("drawer-bg");
+  if (!bg) return;
+  $("drawer-title").textContent = titleText || "Details";
+  $("drawer-body").replaceChildren(...(Array.isArray(bodyNodes) ? bodyNodes : [bodyNodes]));
+  $("drawer-foot").replaceChildren(...footNodes);
+  bg.classList.add("open");
+}
+
+function closeDrawer() {
+  const bg = $("drawer-bg");
+  if (bg) bg.classList.remove("open");
+}
+
+function openQuickJump() {
+  const existing = document.getElementById("quick-jump-modal");
+  if (existing) { existing.remove(); return; }
+  const overlay = el("div", undefined, "modal-overlay");
+  overlay.id = "quick-jump-modal";
+  overlay.onclick = ev => { if (ev.target === overlay) overlay.remove(); };
+  const box = el("div", undefined, "card modal-box");
+  box.append(el("h3", "Quick Jump (Ctrl+K)"));
+  const inp = el("input");
+  inp.type = "search";
+  inp.placeholder = "Jump to a screen or action…";
+  inp.setAttribute("aria-label", "Quick jump search");
+  const list = el("div");
+  list.style.display = "grid";
+  list.style.gap = "5px";
+  const targets = [
+    ["1. Dashboard — Start & Source Folders", () => navigate("Dashboard")],
+    ["2. Files — Discovery, Filter & Scan", () => navigate("Files")],
+    ["3. Classification — Studio, Rules & Custom Fields", () => navigate("Classification")],
+    ["4. Review — Save Choices & Approve Snapshot", () => navigate("Review")],
+    ["5. Results — Consolidated Index & Multi-Sheet Excel", () => navigate("Results")],
+    ["History — Approved Snapshots & Exports", () => navigate("History")],
+    ["Settings — Theme, Folders, Backups & AI Support", () => navigate("Settings")],
+    ["Help / Report Issue (Privacy-Redacted)", () => openHelpModal()],
+  ];
+  function drawList() {
+    const q = inp.value.trim().toLowerCase();
+    list.replaceChildren();
+    for (const [label, fn] of targets) {
+      if (q && !label.toLowerCase().includes(q)) continue;
+      const b = button(label, () => { overlay.remove(); return fn(); }, "ghost");
+      b.style.justifyContent = "flex-start";
+      list.append(b);
+    }
+  }
+  inp.oninput = drawList;
+  drawList();
+  const bar = toolbar(box);
+  bar.append(button("Close (Esc)", () => overlay.remove()));
+  box.append(inp, list, bar);
+  overlay.append(box);
+  document.body.append(overlay);
+  setTimeout(() => inp.focus(), 20);
+}
 
 async function api(path, body, raw = false) {
   body = await window.nmdcDesktopSelection(path, body);
@@ -216,9 +303,21 @@ function renderStepper(workflow) {
   }
 }
 
+function syncThemeUi(theme) {
+  const isLight = theme === "light";
+  document.documentElement.setAttribute("data-theme", isLight ? "light" : "dark");
+  const btn = $("theme-toggle");
+  if (btn) {
+    btn.innerHTML = isLight
+      ? '<svg class="ico" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg> Dark'
+      : '<svg class="ico" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg> Light';
+  }
+}
+
 async function status() {
   currentStatus = await api("/api/status");
   $("status").textContent = "Job: " + currentStatus.job.status + " · Approved events: " + currentStatus.events.toLocaleString();
+  syncThemeUi(currentStatus.settings.theme);
   document.body.classList.toggle("dark", currentStatus.settings.theme === "dark");
   document.body.classList.toggle("compact", currentStatus.settings.density === "compact");
   return currentStatus;
@@ -358,12 +457,23 @@ async function renderDashboard(s, seq) {
     const gridHost = el("div");
     srcCard.append(gridHost);
     const grid = window.NmdcGrid.create(gridHost, {
+      label: "Source folders",
       rows: roots,
       rowId: r => r.id,
       columns: [
-        { key: "path", label: "Location" },
-        { key: "status", label: "Status" },
-        { key: "enabled", label: "Enabled" },
+        {
+          key: "path",
+          label: "Location",
+          render: r => {
+            const box = el("div", undefined, "name-cell");
+            const txt = el("div", undefined, "name-text");
+            txt.append(el("strong", r.path || ""));
+            box.append(makeIconBadge("folder"), txt);
+            return box;
+          },
+        },
+        { key: "status", label: "Status", render: r => el("span", String(r.status || ""), "badge " + (String(r.status).toUpperCase() === "AVAILABLE" ? "ok" : "warn")) },
+        { key: "enabled", label: "Enabled", render: r => el("span", r.enabled ? "Included" : "Excluded", "badge " + (r.enabled ? "blue" : "")) },
       ],
       onDeleteKey: async ids => {
         if (!ids.length) return;
@@ -461,15 +571,64 @@ async function renderFiles(s, seq) {
   if (disc.files?.length && window.NmdcGrid) {
     const host = el("div");
     dCard.append(host);
+    const openFileDrawer = r => {
+      const kv = el("div", undefined, "kv");
+      for (const [k, v] of [
+        ["Workbook", r.relative_path || ""],
+        ["Source Root", r.source_root || ""],
+        ["Status", r.status || ""],
+        ["Modified Date", r.modified || "—"],
+        ["Notes", r.reason || "Verified read-only source register."],
+      ]) {
+        kv.append(el("div", k, "k"), el("div", String(v)));
+      }
+      openDrawer(r.relative_path || "Workbook Details", [kv], [button("Done", closeDrawer, "primary")]);
+    };
     window.NmdcGrid.create(host, {
+      label: "Discovered workbooks",
       rows: disc.files,
       rowId: r => r.relative_path,
-      columns: [
-        { key: "relative_path", label: "Workbook" },
+      searchPlaceholder: "Search registers…",
+      facetFilters: [
+        { key: "status", label: "Status" },
         { key: "source_root", label: "Source Root" },
-        { key: "status", label: "Discovery Status" },
+      ],
+      columns: [
+        {
+          key: "relative_path",
+          label: "Workbook",
+          render: r => {
+            const st = String(r.status || "").toLowerCase();
+            const kind = st.includes("unreadable") || st.includes("encrypt") ? "unreadable" : st.includes("exclud") || st.includes("supersed") ? "excluded" : "ready";
+            const box = el("div", undefined, "name-cell");
+            const txt = el("div", undefined, "name-text");
+            txt.append(el("strong", r.relative_path || ""));
+            if (r.reason) txt.append(el("span", r.reason, "sub-cell"));
+            box.append(makeIconBadge(kind), txt);
+            return box;
+          },
+        },
+        { key: "source_root", label: "Source Root" },
+        {
+          key: "status",
+          label: "Discovery Status",
+          render: r => {
+            const st = String(r.status || "");
+            const low = st.toLowerCase();
+            const cls = low.includes("unreadable") || low.includes("encrypt") ? "err" : low.includes("exclud") || low.includes("supersed") ? "warn" : "ok";
+            return el("span", st, "badge " + cls);
+          },
+        },
         { key: "modified", label: "Modified Date" },
-        { key: "reason", label: "Notes" },
+        {
+          key: "reason",
+          label: "Details",
+          render: r => {
+            const b = button("Inspect →", () => openFileDrawer(r), "ghost sm");
+            b.addEventListener("click", ev => ev.stopPropagation());
+            return b;
+          },
+        },
       ],
     });
   } else {
@@ -1413,8 +1572,95 @@ async function loadRows(c, seq, control, isExportMode) {
 }
 
 document.querySelectorAll("nav button").forEach(b => { b.onclick = () => navigate(b.dataset.page).catch(e => notice(e.message)); });
-if ($("toggle-sidebar")) $("toggle-sidebar").onclick = () => { document.body.classList.toggle("sidebar-collapsed"); };
+if ($("toggle-sidebar")) $("toggle-sidebar").onclick = () => {
+  document.body.classList.toggle("sidebar-collapsed");
+  $("toggle-sidebar").textContent = document.body.classList.contains("sidebar-collapsed") ? "»" : "«";
+};
 if ($("help-report")) $("help-report").onclick = openHelpModal;
+if ($("quick-jump")) $("quick-jump").onclick = openQuickJump;
+if ($("drawer-close")) $("drawer-close").onclick = closeDrawer;
+if ($("drawer-bg")) $("drawer-bg").onclick = ev => { if (ev.target === $("drawer-bg")) closeDrawer(); };
+if ($("theme-toggle")) $("theme-toggle").onclick = async () => {
+  try {
+    const next = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
+    await api("/api/preferences", { theme: next });
+    await status();
+    if (page === "Settings") await render();
+  } catch (e) { notice(e.message); }
+};
+
+document.addEventListener("keydown", ev => {
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k") {
+    ev.preventDefault();
+    openQuickJump();
+  } else if (ev.key === "Escape") {
+    closeDrawer();
+    const qm = document.getElementById("quick-jump-modal");
+    if (qm) qm.remove();
+    const sm = document.getElementById("support-modal");
+    if (sm) sm.remove();
+  }
+});
+
+/* Drag-to-Resize Sidebar & Right Slide-Over Inspector Drawer (NMDC-UX-REV04.5) */
+(() => {
+  const savedSb = localStorage.getItem("nmdc-sidebar-w");
+  if (savedSb && /^\d+px$/.test(savedSb)) document.documentElement.style.setProperty("--sidebar-w", savedSb);
+  const sbHandle = $("sidebar-resizer");
+  const drHandle = $("drawer-resizer");
+  let mode = null;
+
+  if (sbHandle) {
+    sbHandle.addEventListener("mousedown", e => {
+      e.preventDefault();
+      mode = "sidebar";
+      sbHandle.classList.add("dragging");
+      document.body.style.cursor = "col-resize";
+    });
+    sbHandle.addEventListener("dblclick", () => {
+      document.body.classList.remove("sidebar-collapsed");
+      document.documentElement.style.setProperty("--sidebar-w", "226px");
+      localStorage.setItem("nmdc-sidebar-w", "226px");
+      if ($("toggle-sidebar")) $("toggle-sidebar").textContent = "«";
+    });
+  }
+  if (drHandle) {
+    drHandle.addEventListener("mousedown", e => {
+      e.preventDefault();
+      mode = "drawer";
+      drHandle.classList.add("dragging");
+      document.body.style.cursor = "col-resize";
+    });
+    drHandle.addEventListener("dblclick", () => {
+      document.documentElement.style.setProperty("--drawer-w", "460px");
+    });
+  }
+  window.addEventListener("mousemove", e => {
+    if (!mode) return;
+    if (mode === "sidebar") {
+      if (e.clientX < 110) {
+        document.body.classList.add("sidebar-collapsed");
+        if ($("toggle-sidebar")) $("toggle-sidebar").textContent = "»";
+      } else {
+        document.body.classList.remove("sidebar-collapsed");
+        if ($("toggle-sidebar")) $("toggle-sidebar").textContent = "«";
+        const w = Math.max(175, Math.min(360, Math.round(e.clientX))) + "px";
+        document.documentElement.style.setProperty("--sidebar-w", w);
+        localStorage.setItem("nmdc-sidebar-w", w);
+      }
+    } else if (mode === "drawer") {
+      const w = Math.max(340, Math.min(Math.round(window.innerWidth * 0.85), Math.round(window.innerWidth - e.clientX))) + "px";
+      document.documentElement.style.setProperty("--drawer-w", w);
+    }
+  });
+  window.addEventListener("mouseup", () => {
+    if (!mode) return;
+    if (sbHandle) sbHandle.classList.remove("dragging");
+    if (drHandle) drHandle.classList.remove("dragging");
+    document.body.style.cursor = "";
+    mode = null;
+  });
+})();
 
 $("refresh").onclick = async () => {
   try {

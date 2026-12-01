@@ -1,1 +1,79 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NMDC Document Index V2</title><link rel="stylesheet" href="/style.css"><script src="/desktop_bridge.js" defer></script><script src="/grid.js" defer></script><script src="/app.js" defer></script></head><body><aside id="sidebar"><div class="brand-row"><div><h2>NMDC <span>V2</span></h2><p>Document Index</p></div><button id="toggle-sidebar" type="button" title="Collapse sidebar" aria-label="Collapse sidebar">«</button></div><nav aria-label="Primary workflow"><button data-page="Dashboard">Dashboard</button><button data-page="Files">Files</button><button data-page="Classification">Classification</button><button data-page="Review">Review</button><button data-page="Results">Results</button></nav><div class="nav-bottom"><nav aria-label="History and Settings"><button data-page="History">History</button><button data-page="Settings">Settings</button></nav><p class="muted">RC-NMDC-UX-001 candidate</p><button id="exit" type="button">Exit application</button></div></aside><main><header><div><h1 id="title">Dashboard</h1><p id="status" role="status">Connecting…</p></div><div class="header-actions"><button id="help-report" type="button">Help / Report Issue</button><button id="refresh" type="button">Refresh</button></div></header><div id="stepper" class="stepper" aria-label="Workflow progress"></div><div id="notice" role="alert"></div><section id="content"></section><footer>Local processing · Read-only DATA · Approved snapshots exported only</footer></main></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>NMDC Document Index V2</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/desktop_bridge.js" defer></script>
+  <script src="/grid.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <aside id="sidebar">
+    <div class="brand-row">
+      <div class="brand-left">
+        <div class="brand-logo" aria-hidden="true">N</div>
+        <div>
+          <h2>NMDC <span>V2</span></h2>
+          <p>Document Index</p>
+        </div>
+      </div>
+      <button id="toggle-sidebar" type="button" title="Collapse sidebar" aria-label="Collapse sidebar">«</button>
+    </div>
+
+    <div class="section-lbl">Guided Workflow</div>
+    <nav aria-label="Primary workflow">
+      <button data-page="Dashboard" type="button"><span class="step-num" aria-hidden="true">1</span><span class="nav-label">Dashboard</span></button>
+      <button data-page="Files" type="button"><span class="step-num" aria-hidden="true">2</span><span class="nav-label">Files</span></button>
+      <button data-page="Classification" type="button"><span class="step-num" aria-hidden="true">3</span><span class="nav-label">Classification</span></button>
+      <button data-page="Review" type="button"><span class="step-num" aria-hidden="true">4</span><span class="nav-label">Review</span></button>
+      <button data-page="Results" type="button"><span class="step-num" aria-hidden="true">5</span><span class="nav-label">Results</span></button>
+    </nav>
+
+    <div class="nav-bottom">
+      <nav aria-label="History and Settings">
+        <button data-page="History" type="button"><svg class="ico" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg><span class="nav-label">History</span></button>
+        <button data-page="Settings" type="button"><svg class="ico" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg><span class="nav-label">Settings</span></button>
+      </nav>
+      <p class="muted">REV04.5 · RC-NMDC-UX-001</p>
+      <button id="exit" type="button">Exit application</button>
+    </div>
+    <div class="sidebar-resizer" id="sidebar-resizer" title="Drag to resize sidebar · Double-click to reset"></div>
+  </aside>
+
+  <main>
+    <header>
+      <div class="header-left">
+        <h1 id="title">Dashboard</h1>
+        <p id="status" role="status">Connecting…</p>
+      </div>
+      <div class="header-actions">
+        <button id="quick-jump" class="sm" type="button" title="Quick Jump (Ctrl+K)"><svg class="ico" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg> Quick Jump <span class="kbd" aria-hidden="true">Ctrl+K</span></button>
+        <span class="rev-pill">REV04.5</span>
+        <button id="theme-toggle" class="sm" type="button" aria-label="Switch color theme"><svg class="ico" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg> Light</button>
+        <button id="help-report" class="sm" type="button"><svg class="ico" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> Help / Report Issue</button>
+        <button id="refresh" class="sm" type="button"><svg class="ico" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg> Refresh</button>
+      </div>
+    </header>
+    <div id="stepper" class="stepper" aria-label="Workflow progress"></div>
+    <div id="notice" role="alert"></div>
+    <section id="content"></section>
+    <footer>Local processing · Read-only DATA · Approved snapshots exported only</footer>
+  </main>
+
+  <div class="drawer-backdrop" id="drawer-bg">
+    <div class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+      <div class="drawer-resizer" id="drawer-resizer" title="Drag to widen or narrow panel · Double-click to reset"></div>
+      <div class="drawer-head">
+        <h3 id="drawer-title" style="margin:0">Details</h3>
+        <button id="drawer-close" class="ghost sm" type="button" aria-label="Close details panel">✕</button>
+      </div>
+      <div class="drawer-body" id="drawer-body"></div>
+      <div class="drawer-foot" id="drawer-foot"></div>
+    </div>
+  </div>
+
+  <div class="toast-wrap" id="toasts" aria-live="polite"></div>
+</body>
+</html>
