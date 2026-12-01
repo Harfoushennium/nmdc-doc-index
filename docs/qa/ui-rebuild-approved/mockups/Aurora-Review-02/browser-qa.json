@@ -1,0 +1,44 @@
+{
+  "revision": "Aurora Studio Review 02",
+  "status": "draft",
+  "html_sha256": "a74d6a2ba1345e9cf79230757dbba6d988a360fab07188b49a3134d22bf49864",
+  "method": "local Chromium set_content; 1440x1000 plus 1024x768 Dashboard",
+  "reviewer": "implementer self-check",
+  "tests": [
+    {
+      "name": "All 7 workspaces in both themes, no page overflow at 1440px",
+      "status": "PASS"
+    },
+    {
+      "name": "Dashboard: real counts, modes, faded prior data, picker, project list",
+      "status": "PASS"
+    },
+    {
+      "name": "Files: discovery, range select, context menu, process",
+      "status": "PASS"
+    },
+    {
+      "name": "Classification: chart filtering, hierarchy, wizard, search lists",
+      "status": "PASS"
+    },
+    {
+      "name": "Review approvals, four-step delivery, actual XLSX download and history sheets",
+      "status": "PASS"
+    },
+    {
+      "name": "Settings, AI support and sidebar collapse",
+      "status": "PASS"
+    },
+    {
+      "name": "Dashboard 1024px responsive layout",
+      "status": "PASS"
+    },
+    {
+      "name": "No uncaught JS exceptions",
+      "status": "PASS"
+    }
+  ],
+  "independent_qa": "NOT RUN",
+  "native_device_launch": "NOT RUN",
+  "owner_acceptance": "PENDING"
+}
