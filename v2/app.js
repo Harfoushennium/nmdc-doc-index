@@ -37,6 +37,11 @@ let settingsTab = "general";
 let classTab = "studio";
 let reviewTab = "decisions";
 let wizardState = null;
+let studioFieldId = "Discipline";
+let studioView = "map";
+let studioFilterVal = "";
+let studioSearch = "";
+let studioPage = 0;
 
 window.nmdcFlushPendingSaves = async () => {
   let dq, fq;
@@ -424,15 +429,23 @@ async function renderDashboard(s, seq) {
   }
 
   if (metrics?.groups) {
-    for (const [field, rows] of Object.entries(metrics.groups)) {
-      const chart = card("Documents by " + field);
-      if (mode === "new") chart.classList.add("faded");
-      for (const row of rows) {
-        const line = toolbar(chart);
-        const meter = el("progress");
-        meter.max = Math.max(1, metrics.documents);
-        meter.value = row.count;
-        line.append(el("span", row.value + ": " + row.count), meter);
+    const nonEmpty = Object.entries(metrics.groups).filter(([, rows]) => Array.isArray(rows) && rows.length > 0);
+    if (nonEmpty.length) {
+      const grpWrap = el("div", undefined, "split-two" + (mode === "new" ? " faded" : ""));
+      content.append(grpWrap);
+      for (const [field, rows] of nonEmpty) {
+        const chart = card("Documents by " + field, grpWrap);
+        for (const row of rows.slice(0, 8)) {
+          const line = el("div", undefined, "bar-row");
+          line.onclick = () => { studioFieldId = field; studioView = "docs"; studioFilterVal = row.value; navigate("Classification"); };
+          const pct = Math.round((row.count / Math.max(1, metrics.documents)) * 100);
+          const track = el("div", undefined, "bar-track");
+          const fill = el("div", undefined, "bar-fill");
+          fill.style.width = pct + "%";
+          track.append(fill);
+          line.append(el("span", row.value, "bar-lbl"), track, el("span", row.count.toLocaleString() + " docs", "bar-cnt"));
+          chart.append(line);
+        }
       }
     }
   }
@@ -689,9 +702,35 @@ async function renderClassification(s, seq) {
     const data = await api("/api/classification/studio");
     if (seq !== sequence) return;
     const st = data.studio || { fields: [], lists: [] };
-    const c = card("Dynamic classifications (" + (st.fields?.length || 0) + ")");
-    const bar = toolbar(c);
-    bar.append(
+    const evalMap = new Map((data.evaluations || []).map(e => [e.field_id || e.name, e]));
+
+    const builtinFields = [
+      { id: "Source Family", name: "Source Family", col: "Source Family", method: "Built-in Taxonomy", requirement: "required", builtin: true },
+      { id: "Discipline", name: "Discipline", col: "Discipline", method: "Built-in Rules", requirement: "required", builtin: true },
+      { id: "Category", name: "Category", col: "Category", method: "Built-in Rules", requirement: "required", builtin: true },
+      { id: "Subcategory", name: "Subcategory", col: "Subcategory", method: "Built-in Rules", requirement: "optional", builtin: true },
+    ];
+    const dynamicFields = (st.fields || []).map(f => ({
+      id: f.id,
+      name: f.name || f.id,
+      col: f.heading || f.name || f.id,
+      method: f.method || "conditional_rules",
+      requirement: f.requirement || "optional",
+      builtin: false,
+      raw: f,
+    }));
+    const allFields = [...builtinFields, ...dynamicFields];
+    const activeField = allFields.find(f => f.id === studioFieldId || f.name === studioFieldId) || allFields[1] || allFields[0];
+    studioFieldId = activeField.id;
+
+    // 2-Column REV04.5 Studio Layout
+    const layout = el("div", undefined, "studio-layout");
+    content.append(layout);
+
+    // Left Fields Rail
+    const rail = card("Fields (" + allFields.length + ")", layout);
+    const railTop = toolbar(rail);
+    railTop.append(
       button("+ Add Classification (6-stage wizard)", () => {
         wizardState = {
           step: 1,
@@ -715,28 +754,80 @@ async function renderClassification(s, seq) {
           },
         };
         render();
-      }, "primary"),
+      }, "primary sm")
+    );
+
+    const fList = el("div", undefined, "field-list");
+    for (const f of allFields) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "field-item" + (f.id === activeField.id ? " active" : "");
+      const meta = el("div", undefined, "f-meta");
+      meta.append(el("strong", f.name), el("span", f.method));
+      const ev = evalMap.get(f.id) || evalMap.get(f.name);
+      const badgeText = f.builtin ? "Core" : (ev ? `${ev.found ?? 0}/${ev.applicable ?? 0}` : "Custom");
+      const badgeCls = f.builtin ? "badge blue" : (ev && ev.missing_required > 0 ? "badge warn" : "badge ok");
+      btn.append(meta, el("span", badgeText, badgeCls));
+      btn.onclick = () => {
+        studioFieldId = f.id;
+        studioFilterVal = "";
+        studioPage = 0;
+        render();
+      };
+      fList.append(btn);
+    }
+    rail.append(fList);
+
+    const railFoot = toolbar(rail);
+    railFoot.style.marginTop = "12px";
+    railFoot.style.paddingTop = "10px";
+    railFoot.style.borderTop = "1px solid var(--border)";
+    railFoot.append(
+      button("Search Lists (" + (st.lists?.length || 0) + ")", () => {
+        const overlay = el("div", undefined, "modal-overlay");
+        overlay.onclick = ev => { if (ev.target === overlay) overlay.remove(); };
+        const box = el("div", undefined, "card modal-box");
+        box.append(el("h3", "Reusable Search Lists (e.g., Vessels)"));
+        box.append(el("p", "Match official names & aliases into one clean semicolon-separated cell (no duplicate document rows).", "muted"));
+        if (st.lists?.length) {
+          table(box, st.lists.map(l => ({ Name: l.name || l.id, Entries: (l.entries || []).length })), ["Name", "Entries"]);
+        } else {
+          box.append(el("p", "No search lists imported yet. Paste CSV lines (Official Name, Alias1; Alias2) below to import.", "muted"));
+        }
+        const nameInp = el("input");
+        nameInp.placeholder = "List name (e.g., NMDC Fleet Vessels)";
+        const csvInp = el("textarea");
+        csvInp.rows = 4;
+        csvInp.placeholder = "DLB-1000, DLB1000; Derrick Lay Barge 1000\nSEP-750, SEP750; Jack-Up 750";
+        const mBar = toolbar(box);
+        mBar.append(
+          button("Import & Save List", async () => {
+            const imported = await api("/api/classification/lists/import", { name: nameInp.value || "Imported List", text: csvInp.value });
+            st.lists = [...(st.lists || []).filter(x => x.id !== imported.list.id), imported.list];
+            await api("/api/classification/studio", st);
+            overlay.remove();
+            notice("Search list '" + imported.list.name + "' saved (" + (imported.list.entries?.length || 0) + " entries).");
+            await render();
+          }, "primary"),
+          button("Close", () => overlay.remove())
+        );
+        box.append(nameInp, csvInp, mBar);
+        overlay.append(box);
+        document.body.append(overlay);
+      }, "sm"),
       button("Save Studio Configuration", async () => {
         await api("/api/classification/studio", st);
         notice("Classification Studio configuration saved.");
         await render();
-      })
+      }, "sm")
     );
 
-    if (st.fields?.length) {
-      table(c, st.fields.map(f => ({
-        Name: f.name,
-        Method: f.method,
-        Completeness: f.requirement || "optional",
-        "Excel Heading": f.heading || f.name,
-        "Enabled": f.enabled === false ? "No" : "Yes",
-      })), ["Name", "Method", "Completeness", "Excel Heading", "Enabled"]);
-    } else {
-      c.append(el("p", "No dynamic classifications defined yet. Use the 6-stage wizard to add Search Lists, REV24 Conditional Rules, Pattern Extraction, Direct, Derived, Manual, or Combined fields.", "muted"));
-    }
+    // Right Studio Workspace
+    const rightCol = el("div");
+    layout.append(rightCol);
 
     if (wizardState) {
-      const w = card("Classification Wizard — Step " + wizardState.step + " of 6");
+      const w = card("Classification Wizard — Step " + wizardState.step + " of 6", rightCol);
       const f = wizardState.field;
       const stages = ["1. Define", "2. Detection", "3. Configure", "4. Requirements", "5. Preview & Review", "6. Excel Output"];
       tabsBar(w, stages.map((lbl, idx) => [String(idx + 1), lbl]), String(wizardState.step), v => { wizardState.step = Number(v); render(); });
@@ -786,11 +877,145 @@ async function renderClassification(s, seq) {
       else wBar.append(button("Finish & Save Classification", async () => {
         st.fields = [...(st.fields || []).filter(x => x.id !== f.id), f];
         await api("/api/classification/studio", st);
+        studioFieldId = f.id;
         wizardState = null;
         notice("Classification saved.");
         await render();
       }, "primary"));
       wBar.append(button("Cancel Wizard", () => { wizardState = null; render(); }));
+    }
+
+    const workCard = card("", rightCol);
+    const headRow = toolbar(workCard);
+    headRow.style.justifyContent = "space-between";
+    headRow.style.marginTop = "0";
+    const headLeft = el("div");
+    const h3 = el("h3", activeField.name);
+    h3.style.margin = "0";
+    const badges = el("div", undefined, "toolbar");
+    badges.style.margin = "4px 0 0";
+    badges.append(
+      el("span", activeField.method, "badge"),
+      el("span", activeField.requirement || "optional", "badge blue")
+    );
+    headLeft.append(h3, badges);
+    const headRight = el("div", undefined, "toolbar");
+    headRight.style.margin = "0";
+    headRight.append(
+      button("Edit Rules", () => {
+        if (activeField.builtin) {
+          classTab = "rules";
+          render();
+        } else {
+          wizardState = { step: 3, field: JSON.parse(JSON.stringify(activeField.raw)) };
+          render();
+        }
+      }, "sm")
+    );
+    headRow.append(headLeft, headRight);
+
+    // 4 Live Segmented Views matching REV04.5 Mockup
+    tabsBar(workCard, [
+      ["map", "Visual Distribution Map"],
+      ["fix", "Fix Missing / Unclassified"],
+      ["docs", "All Documents"],
+      ["excel", "Excel Preview"],
+    ], studioView, id => { studioView = id; studioPage = 0; render(); });
+
+    const bodyHost = el("div");
+    workCard.append(bodyHost);
+
+    // Load real live documents & grouping from the approved snapshot
+    const qFilters = {};
+    if (studioView === "docs" && studioFilterVal) {
+      qFilters[activeField.col] = [studioFilterVal];
+    } else if (studioView === "fix") {
+      qFilters[activeField.col] = ["", "UNCLASSIFIED"];
+    }
+    const params = new URLSearchParams({
+      scope: "documents",
+      q: studioSearch,
+      page: String(studioPage),
+      filters: JSON.stringify(qFilters),
+      group: studioView === "map" ? activeField.col : "",
+    });
+    let idx = { count: 0, rows: [], fields: [], groups: [] };
+    try { idx = await api("/api/index?" + params); } catch (_) {}
+    if (seq !== sequence) return;
+
+    if (studioView === "map") {
+      const groups = idx.groups || [];
+      const total = Math.max(1, idx.count || 0);
+      bodyHost.append(el("p", `Live distribution across ${idx.count.toLocaleString()} approved documents — click any bar to inspect those documents:`, "muted"));
+      if (!groups.length) {
+        bodyHost.append(el("p", "No approved documents indexed yet. Complete a scan and approval to populate live distributions.", "muted"));
+      } else {
+        for (const g of groups.slice(0, 25)) {
+          const valLabel = g.value || "(Blank)";
+          const rowEl = el("div", undefined, "bar-row" + (studioFilterVal === g.value ? " selected" : ""));
+          rowEl.onclick = () => {
+            studioFilterVal = g.value;
+            studioView = "docs";
+            studioPage = 0;
+            render();
+          };
+          const pct = Math.max(2, Math.round((g.count / total) * 100));
+          const track = el("div", undefined, "bar-track");
+          const fill = el("div", undefined, "bar-fill");
+          fill.style.width = pct + "%";
+          track.append(fill);
+          rowEl.append(
+            el("span", valLabel, "bar-lbl"),
+            track,
+            el("span", `${g.count.toLocaleString()} (${pct}%)`, "bar-cnt")
+          );
+          bodyHost.append(rowEl);
+        }
+      }
+    } else if (studioView === "docs" || studioView === "fix") {
+      const fBar = el("div", undefined, "filter-bar");
+      const sInp = el("input");
+      sInp.type = "search";
+      sInp.placeholder = "Search documents…";
+      sInp.value = studioSearch;
+      sInp.oninput = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => { studioSearch = sInp.value.trim(); studioPage = 0; render(); }, 180);
+      };
+      const pager = el("div", undefined, "nmdc-grid-bulk");
+      pager.append(
+        el("span", `${idx.count.toLocaleString()} matching documents`, "nmdc-grid-count"),
+        button("Previous", () => { studioPage = Math.max(0, studioPage - 1); render(); }, "sm"),
+        button("Next", () => { if ((studioPage + 1) * 100 < idx.count) { studioPage++; render(); } }, "sm")
+      );
+      fBar.append(sInp, pager);
+      bodyHost.append(fBar);
+
+      if (studioView === "docs" && studioFilterVal) {
+        const cBar = el("div", undefined, "chip-bar");
+        const pill = el("span", `${activeField.name}: ${studioFilterVal} `, "filter-chip");
+        const x = button("✕", () => { studioFilterVal = ""; studioPage = 0; render(); });
+        pill.append(x);
+        cBar.append(pill);
+        bodyHost.append(cBar);
+      }
+
+      if (!idx.rows?.length) {
+        bodyHost.append(el("p", studioView === "fix"
+          ? `All approved documents have a valid ${activeField.name} value (0 missing / unclassified).`
+          : "No matching documents found.", "muted"));
+      } else {
+        const cols = ["Project No.", "Document No.", "Document Title", activeField.col, "Latest Revision", "Source File"]
+          .filter((v, i, a) => a.indexOf(v) === i);
+        table(bodyHost, idx.rows, cols);
+      }
+    } else {
+      // Excel Preview
+      bodyHost.append(el("p", `Live preview of how your organized columns appear on the Excel INDEX sheet (${idx.count.toLocaleString()} total documents):`, "muted"));
+      const previewCols = ["Project No.", "Document No.", "Document Title", "Source Family", "Discipline", "Category", "Subcategory", ...dynamicFields.map(d => d.col)]
+        .filter((v, i, a) => a.indexOf(v) === i);
+      if (idx.rows?.length) table(bodyHost, idx.rows.slice(0, 25), previewCols);
+      else bodyHost.append(el("p", "No approved documents available for preview yet.", "muted"));
     }
     return;
   }
