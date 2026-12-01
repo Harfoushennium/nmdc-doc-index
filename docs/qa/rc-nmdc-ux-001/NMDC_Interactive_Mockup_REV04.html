@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>NMDC Document Index — REV04 Non-Coder Interactive Prototype</title>
+<title>NMDC Document Index — REV04.1 Non-Coder Interactive Prototype</title>
 <style>
 :root{
   color-scheme:dark;
@@ -38,17 +38,18 @@ button:hover:not(:disabled){background:var(--bg-hover);border-color:var(--border
 button:disabled{opacity:.42;cursor:not-allowed}
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
 button.primary:hover:not(:disabled){background:var(--accent-hover);border-color:var(--accent-hover)}
+button.success{background:#059669;border-color:#059669;color:#fff;font-weight:600}
+button.success:hover:not(:disabled){background:#047857}
 button.ghost{background:transparent;border-color:transparent}
 button.ghost:hover:not(:disabled){background:var(--bg-hover)}
 button.danger{color:var(--red);border-color:rgba(248,113,113,.35);background:var(--red-soft)}
 button.sm{padding:5px 10px;font-size:12.5px}
-input[type="text"],input[type="search"],input[type="number"],select,textarea{
+input[type="text"],input[type="search"],input[type="number"],input[type="date"],select,textarea{
   background:var(--bg-input);border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px 11px;width:100%;outline:none;transition:border-color .14s
 }
 input:focus,select:focus,textarea:focus{border-color:var(--accent)}
 input[type="checkbox"]{accent-color:var(--accent);width:16px;height:16px;cursor:pointer}
 
-/* App Shell */
 .app{display:grid;grid-template-columns:242px minmax(0,1fr);height:100vh;transition:grid-template-columns .18s ease}
 .app.collapsed{grid-template-columns:72px minmax(0,1fr)}
 .sidebar{background:var(--bg-elev);border-right:1px solid var(--border);display:flex;flex-direction:column;padding:16px 12px;gap:16px;user-select:none}
@@ -59,36 +60,31 @@ input[type="checkbox"]{accent-color:var(--accent);width:16px;height:16px;cursor:
 .app.collapsed .brand-text,.app.collapsed .nav-label,.app.collapsed .nav-meta,.app.collapsed .section-lbl{display:none}
 .section-lbl{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding:0 10px;margin-bottom:4px}
 .nav-group{display:flex;flex-direction:column;gap:3px}
-.nav-btn{width:100%;justify-content:flex-start;padding:9px 10px;border:1px solid transparent;background:transparent;border-radius:9px;color:var(--ink-soft);font-weight:500;position:relative}
+.nav-btn{width:100%;justify-content:flex-start;padding:9px 10px;border:1px solid transparent;background:transparent;border-radius:9px;color:var(--ink-soft);font-weight:500}
 .nav-btn:hover{background:var(--bg-hover);color:var(--ink)}
 .nav-btn.active{background:var(--accent-soft);color:var(--accent);border-color:rgba(59,130,246,.28);font-weight:600}
 .step-num{width:22px;height:22px;border-radius:50%;background:var(--bg-card);border:1px solid var(--border);font-size:11.5px;font-weight:700;display:grid;place-items:center;flex-shrink:0;color:var(--muted)}
 .nav-btn.active .step-num{background:var(--accent);border-color:var(--accent);color:#fff}
-.nav-btn.done .step-num{background:var(--green-soft);border-color:rgba(52,211,153,.4);color:var(--green)}
 .nav-meta{margin-left:auto;font-size:11px;padding:1px 7px;border-radius:999px;font-weight:600}
 .nav-meta.amber{background:var(--amber-soft);color:var(--amber)}
 .nav-meta.green{background:var(--green-soft);color:var(--green)}
 .sidebar-bottom{margin-top:auto;padding-top:12px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:3px}
 
-/* Main Column */
 .main-col{display:flex;flex-direction:column;min-width:0;height:100vh}
 .topbar{height:58px;border-bottom:1px solid var(--border);background:var(--bg-elev);padding:0 24px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-shrink:0}
 .topbar-left{display:flex;align-items:center;gap:12px;min-width:0}
 .topbar-title{font-size:15.5px;font-weight:700;white-space:nowrap}
 .topbar-sub{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .topbar-right{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.kbd{font-size:11px;padding:1px 6px;border-radius:5px;border:1px solid var(--border-strong);background:var(--bg-input);color:var(--muted)}
 .demo-pill{font-size:11.5px;font-weight:600;padding:4px 10px;border-radius:999px;background:var(--purple-soft);color:var(--purple);border:1px solid rgba(167,139,250,.28)}
 
-/* Scrollable Workspace */
-.workspace{flex:1;overflow-y:auto;padding:24px 28px 96px}
-.container{max-width:1120px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
-
-/* Sticky Bottom Action Bar */
+.workspace{flex:1;overflow-y:auto;padding:22px 28px 96px}
+.container{max-width:1140px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
 .actionbar{height:64px;border-top:1px solid var(--border);background:var(--bg-elev);padding:0 28px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-shrink:0}
 .actionbar-hint{font-size:13px;color:var(--ink-soft);display:flex;align-items:center;gap:8px}
 .actionbar-right{display:flex;align-items:center;gap:10px}
 
-/* Cards & Grids */
 .card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:18px 20px}
 .card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;flex-wrap:wrap}
 .card-head h2,.card-head h3{margin:0;font-size:15.5px;font-weight:650}
@@ -97,24 +93,21 @@ input[type="checkbox"]{accent-color:var(--accent);width:16px;height:16px;cursor:
 .grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .grid-4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 
-/* Hero Mode Cards */
-.hero-card{border:2px solid var(--border);background:var(--bg-card);border-radius:14px;padding:20px;cursor:pointer;transition:all .16s ease;display:flex;flex-direction:column;gap:8px;text-align:left}
+.hero-card{border:2px solid var(--border);background:var(--bg-card);border-radius:14px;padding:18px;cursor:pointer;transition:all .16s ease;display:flex;flex-direction:column;gap:8px;text-align:left}
 .hero-card:hover{border-color:var(--border-strong);transform:translateY(-1px)}
 .hero-card.selected{border-color:var(--accent);background:linear-gradient(180deg,var(--accent-soft),var(--bg-card))}
 .hero-top{display:flex;align-items:center;justify-content:space-between}
-.hero-icon{width:38px;height:38px;border-radius:10px;background:var(--bg-hover);display:grid;place-items:center;font-size:18px}
+.hero-icon{width:36px;height:36px;border-radius:10px;background:var(--bg-hover);display:grid;place-items:center;font-size:17px}
 .hero-card.selected .hero-icon{background:var(--accent);color:#fff}
-.hero-title{font-size:16px;font-weight:700}
-.hero-desc{font-size:13px;color:var(--ink-soft)}
+.hero-title{font-size:15.5px;font-weight:700}
+.hero-desc{font-size:12.8px;color:var(--ink-soft)}
 .faded{opacity:.48;transition:opacity .2s}
 
-/* KPI Strip */
 .kpi{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px}
 .kpi .k-lbl{font-size:12px;color:var(--muted)}
-.kpi .k-val{font-size:24px;font-weight:750;margin-top:3px;letter-spacing:-.02em}
+.kpi .k-val{font-size:23px;font-weight:750;margin-top:3px;letter-spacing:-.02em}
 .kpi .k-sub{font-size:11.5px;color:var(--muted);margin-top:2px}
 
-/* Pills & Badges */
 .badge{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap}
 .badge.green{background:var(--green-soft);color:var(--green)}
 .badge.amber{background:var(--amber-soft);color:var(--amber)}
@@ -122,41 +115,42 @@ input[type="checkbox"]{accent-color:var(--accent);width:16px;height:16px;cursor:
 .badge.blue{background:var(--accent-soft);color:var(--accent)}
 .badge.grey{background:var(--bg-hover);color:var(--ink-soft)}
 
-/* Banners */
 .banner{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-radius:10px;font-size:13px;flex-wrap:wrap}
 .banner.amber{background:var(--amber-soft);border:1px solid rgba(251,191,36,.32);color:var(--ink)}
 .banner.green{background:var(--green-soft);border:1px solid rgba(52,211,153,.32);color:var(--ink)}
 .banner.blue{background:var(--accent-soft);border:1px solid rgba(59,130,246,.32);color:var(--ink)}
+.banner.red{background:var(--red-soft);border:1px solid rgba(248,113,113,.32);color:var(--ink)}
 
-/* Clean Airtable-style Tables */
 .table-wrap{border:1px solid var(--border);border-radius:10px;overflow:auto;background:var(--bg-card)}
 table{width:100%;border-collapse:collapse;font-size:13px}
-th,td{text-align:left;padding:11px 13px;border-bottom:1px solid var(--border);white-space:nowrap}
+th,td{text-align:left;padding:10px 13px;border-bottom:1px solid var(--border);white-space:nowrap}
 th{background:var(--bg-elev);color:var(--muted);font-size:12px;font-weight:650;position:sticky;top:0;z-index:1;cursor:pointer;user-select:none}
 tbody tr{transition:background .1s;cursor:pointer}
 tbody tr:hover{background:var(--bg-hover)}
-tbody tr.highlighted{background:var(--accent-soft)}
+tbody tr.highlighted{background:var(--accent-soft);outline:1px solid rgba(59,130,246,.35)}
 tbody tr:last-child td{border-bottom:none}
 .sub-cell{display:block;font-size:11.5px;color:var(--muted);font-weight:400}
 
-/* Segmented Control */
 .seg{display:inline-flex;background:var(--bg-input);border:1px solid var(--border);border-radius:10px;padding:3px;gap:3px}
-.seg button{border:none;background:transparent;padding:6px 13px;border-radius:7px;font-size:13px;color:var(--ink-soft)}
+.seg button{border:none;background:transparent;padding:6px 12px;border-radius:7px;font-size:13px;color:var(--ink-soft)}
 .seg button.active{background:var(--bg-card);color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.25)}
 
-/* Toolbar & Popover */
 .toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .toolbar-group{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .popover-wrap{position:relative}
 .popover{position:absolute;top:calc(100% + 6px);right:0;min-width:290px;background:var(--bg-elev);border:1px solid var(--border-strong);border-radius:12px;padding:14px;box-shadow:var(--shadow);z-index:40;display:none;flex-direction:column;gap:10px}
 .popover.open{display:flex}
 
-/* Floating Bulk Selection Bar (Gmail/Linear style) */
+/* Right-click Context Menu */
+.ctx-menu{position:fixed;min-width:210px;background:var(--bg-elev);border:1px solid var(--border-strong);border-radius:10px;padding:6px;box-shadow:var(--shadow);z-index:90;display:none;flex-direction:column;gap:2px}
+.ctx-menu.open{display:flex}
+.ctx-menu button{width:100%;justify-content:flex-start;border:none;background:transparent;padding:7px 10px;font-size:12.5px}
+.ctx-menu button:hover{background:var(--bg-hover)}
+
 .float-bar{position:fixed;bottom:76px;left:50%;transform:translateX(-50%);background:#132138;border:1px solid var(--accent);color:#fff;padding:10px 16px;border-radius:12px;box-shadow:var(--shadow);display:flex;align-items:center;gap:10px;z-index:35;animation:popUp .15s ease}
 [data-theme="light"] .float-bar{background:#0f1d33}
 @keyframes popUp{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
 
-/* Slide-Over Inspector Drawer */
 .drawer-backdrop{position:fixed;inset:0;background:rgba(4,9,18,.52);z-index:50;display:none;justify-content:flex-end}
 .drawer-backdrop.open{display:flex}
 .drawer{width:460px;max-width:94vw;background:var(--bg-elev);border-left:1px solid var(--border);height:100%;display:flex;flex-direction:column;box-shadow:var(--shadow)}
@@ -167,32 +161,34 @@ tbody tr:last-child td{border-bottom:none}
 .kv{display:grid;grid-template-columns:130px 1fr;gap:8px 12px;font-size:13px}
 .kv .k{color:var(--muted)}
 
-/* Modal (Wizard / Help / Compare) */
 .modal-backdrop{position:fixed;inset:0;background:rgba(4,9,18,.62);z-index:60;display:none;align-items:center;justify-content:center;padding:20px}
 .modal-backdrop.open{display:flex}
-.modal{width:760px;max-width:96vw;max-height:90vh;background:var(--bg-elev);border:1px solid var(--border-strong);border-radius:16px;box-shadow:var(--shadow);display:flex;flex-direction:column;overflow:hidden}
+.modal{width:780px;max-width:96vw;max-height:90vh;background:var(--bg-elev);border:1px solid var(--border-strong);border-radius:16px;box-shadow:var(--shadow);display:flex;flex-direction:column;overflow:hidden}
 .modal-head{padding:18px 22px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
 .modal-head h3{margin:0;font-size:17px}
-.modal-body{padding:20px 22px;overflow-y:auto;display:flex;flex-direction:column;gap:16px}
+.modal-body{padding:20px 22px;overflow-y:auto;display:flex;flex-direction:column;gap:15px}
 .modal-foot{padding:14px 22px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px}
 
-/* Classification Split Layout */
 .studio-layout{display:grid;grid-template-columns:230px minmax(0,1fr);gap:16px;align-items:start}
 .field-list{display:flex;flex-direction:column;gap:5px}
 .field-item{width:100%;justify-content:space-between;padding:10px 12px;border-radius:9px;background:var(--bg-card);border:1px solid var(--border);text-align:left}
 .field-item.active{border-color:var(--accent);background:var(--accent-soft)}
-.bar-track{height:9px;border-radius:999px;background:var(--bg-hover);overflow:hidden;flex:1}
+.bar-row{display:flex;align-items:center;gap:12px;padding:7px 10px;border-radius:8px;cursor:pointer;border:1px solid transparent}
+.bar-row:hover{background:var(--bg-hover)}
+.bar-row.selected{background:var(--accent-soft);border-color:rgba(59,130,246,.35)}
+.bar-track{height:10px;border-radius:999px;background:var(--bg-hover);overflow:hidden;flex:1}
 .bar-fill{height:100%;border-radius:999px;background:var(--accent)}
 
-/* Settings 2-Col */
+.drop-zone{border:1px dashed var(--border-strong);border-radius:10px;padding:10px 12px;background:var(--bg-input);transition:all .15s}
+.drop-zone.drag-over{border-color:var(--accent);background:var(--accent-soft)}
+.drag-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:8px;background:var(--bg-card);border:1px solid var(--border);font-size:12.5px;cursor:grab;margin:3px}
+
 .settings-layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:16px;align-items:start}
 .chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--bg-hover);border:1px solid var(--border);font-size:12px}
 
-/* Toast (Auto-dismissing, never covers buttons!) */
-.toast-wrap{position:fixed;top:68px;right:24px;z-index:80;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.toast-wrap{position:fixed;top:68px;right:24px;z-index:95;display:flex;flex-direction:column;gap:8px;pointer-events:none}
 .toast{background:var(--bg-elev);border:1px solid var(--accent);color:var(--ink);padding:10px 15px;border-radius:10px;box-shadow:var(--shadow);font-size:13px;font-weight:500;pointer-events:auto}
 
-/* Collapsible Advanced Disclosure */
 details.adv{border:1px solid var(--border);border-radius:10px;background:var(--bg-elev);padding:12px 15px}
 details.adv summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--ink-soft);list-style:none;display:flex;align-items:center;justify-content:space-between}
 details.adv[open] summary{margin-bottom:12px;color:var(--ink)}
@@ -207,7 +203,6 @@ details.adv[open] summary{margin-bottom:12px;color:var(--ink)}
 </head>
 <body>
 <div id="app" class="app">
-  <!-- LEFT NAVIGATION RAIL -->
   <aside class="sidebar">
     <div class="brand">
       <div class="logo">N</div>
@@ -223,19 +218,12 @@ details.adv[open] summary{margin-bottom:12px;color:var(--ink)}
     </div>
 
     <div class="sidebar-bottom">
-      <button class="nav-btn" data-nav="History" onclick="go('History')">
-        <span>🕘</span><span class="nav-label">History</span>
-      </button>
-      <button class="nav-btn" data-nav="Settings" onclick="go('Settings')">
-        <span>⚙️</span><span class="nav-label">Settings</span>
-      </button>
-      <button class="nav-btn" onclick="toggleSidebar()" title="Collapse sidebar">
-        <span id="collapse-ico">«</span><span class="nav-label">Compact menu</span>
-      </button>
+      <button class="nav-btn" data-nav="History" onclick="go('History')"><span>🕘</span><span class="nav-label">History</span></button>
+      <button class="nav-btn" data-nav="Settings" onclick="go('Settings')"><span>⚙️</span><span class="nav-label">Settings</span></button>
+      <button class="nav-btn" onclick="toggleSidebar()" title="Compact sidebar"><span id="collapse-ico">«</span><span class="nav-label">Compact menu</span></button>
     </div>
   </aside>
 
-  <!-- MAIN COLUMN -->
   <div class="main-col">
     <header class="topbar">
       <div class="topbar-left">
@@ -243,58 +231,47 @@ details.adv[open] summary{margin-bottom:12px;color:var(--ink)}
         <span class="topbar-sub" id="top-sub">Choose how to update your document index</span>
       </div>
       <div class="topbar-right">
-        <span class="demo-pill">REV04 Prototype · Safe Demo Data</span>
+        <button class="sm" onclick="openQuickSearch()">🔍 Quick Jump <span class="kbd">Ctrl+K</span></button>
+        <span class="demo-pill">REV04.1 · 100% Contract Parity</span>
         <button class="sm" onclick="toggleTheme()" id="theme-btn">☀️ Light</button>
         <button class="sm" onclick="openHelpModal()">💬 Need Help?</button>
       </div>
     </header>
 
-    <main class="workspace">
-      <div class="container" id="view"></div>
-    </main>
-
+    <main class="workspace"><div class="container" id="view"></div></main>
     <footer class="actionbar" id="actionbar"></footer>
   </div>
 </div>
 
-<!-- FLOATING SELECTION BAR -->
 <div id="float-bar-host"></div>
+<div class="ctx-menu" id="ctx-menu"></div>
 
-<!-- SLIDE-OVER INSPECTOR DRAWER -->
 <div class="drawer-backdrop" id="drawer-bg" onclick="if(event.target===this)closeDrawer()">
   <div class="drawer">
-    <div class="drawer-head">
-      <h3 id="drawer-title">Details</h3>
-      <button class="ghost sm" onclick="closeDrawer()">✕</button>
-    </div>
+    <div class="drawer-head"><h3 id="drawer-title">Details</h3><button class="ghost sm" onclick="closeDrawer()">✕</button></div>
     <div class="drawer-body" id="drawer-body"></div>
     <div class="drawer-foot" id="drawer-foot"></div>
   </div>
 </div>
 
-<!-- MODAL (WIZARD / HELP / COMPARE / SEARCH LISTS) -->
 <div class="modal-backdrop" id="modal-bg" onclick="if(event.target===this)closeModal()">
   <div class="modal">
-    <div class="modal-head">
-      <h3 id="modal-title">Modal</h3>
-      <button class="ghost sm" onclick="closeModal()">✕</button>
-    </div>
+    <div class="modal-head"><h3 id="modal-title">Modal</h3><button class="ghost sm" onclick="closeModal()">✕</button></div>
     <div class="modal-body" id="modal-body"></div>
     <div class="modal-foot" id="modal-foot"></div>
   </div>
 </div>
 
-<!-- AUTO-DISMISSING TOASTS -->
 <div class="toast-wrap" id="toasts"></div>
 
 <script>
 "use strict";
 
-/* ===================== STATE (100% of REV03 features & options preserved) ===================== */
 const state = {
   page: "Start",
   theme: "dark",
-  mode: "update", // "update" | "new"
+  showSafetyTip: true,
+  mode: "update",
   showPortfolio: false,
   portfolioTab: "approved",
   folders: [
@@ -305,7 +282,6 @@ const state = {
   ],
   folderUndo: null,
 
-  // Files stage
   files: [
     { id: "r1", name: "3291 Methods Register.xlsx", project: "3291", projectName: "Offshore Pipeline Installation", group: "METHODS", modified: "2026-11-27", status: "Changed", included: true, folder: "D:\\Demo Registers\\3291\\Methods", sheet: "Deliverables", known: 4, prev: 2, issues: 0 },
     { id: "r2", name: "3291 Engineering Deliverables.xlsx", project: "3291", projectName: "Offshore Pipeline Installation", group: "TECH", modified: "2026-11-26", status: "Unchanged", included: true, folder: "D:\\Demo Registers\\3291\\Technical", sheet: "MDL", known: 4, prev: 2, issues: 0 },
@@ -318,13 +294,13 @@ const state = {
   fileFilters: { project: "", group: "", status: "" },
   fileSort: { key: "name", asc: true },
   fileHighlighted: new Set(),
+  lastFileClickIdx: null,
   fileUndo: null,
-  filesScanned: true,
 
-  // Classification Studio
-  classView: "fix", // "docs" | "map" | "fix" | "excel"
+  classView: "fix", // "fix" | "docs" | "map" | "excel"
   selectedFieldId: "vessel",
   classScope: "all",
+  classMapFilter: "",
   classSelectedDocs: new Set(),
   fields: [
     { id: "group", name: "Main Group", method: "Direct Extraction", req: "Required", heading: "Main Group", enabled: true },
@@ -352,8 +328,7 @@ const state = {
   ],
   classUndo: null,
 
-  // Review stage
-  reviewTab: "decisions", // "decisions" | "issues"
+  reviewTab: "decisions",
   reviewFilter: "all",
   reviewDecisions: [
     { id: "r1", file: "3291 Methods Register.xlsx", group: "METHODS", before: 2, proposed: 4, decision: "Accepted", note: "Ready to review", blocker: false, revBefore: "01", revAfter: "02" },
@@ -362,28 +337,30 @@ const state = {
     { id: "r4", file: "2745 Technical Register.xlsx", group: "TECH", before: 0, proposed: 2, decision: "Accepted", note: "New register", blocker: false, revBefore: "—", revAfter: "02" },
     { id: "r6", file: "3291 Restricted Register.xlsx", group: "TECH", before: 1, proposed: "Unknown", decision: "Held", note: "Password-protected workbook", blocker: true, revBefore: "01", revAfter: "Unknown" },
   ],
-  reviewSaved: true,
+  reviewSaved: false,
   approvedSnapshot: "IDX-029",
   extractionIssues: [
     { id: "EX-001", file: "3291 Restricted Register.xlsx", sheet: "Workbook", location: "File open", problem: "File is encrypted or password-protected; could not be read.", status: "Reported", ticket: "PAR-0001" }
   ],
 
-  // Export stage
-  exportStep: 1, // 1 | 2 | 3
+  exportStep: 1,
   exportSheets: { index: true, rev: true, tx: true, explorer: false },
   exportDelivery: "new", // "new" | "update" | "copy"
   exportPath: "D:\\Demo Output\\NMDC_Document_Index.xlsx",
   exportPreviewTab: "INDEX",
+  exportCapacityScenario: "normal", // "normal" | "oversized"
+  exportSplitConsented: false,
+  exportInspectResult: null,
   exportGenerated: false,
 
-  // History & Settings
   historyFilter: "all",
+  historyDateFrom: "",
   history: [
-    { id: "H-05", at: "2026-11-30 10:12", op: "Approval", ref: "IDX-029", desc: "Approved 4 registers (1 held for password review)", status: "Completed" },
-    { id: "H-04", at: "2026-11-28 16:40", op: "Excel Export", ref: "NMDC_Index_028.xlsx", desc: "Generated 3-sheet Excel workbook (7 documents, 16 events)", status: "Completed" },
-    { id: "H-03", at: "2026-11-28 16:35", op: "Approval", ref: "IDX-028", desc: "Approved 3 projects baseline snapshot", status: "Completed" },
-    { id: "H-02", at: "2026-11-27 11:05", op: "Support Report", ref: "SUP-0001", desc: "Reported password-protected workbook handling", status: "Verified" },
-    { id: "H-01", at: "2026-11-25 09:20", op: "Backup", ref: "BKP-20261125", desc: "Verified recovery snapshot created automatically", status: "Completed" },
+    { id: "H-05", at: "2026-11-30 10:12", date: "2026-11-30", op: "Approval", ref: "IDX-029", desc: "Approved 4 registers (1 held for password review)", status: "Completed" },
+    { id: "H-04", at: "2026-11-28 16:40", date: "2026-11-28", op: "Excel Export", ref: "NMDC_Index_028.xlsx", desc: "Generated 3-sheet Excel workbook (7 documents, 16 events)", status: "Completed" },
+    { id: "H-03", at: "2026-11-28 16:35", date: "2026-11-28", op: "Approval", ref: "IDX-028", desc: "Approved 3 projects baseline snapshot", status: "Completed" },
+    { id: "H-02", at: "2026-11-27 11:05", date: "2026-11-27", op: "Support Report", ref: "SUP-0001", desc: "Reported password-protected workbook handling", status: "Verified" },
+    { id: "H-01", at: "2026-11-25 09:20", date: "2026-11-25", op: "Backup", ref: "BKP-20261125", desc: "Verified recovery snapshot created automatically", status: "Completed" },
   ],
   settingsTab: "general",
   supportRegister: [
@@ -402,20 +379,17 @@ function toast(msg) {
   host.appendChild(t);
   setTimeout(() => { t.style.opacity = "0"; t.style.transition = "opacity .25s"; setTimeout(() => t.remove(), 260); }, 2800);
 }
-
 function toggleTheme() {
   state.theme = state.theme === "dark" ? "light" : "dark";
   document.documentElement.setAttribute("data-theme", state.theme);
   document.getElementById("theme-btn").textContent = state.theme === "dark" ? "☀️ Light" : "🌙 Dark";
   if (state.page === "Settings") render();
 }
-
 function toggleSidebar() {
   const app = document.getElementById("app");
   app.classList.toggle("collapsed");
   document.getElementById("collapse-ico").textContent = app.classList.contains("collapsed") ? "»" : "«";
 }
-
 function openDrawer(title, bodyHtml, footHtml = "") {
   document.getElementById("drawer-title").textContent = title;
   document.getElementById("drawer-body").innerHTML = bodyHtml;
@@ -423,7 +397,6 @@ function openDrawer(title, bodyHtml, footHtml = "") {
   document.getElementById("drawer-bg").classList.add("open");
 }
 function closeDrawer() { document.getElementById("drawer-bg").classList.remove("open"); }
-
 function openModal(title, bodyHtml, footHtml = "") {
   document.getElementById("modal-title").textContent = title;
   document.getElementById("modal-body").innerHTML = bodyHtml;
@@ -431,26 +404,84 @@ function openModal(title, bodyHtml, footHtml = "") {
   document.getElementById("modal-bg").classList.add("open");
 }
 function closeModal() { document.getElementById("modal-bg").classList.remove("open"); }
+function closeCtx() { document.getElementById("ctx-menu").classList.remove("open"); }
 
 function pendingVessels() { return state.docs.filter(d => d.vesselState === "pending").length; }
-function pendingDecisions() { return state.reviewDecisions.filter(r => r.decision === "Pending").length; }
 function unreadableCount() { return state.files.filter(f => f.status === "Unreadable" && f.included).length; }
+function go(page) { state.page = page; closeDrawer(); closeCtx(); render(); }
 
-function go(page) {
-  state.page = page;
-  closeDrawer();
-  render();
+/* ===================== QUICK SEARCH (CTRL+K) ===================== */
+function openQuickSearch() {
+  openModal("Quick Jump (Ctrl+K)", `
+    <input id="qs-inp" type="search" placeholder="Jump to a screen, document number, project, or setting…" oninput="filterQuickSearch(this.value)" autofocus>
+    <div id="qs-list" style="display:flex;flex-direction:column;gap:4px"></div>
+  `, `<button onclick="closeModal()">Close (Esc)</button>`);
+  filterQuickSearch("");
+  setTimeout(() => document.getElementById("qs-inp")?.focus(), 40);
+}
+function filterQuickSearch(q) {
+  const low = (q || "").trim().toLowerCase();
+  const items = [
+    { lbl: "1. Start — Choose Update or Fresh Search", act: () => { closeModal(); go("Start"); } },
+    { lbl: "2. Files — Pick Excel Registers", act: () => { closeModal(); go("Files"); } },
+    { lbl: "3. Organize — Fix Missing Vessels & Rules", act: () => { closeModal(); go("Organize"); } },
+    { lbl: "4. Review — Save & Approve Snapshot", act: () => { closeModal(); go("Review"); } },
+    { lbl: "5. Export — Preview & Create Multi-Sheet Excel", act: () => { closeModal(); go("Export"); } },
+    { lbl: "Add New Classification Field (6-Step Wizard)", act: () => { closeModal(); go("Organize"); openWizard(1); } },
+    { lbl: "Search Lists — NMDC Fleet Vessels", act: () => { closeModal(); openSearchListModal(); } },
+    { lbl: "History — Compare Two Versions", act: () => { closeModal(); go("History"); openCompareModal(); } },
+    { lbl: "Settings — AI Support & Diagnostics", act: () => { closeModal(); state.settingsTab = "support"; go("Settings"); } },
+    ...state.docs.map(d => ({ lbl: `Document: ${d.docNo} — ${d.title}`, act: () => { closeModal(); state.classView = "docs"; go("Organize"); } })),
+  ].filter(i => !low || i.lbl.toLowerCase().includes(low));
+  const host = document.getElementById("qs-list");
+  if (!host) return;
+  host.innerHTML = "";
+  items.slice(0, 10).forEach(i => {
+    const b = document.createElement("button");
+    b.className = "ghost";
+    b.style.justifyContent = "flex-start";
+    b.textContent = i.lbl;
+    b.onclick = i.act;
+    host.appendChild(b);
+  });
 }
 
-/* ===================== NAVIGATION & TOPBAR ===================== */
+/* ===================== KEYBOARD SHORTCUTS (R03 / F02) ===================== */
+document.addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openQuickSearch(); return; }
+  if (e.key === "Escape") { closeModal(); closeDrawer(); closeCtx(); state.fileHighlighted.clear(); if (state.page === "Files") render(); return; }
+  if (e.target.matches("input,textarea,select")) return;
+  if (state.page === "Files") {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
+      e.preventDefault();
+      state.fileHighlighted = new Set(filteredFiles().map(f => f.id));
+      toast(`Highlighted ${state.fileHighlighted.size} visible files.`);
+      render();
+    } else if (e.key === " " && state.fileHighlighted.size > 0) {
+      e.preventDefault();
+      state.fileUndo = JSON.parse(JSON.stringify(state.files));
+      const anyUnchecked = state.files.some(f => state.fileHighlighted.has(f.id) && !f.included);
+      state.files.forEach(f => { if (state.fileHighlighted.has(f.id)) f.included = anyUnchecked; });
+      toast(anyUnchecked ? "Included highlighted files." : "Excluded highlighted files.");
+      render();
+    } else if (e.key === "Delete" && state.fileHighlighted.size > 0) {
+      e.preventDefault();
+      state.fileUndo = JSON.parse(JSON.stringify(state.files));
+      state.files.forEach(f => { if (state.fileHighlighted.has(f.id)) f.included = false; });
+      toast("Excluded highlighted files from this run (files on disk are never deleted).");
+      render();
+    }
+  }
+});
+
+/* ===================== NAV ===================== */
 const STEPS = [
   { id: "Start", num: 1, label: "Start", sub: "Choose how to update your document index" },
   { id: "Files", num: 2, label: "Files", sub: "Pick which Excel registers to include" },
   { id: "Organize", num: 3, label: "Organize", sub: "Check labels, vessels, and custom fields" },
-  { id: "Review", num: 4, label: "Review", sub: "Confirm changes before updating the master index" },
-  { id: "Export", num: 5, label: "Export", sub: "Preview and create your clean Excel workbook" },
+  { id: "Review", num: 4, label: "Review", sub: "Save choices and approve before exporting" },
+  { id: "Export", num: 5, label: "Export", sub: "Preview and deliver your clean Excel workbook" },
 ];
-
 function renderNav() {
   const nav = document.getElementById("primary-nav");
   const pv = pendingVessels();
@@ -461,18 +492,10 @@ function renderNav() {
     if (s.id === "Files" && ur > 0) badge = `<span class="nav-meta amber">${ur}</span>`;
     if (s.id === "Organize" && pv > 0) badge = `<span class="nav-meta amber">${pv}</span>`;
     if (s.id === "Organize" && pv === 0) badge = `<span class="nav-meta green">✓</span>`;
-    if (s.id === "Review" && state.approvedSnapshot) badge = `<span class="nav-meta green">✓</span>`;
-    return `<button class="nav-btn ${active}" onclick="go('${s.id}')">
-      <span class="step-num">${s.num}</span>
-      <span class="nav-label">${s.label}</span>
-      ${badge}
-    </button>`;
+    if (s.id === "Review" && state.reviewSaved) badge = `<span class="nav-meta green">✓</span>`;
+    return `<button class="nav-btn ${active}" onclick="go('${s.id}')"><span class="step-num">${s.num}</span><span class="nav-label">${s.label}</span>${badge}</button>`;
   }).join("");
-
-  document.querySelectorAll(".sidebar-bottom .nav-btn[data-nav]").forEach(b => {
-    b.classList.toggle("active", b.dataset.nav === state.page);
-  });
-
+  document.querySelectorAll(".sidebar-bottom .nav-btn[data-nav]").forEach(b => b.classList.toggle("active", b.dataset.nav === state.page));
   const meta = STEPS.find(s => s.id === state.page) || (state.page === "History"
     ? { label: "History", sub: "Past approvals, Excel exports, and version comparisons" }
     : { label: "Settings", sub: "Appearance, folders, backups, updates, and AI support" });
@@ -480,59 +503,52 @@ function renderNav() {
   document.getElementById("top-sub").textContent = meta.sub;
 }
 
-/* ===================== STEP 1: START (DASHBOARD) ===================== */
+/* ===================== STEP 1: START ===================== */
 function renderStart() {
   const incFolders = state.folders.filter(f => f.included).length;
   const isNew = state.mode === "new";
   return `
+    ${state.showSafetyTip ? `
+      <div class="banner blue">
+        <div>🛡️ <strong>Safe by design:</strong> Your original Excel files in DATA are strictly read-only. Nothing changes in your approved index until you explicitly approve it in Step 4.</div>
+        <button class="ghost sm" onclick="state.showSafetyTip=false;render()">Dismiss</button>
+      </div>` : ""}
+
     <div class="grid-2">
       <button class="hero-card ${state.mode === "update" ? "selected" : ""}" onclick="setMode('update')">
-        <div class="hero-top">
-          <div class="hero-icon">🔄</div>
-          <span class="badge ${state.mode === "update" ? "blue" : "grey"}">${state.mode === "update" ? "Selected · Recommended" : "Choose"}</span>
-        </div>
+        <div class="hero-top"><div class="hero-icon">🔄</div><span class="badge ${state.mode === "update" ? "blue" : "grey"}">${state.mode === "update" ? "Selected · Recommended" : "Choose"}</span></div>
         <div class="hero-title">Update My Existing Index</div>
-        <div class="hero-desc">Keep your approved index (${state.approvedSnapshot}) and only scan new or updated registers. Fast and safe.</div>
+        <div class="hero-desc">Continue from your approved index (${state.approvedSnapshot}) and scan only new or changed registers.</div>
       </button>
-
       <button class="hero-card ${state.mode === "new" ? "selected" : ""}" onclick="setMode('new')">
-        <div class="hero-top">
-          <div class="hero-icon">✨</div>
-          <span class="badge ${state.mode === "new" ? "blue" : "grey"}">${state.mode === "new" ? "Selected" : "Choose"}</span>
-        </div>
+        <div class="hero-top"><div class="hero-icon">✨</div><span class="badge ${state.mode === "new" ? "blue" : "grey"}">${state.mode === "new" ? "Selected" : "Choose"}</span></div>
         <div class="hero-title">Start a Fresh Search</div>
-        <div class="hero-desc">Pick a brand-new set of project folders. Your current approved index stays untouched until you approve.</div>
+        <div class="hero-desc">Build a fresh proposal from selected folders. Your current approved index stays untouched.</div>
       </button>
     </div>
 
     <div class="card">
       <div class="card-head">
-        <div>
-          <h3>Your Source Folders</h3>
-          <p class="card-sub">Read-only folders containing your Excel registers. Removing a folder here never deletes files on your computer.</p>
-        </div>
+        <div><h3>Your Source Folders</h3><p class="card-sub">Removing a folder here never deletes files on disk or approved records.</p></div>
         <div class="toolbar-group">
           ${state.folderUndo ? `<button class="sm" onclick="undoFolder()">↩ Undo</button>` : ""}
           <button class="primary sm" onclick="addDemoFolder()">+ Add Folder…</button>
         </div>
       </div>
-
       <div class="table-wrap">
         <table>
           <thead><tr><th style="width:42px"><input type="checkbox" ${incFolders === state.folders.length && state.folders.length ? "checked" : ""} onchange="toggleAllFolders(this.checked)"></th><th>Folder</th><th>Main Group</th><th style="width:70px"></th></tr></thead>
           <tbody>
-            ${state.folders.map(f => `
-              <tr>
-                <td><input type="checkbox" ${f.included ? "checked" : ""} onchange="toggleFolder('${f.id}')"></td>
-                <td><strong>${f.name}</strong><span class="sub-cell">${f.path}</span></td>
-                <td><span class="badge ${f.group === "METHODS" ? "blue" : "grey"}">${f.group}</span></td>
-                <td><button class="ghost sm" title="Remove from list" onclick="removeFolder('${f.id}')">✕</button></td>
-              </tr>
-            `).join("")}
+            ${state.folders.map(f => `<tr>
+              <td><input type="checkbox" ${f.included ? "checked" : ""} onchange="toggleFolder('${f.id}')"></td>
+              <td><strong>${f.name}</strong><span class="sub-cell">${f.path}</span></td>
+              <td><span class="badge ${f.group === "METHODS" ? "blue" : "grey"}">${f.group}</span></td>
+              <td><button class="ghost sm" title="Remove" onclick="removeFolder('${f.id}')">✕</button></td>
+            </tr>`).join("")}
           </tbody>
         </table>
       </div>
-      <div style="margin-top:10px;font-size:12.5px;color:var(--muted)">${incFolders} of ${state.folders.length} folders selected for this run.</div>
+      <div style="margin-top:9px;font-size:12.5px;color:var(--muted)">${incFolders} of ${state.folders.length} folders selected for this run.</div>
     </div>
 
     <div class="${isNew ? "faded" : ""}">
@@ -540,12 +556,12 @@ function renderStart() {
         <div class="kpi"><div class="k-lbl">Approved Projects</div><div class="k-val">3</div><div class="k-sub">2 active in proposed update</div></div>
         <div class="kpi"><div class="k-lbl">Documents Indexed</div><div class="k-val">${state.docs.length}</div><div class="k-sub">3 METHODS · 4 TECH</div></div>
         <div class="kpi"><div class="k-lbl">Revisions Tracked</div><div class="k-val">12</div><div class="k-sub" style="color:var(--green)">+3 in this update</div></div>
-        <div class="kpi"><div class="k-lbl">Last Approved Index</div><div class="k-val" style="font-size:19px">${state.approvedSnapshot}</div><div class="k-sub">28 Nov 2026 · NMDC_Index_028.xlsx</div></div>
+        <div class="kpi"><div class="k-lbl">Approved Snapshot</div><div class="k-val" style="font-size:19px">${state.approvedSnapshot}</div><div class="k-sub">28 Nov 2026 · NMDC_Index_028.xlsx</div></div>
       </div>
     </div>
 
     <details class="adv" ${state.showPortfolio ? "open" : ""} ontoggle="state.showPortfolio=this.open">
-      <summary><span>📊 Project Portfolio &amp; Approved vs. Proposed Changes</span><span class="badge grey">Optional detail</span></summary>
+      <summary><span>📊 Project Portfolio &amp; Approved vs. Proposed Breakdown</span><span class="badge grey">Optional detail</span></summary>
       <div class="toolbar" style="margin-bottom:12px">
         <div class="seg">
           <button class="${state.portfolioTab === "approved" ? "active" : ""}" onclick="state.portfolioTab='approved';render()">Approved (3)</button>
@@ -553,39 +569,25 @@ function renderStart() {
         </div>
         <button class="sm" onclick="go('Export')">Open Excel Preview →</button>
       </div>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Project No.</th><th>Project Name</th><th>METHODS</th><th>TECH</th><th>Change</th></tr></thead>
-          <tbody>
-            <tr><td><strong>3291</strong></td><td>Offshore Pipeline Installation</td><td>2</td><td>3</td><td><span class="badge green">+2 revisions</span></td></tr>
-            <tr><td><strong>2745</strong></td><td>Marine Construction</td><td>1</td><td>1</td><td><span class="badge green">+1 new register</span></td></tr>
-            ${state.portfolioTab === "approved" ? `<tr><td><strong>3108</strong></td><td>Subsea Tie-In Package</td><td>0</td><td>1</td><td><span class="badge grey">Retained</span></td></tr>` : ""}
-          </tbody>
-        </table>
-      </div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Project No.</th><th>Project Name</th><th>METHODS</th><th>TECH</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr><td><strong>3291</strong></td><td>Offshore Pipeline Installation</td><td>2</td><td>3</td><td><span class="badge green">+2 revisions</span></td></tr>
+          <tr><td><strong>2745</strong></td><td>Marine Construction</td><td>1</td><td>1</td><td><span class="badge green">+1 new register</span></td></tr>
+          ${state.portfolioTab === "approved" ? `<tr><td><strong>3108</strong></td><td>Subsea Tie-In Package</td><td>0</td><td>1</td><td><span class="badge grey">Retained</span></td></tr>` : ""}
+        </tbody>
+      </table></div>
     </details>
   `;
 }
-
-function setMode(m) { state.mode = m; toast(m === "new" ? "Switched to Fresh Search mode (existing index dimmed)." : "Switched to Update Existing Index mode."); render(); }
+function setMode(m) { state.mode = m; toast(m === "new" ? "Fresh Search mode: existing index dimmed." : "Update Existing Index mode active."); render(); }
 function toggleFolder(id) { const f = state.folders.find(x => x.id === id); if (f) f.included = !f.included; render(); }
 function toggleAllFolders(v) { state.folders.forEach(f => f.included = v); render(); }
-function removeFolder(id) {
-  state.folderUndo = JSON.parse(JSON.stringify(state.folders));
-  state.folders = state.folders.filter(f => f.id !== id);
-  toast("Folder removed from list (files on disk were not touched).");
-  render();
-}
-function undoFolder() { if (!state.folderUndo) return; state.folders = state.folderUndo; state.folderUndo = null; toast("Folder list restored."); render(); }
-function addDemoFolder() {
-  state.folderUndo = JSON.parse(JSON.stringify(state.folders));
-  const n = state.folders.length + 1;
-  state.folders.push({ id: "f" + Date.now(), name: `340${n} · Methods`, path: `D:\\Demo Registers\\340${n}\\Methods`, group: "METHODS", included: true });
-  toast("Added folder 340" + n + " · Methods (read-only).");
-  render();
-}
+function removeFolder(id) { state.folderUndo = JSON.parse(JSON.stringify(state.folders)); state.folders = state.folders.filter(f => f.id !== id); toast("Folder removed (disk files untouched)."); render(); }
+function undoFolder() { if (!state.folderUndo) return; state.folders = state.folderUndo; state.folderUndo = null; toast("Folders restored."); render(); }
+function addDemoFolder() { state.folderUndo = JSON.parse(JSON.stringify(state.folders)); const n = state.folders.length + 1; state.folders.push({ id: "f" + Date.now(), name: `340${n} · Methods`, path: `D:\\Demo Registers\\340${n}\\Methods`, group: "METHODS", included: true }); toast("Added read-only folder."); render(); }
 
-/* ===================== STEP 2: FILES ===================== */
+/* ===================== STEP 2: FILES (FULL R03/R07 KEYBOARD & CONTEXT MENU) ===================== */
 function filteredFiles() {
   const q = state.fileSearch.trim().toLowerCase();
   return state.files.filter(f => {
@@ -594,11 +596,7 @@ function filteredFiles() {
     if (state.fileFilters.group && f.group !== state.fileFilters.group) return false;
     if (state.fileFilters.status && f.status !== state.fileFilters.status) return false;
     return true;
-  }).sort((a, b) => {
-    const k = state.fileSort.key;
-    const cmp = String(a[k]).localeCompare(String(b[k]));
-    return state.fileSort.asc ? cmp : -cmp;
-  });
+  }).sort((a, b) => { const k = state.fileSort.key; const cmp = String(a[k]).localeCompare(String(b[k])); return state.fileSort.asc ? cmp : -cmp; });
 }
 
 function renderFiles() {
@@ -608,18 +606,15 @@ function renderFiles() {
   const activeFilters = Object.values(state.fileFilters).filter(Boolean).length;
 
   return `
-    ${ur > 0 ? `
-      <div class="banner amber">
-        <div><strong>⚠️ ${ur} file could not be read automatically</strong> — <em>3291 Restricted Register.xlsx</em> is password-protected. Your other files are unaffected.</div>
-        <button class="sm" onclick="inspectFile('r6')">View Details</button>
-      </div>` : ""}
+    ${ur > 0 ? `<div class="banner amber"><div><strong>⚠️ ${ur} file could not be read automatically</strong> — <em>3291 Restricted Register.xlsx</em> is password-protected.</div><button class="sm" onclick="inspectFile('r6')">View Details</button></div>` : ""}
 
     <div class="card">
       <div class="toolbar" style="margin-bottom:14px">
         <div class="toolbar-group" style="flex:1;min-width:240px">
-          <input type="search" style="max-width:300px" placeholder="Search file name or project…" value="${state.fileSearch}" oninput="state.fileSearch=this.value;renderFilesTableOnly()">
+          <input type="search" style="max-width:290px" placeholder="Search file name or project…" value="${state.fileSearch}" oninput="state.fileSearch=this.value;renderFilesTableOnly()">
           <span class="badge green">${incCount} included</span>
           <span class="badge grey">${state.files.length - incCount} skipped</span>
+          ${state.fileHighlighted.size ? `<span class="badge blue">${state.fileHighlighted.size} highlighted</span>` : ""}
         </div>
 
         <div class="toolbar-group">
@@ -628,28 +623,13 @@ function renderFiles() {
             <div class="popover" id="file-filter-pop">
               <strong>Filter files</strong>
               <div><label style="font-size:12px;color:var(--muted)">Project</label>
-                <select onchange="state.fileFilters.project=this.value;render()">
-                  <option value="">All projects</option>
-                  <option value="3291" ${state.fileFilters.project==="3291"?"selected":""}>3291</option>
-                  <option value="2745" ${state.fileFilters.project==="2745"?"selected":""}>2745</option>
-                </select>
+                <select onchange="state.fileFilters.project=this.value;render()"><option value="">All projects</option><option value="3291" ${state.fileFilters.project==="3291"?"selected":""}>3291</option><option value="2745" ${state.fileFilters.project==="2745"?"selected":""}>2745</option></select>
               </div>
               <div><label style="font-size:12px;color:var(--muted)">Main group</label>
-                <select onchange="state.fileFilters.group=this.value;render()">
-                  <option value="">All groups</option>
-                  <option value="METHODS" ${state.fileFilters.group==="METHODS"?"selected":""}>METHODS</option>
-                  <option value="TECH" ${state.fileFilters.group==="TECH"?"selected":""}>TECH</option>
-                </select>
+                <select onchange="state.fileFilters.group=this.value;render()"><option value="">All groups</option><option value="METHODS" ${state.fileFilters.group==="METHODS"?"selected":""}>METHODS</option><option value="TECH" ${state.fileFilters.group==="TECH"?"selected":""}>TECH</option></select>
               </div>
               <div><label style="font-size:12px;color:var(--muted)">Status</label>
-                <select onchange="state.fileFilters.status=this.value;render()">
-                  <option value="">All statuses</option>
-                  <option value="Changed" ${state.fileFilters.status==="Changed"?"selected":""}>Changed</option>
-                  <option value="New" ${state.fileFilters.status==="New"?"selected":""}>New</option>
-                  <option value="Unchanged" ${state.fileFilters.status==="Unchanged"?"selected":""}>Unchanged</option>
-                  <option value="Superseded" ${state.fileFilters.status==="Superseded"?"selected":""}>Superseded</option>
-                  <option value="Unreadable" ${state.fileFilters.status==="Unreadable"?"selected":""}>Unreadable</option>
-                </select>
+                <select onchange="state.fileFilters.status=this.value;render()"><option value="">All statuses</option>${["Changed","New","Unchanged","Superseded","Unreadable"].map(s=>`<option value="${s}" ${state.fileFilters.status===s?"selected":""}>${s}</option>`).join("")}</select>
               </div>
               <button class="sm" onclick="state.fileFilters={project:'',group:'',status:''};render()">Clear all filters</button>
             </div>
@@ -657,23 +637,23 @@ function renderFiles() {
 
           <div class="popover-wrap">
             <button class="sm" onclick="togglePopover('file-more-pop')">⋯ More Actions</button>
-            <div class="popover" id="file-more-pop" style="min-width:210px">
+            <div class="popover" id="file-more-pop" style="min-width:215px">
               <button class="ghost sm" onclick="invertFiles()">⇄ Invert included files</button>
               <button class="ghost sm" onclick="excludeAllFiles()">☐ Exclude all files</button>
-              <button class="ghost sm" onclick="includeReadyFiles()">☑ Include all readable files</button>
+              <button class="ghost sm" onclick="includeReadyFiles()">☑ Include all readable latest</button>
               ${state.fileUndo ? `<button class="ghost sm" onclick="undoFiles()">↩ Undo last change</button>` : ""}
               <button class="ghost sm" onclick="go('Start')">📁 Change source folders</button>
             </div>
           </div>
 
-          <button class="primary sm" onclick="runScanDemo()">▶ Scan Selected Files</button>
+          <button class="primary sm" onclick="toast('Scan complete: 4 registers read, 1 unchanged reused, 1 password-protected flagged.')">▶ Scan Selected Files</button>
         </div>
       </div>
 
-      <div class="table-wrap" id="files-table-host">
-        ${buildFilesTableHtml(list)}
+      <div class="table-wrap" id="files-table-host">${buildFilesTableHtml(list)}</div>
+      <div style="margin-top:10px;font-size:12px;color:var(--muted)">
+        Power shortcuts (optional): <strong>Click</strong> highlights · <strong>Shift+Click</strong> range · <strong>Ctrl+Click</strong> toggle · <strong>Space</strong> include/exclude · <strong>Delete</strong> exclude only · <strong>Right-click</strong> menu.
       </div>
-      <div style="margin-top:10px;font-size:12px;color:var(--muted)">Tip: Click any file row to inspect its folder, worksheet, and extraction coverage. Press <strong>Space</strong> to toggle or <strong>Delete</strong> to exclude.</div>
     </div>
   `;
 }
@@ -688,11 +668,11 @@ function buildFilesTableHtml(list) {
       <th onclick="sortFiles('group')">Group ↕</th>
       <th onclick="sortFiles('modified')">Last Updated ↕</th>
       <th onclick="sortFiles('status')">Status ↕</th>
-      <th style="width:80px">Details</th>
+      <th style="width:86px">Details</th>
     </tr></thead>
     <tbody>
-      ${list.map(f => `
-        <tr class="${state.fileHighlighted.has(f.id) ? "highlighted" : ""}" onclick="inspectFile('${f.id}')">
+      ${list.map((f, idx) => `
+        <tr class="${state.fileHighlighted.has(f.id) ? "highlighted" : ""}" onclick="handleFileRowClick(event,'${f.id}',${idx})" oncontextmenu="openFileCtx(event,'${f.id}')">
           <td onclick="event.stopPropagation()"><input type="checkbox" ${f.included ? "checked" : ""} onchange="toggleFile('${f.id}')"></td>
           <td><strong>${f.name}</strong><span class="sub-cell">${f.projectName}</span></td>
           <td>${f.project}</td>
@@ -706,27 +686,48 @@ function buildFilesTableHtml(list) {
   </table>`;
 }
 
-function renderFilesTableOnly() {
-  const host = document.getElementById("files-table-host");
-  if (host) host.innerHTML = buildFilesTableHtml(filteredFiles());
+function handleFileRowClick(ev, id, idx) {
+  const list = filteredFiles();
+  if (ev.shiftKey && state.lastFileClickIdx !== null) {
+    const [a, b] = [Math.min(state.lastFileClickIdx, idx), Math.max(state.lastFileClickIdx, idx)];
+    for (let i = a; i <= b; i++) state.fileHighlighted.add(list[i].id);
+  } else if (ev.ctrlKey || ev.metaKey) {
+    if (state.fileHighlighted.has(id)) state.fileHighlighted.delete(id);
+    else state.fileHighlighted.add(id);
+  } else {
+    state.fileHighlighted = new Set([id]);
+  }
+  state.lastFileClickIdx = idx;
+  render();
 }
+function openFileCtx(ev, id) {
+  ev.preventDefault();
+  const f = state.files.find(x => x.id === id);
+  if (!f) return;
+  const menu = document.getElementById("ctx-menu");
+  menu.innerHTML = `
+    <button onclick="inspectFile('${id}');closeCtx()">🔍 Inspect details &amp; coverage</button>
+    <button onclick="toggleFile('${id}');closeCtx()">${f.included ? "☐ Exclude from this run" : "☑ Include in this run"}</button>
+    <button onclick="toast('Demo: opens original Excel file read-only.');closeCtx()">📄 Open original file</button>
+    <button onclick="toast('Demo: opens containing folder.');closeCtx()">📁 Open folder</button>
+  `;
+  menu.style.left = Math.min(ev.clientX, window.innerWidth - 230) + "px";
+  menu.style.top = Math.min(ev.clientY, window.innerHeight - 170) + "px";
+  menu.classList.add("open");
+}
+function renderFilesTableOnly() { const host = document.getElementById("files-table-host"); if (host) host.innerHTML = buildFilesTableHtml(filteredFiles()); }
 function toggleFile(id) { state.fileUndo = JSON.parse(JSON.stringify(state.files)); const f = state.files.find(x => x.id === id); if (f) f.included = !f.included; render(); }
 function toggleVisibleFiles(v) { state.fileUndo = JSON.parse(JSON.stringify(state.files)); filteredFiles().forEach(f => f.included = v); render(); }
 function invertFiles() { state.fileUndo = JSON.parse(JSON.stringify(state.files)); state.files.forEach(f => f.included = !f.included); toast("Inverted included files."); render(); }
-function excludeAllFiles() { state.fileUndo = JSON.parse(JSON.stringify(state.files)); state.files.forEach(f => f.included = false); toast("Excluded all files (files on disk are never deleted)."); render(); }
+function excludeAllFiles() { state.fileUndo = JSON.parse(JSON.stringify(state.files)); state.files.forEach(f => f.included = false); toast("Excluded all files (files on disk untouched)."); render(); }
 function includeReadyFiles() { state.fileUndo = JSON.parse(JSON.stringify(state.files)); state.files.forEach(f => f.included = f.status !== "Superseded" && f.status !== "Unreadable"); toast("Included all readable latest registers."); render(); }
 function undoFiles() { if (!state.fileUndo) return; state.files = state.fileUndo; state.fileUndo = null; toast("File choices restored."); render(); }
 function sortFiles(k) { state.fileSort = { key: k, asc: state.fileSort.key === k ? !state.fileSort.asc : true }; render(); }
-function runScanDemo() { state.filesScanned = true; toast("Scan complete: 4 registers read cleanly, 1 unchanged reused, 1 password-protected skipped."); render(); }
-
 function inspectFile(id) {
   const f = state.files.find(x => x.id === id);
   if (!f) return;
-  state.fileHighlighted = new Set([id]);
   openDrawer(f.name, `
-    <div class="banner ${f.status === "Unreadable" ? "amber" : "blue"}">
-      <div><strong>Status: ${f.status}</strong><br>${f.status === "Unreadable" ? "Workbook is encrypted. Report or unlock outside the app and rescan." : "Verified read-only. Original workbook is never modified."}</div>
-    </div>
+    <div class="banner ${f.status === "Unreadable" ? "amber" : "blue"}"><div><strong>Status: ${f.status}</strong><br>${f.status === "Unreadable" ? "Workbook is encrypted. Unlock outside the app and rescan." : "Verified read-only. Original workbook is never modified."}</div></div>
     <div class="kv">
       <div class="k">Project</div><div>${f.project} · ${f.projectName}</div>
       <div class="k">Main Group</div><div>${f.group}</div>
@@ -734,112 +735,102 @@ function inspectFile(id) {
       <div class="k">Worksheet</div><div>${f.sheet}</div>
       <div class="k">Last Modified</div><div>${f.modified}</div>
       <div class="k">Extracted Records</div><div><strong>${f.known}</strong> (previously approved: ${f.prev})</div>
-      <div class="k">Coverage Issues</div><div>${f.issues ? `<span class="badge red">${f.issues} open issue</span>` : `<span class="badge green">0 issues · Verified</span>`}</div>
+      <div class="k">Coverage</div><div>${f.issues ? `<span class="badge red">Unknown · ${f.issues} issue</span>` : `<span class="badge green">Verified · 0 issues</span>`}</div>
     </div>
     <div class="toolbar-group" style="margin-top:8px">
-      <button class="sm" onclick="toast('Demo: opens original Excel file read-only.')">📄 Open Original File</button>
-      <button class="sm" onclick="toast('Demo: opens containing folder in File Explorer.')">📁 Open Folder</button>
+      <button class="sm" onclick="toast('Demo: opens original file read-only.')">📄 Open Original</button>
+      <button class="sm" onclick="toast('Demo: opens folder in File Explorer.')">📁 Open Folder</button>
     </div>
-  `, `
-    <button onclick="toggleFile('${f.id}');closeDrawer()">${f.included ? "Exclude from This Run" : "Include in This Run"}</button>
-    <button class="primary" onclick="closeDrawer()">Done</button>
-  `);
+  `, `<button onclick="toggleFile('${f.id}');closeDrawer()">${f.included ? "Exclude from Run" : "Include in Run"}</button><button class="primary" onclick="closeDrawer()">Done</button>`);
 }
 
-/* ===================== STEP 3: ORGANIZE (CLASSIFICATION STUDIO) ===================== */
+/* ===================== STEP 3: ORGANIZE (WITH CLICKABLE DISTRIBUTION + DRAG-DROP HIERARCHY + REV24 RULES) ===================== */
 function renderOrganize() {
   const field = state.fields.find(f => f.id === state.selectedFieldId) || state.fields[0];
   const pv = pendingVessels();
   const scopedDocs = state.classScope === "all" ? state.docs : state.docs.filter(d => d.project === state.classScope);
-  const shownDocs = state.classView === "fix" ? scopedDocs.filter(d => d.vesselState === "pending") : scopedDocs;
+  let shownDocs = state.classView === "fix" ? scopedDocs.filter(d => d.vesselState === "pending") : scopedDocs;
+  if (state.classMapFilter && state.classView === "docs") {
+    shownDocs = shownDocs.filter(d => (d.vessel || "Not specified") === state.classMapFilter || d.disc === state.classMapFilter);
+  }
 
   let mainPanel = "";
   if (state.classView === "fix" || state.classView === "docs") {
     mainPanel = `
-      ${state.classView === "fix" && pv === 0 ? `
-        <div class="banner green">
-          <div><strong>🎉 Everything is organized!</strong> All documents have a vessel or an approved blank decision.</div>
-          <button class="sm" onclick="resetMissingDemo()">Reset 2 Sample Blanks</button>
-        </div>` : ""}
-
-      <div class="table-wrap">
-        <table>
-          <thead><tr>
-            <th style="width:42px"><input type="checkbox" ${shownDocs.length && shownDocs.every(d => state.classSelectedDocs.has(d.id)) ? "checked" : ""} onchange="toggleAllClassDocs(this.checked)"></th>
-            <th>Project</th><th>Document No.</th><th>Title</th><th>${field.name}</th><th>Status</th>
-          </tr></thead>
-          <tbody>
-            ${shownDocs.map(d => {
-              const val = field.id === "vessel" ? (d.vessel || "—") : field.id === "group" ? d.group : field.id === "disc" ? d.disc : field.id === "cat" ? d.cat : d.pkg;
-              const badge = field.id === "vessel"
-                ? (d.vesselState === "found" ? `<span class="badge green">Found</span>` : d.vesselState === "valid_blank" ? `<span class="badge blue">Blank OK</span>` : `<span class="badge amber">Needs Review</span>`)
-                : `<span class="badge green">Populated</span>`;
-              return `<tr class="${state.classSelectedDocs.has(d.id) ? "highlighted" : ""}" onclick="toggleClassDoc('${d.id}')">
-                <td onclick="event.stopPropagation()"><input type="checkbox" ${state.classSelectedDocs.has(d.id) ? "checked" : ""} onchange="toggleClassDoc('${d.id}')"></td>
-                <td>${d.project}</td>
-                <td><strong>${d.docNo}</strong></td>
-                <td>${d.title}</td>
-                <td><strong>${val}</strong></td>
-                <td>${badge}</td>
-              </tr>`;
-            }).join("")}
-          </tbody>
-        </table>
-      </div>
-      <div style="margin-top:10px;font-size:12px;color:var(--muted)">Check one or more rows to assign a value, mark blank as valid, or create a reusable rule.</div>
+      ${state.classView === "fix" && pv === 0 ? `<div class="banner green"><div><strong>🎉 Everything is organized!</strong> All documents have a vessel or an approved blank decision.</div><button class="sm" onclick="resetMissingDemo()">Reset 2 Sample Blanks</button></div>` : ""}
+      ${state.classMapFilter && state.classView === "docs" ? `<div class="banner blue"><div>Filtered by visual selection: <strong>${state.classMapFilter}</strong></div><button class="sm" onclick="state.classMapFilter='';render()">Clear Filter</button></div>` : ""}
+      <div class="table-wrap"><table>
+        <thead><tr>
+          <th style="width:42px"><input type="checkbox" ${shownDocs.length && shownDocs.every(d => state.classSelectedDocs.has(d.id)) ? "checked" : ""} onchange="toggleAllClassDocs(this.checked)"></th>
+          <th>Project</th><th>Document No.</th><th>Title</th><th>${field.name}</th><th>Status</th>
+        </tr></thead>
+        <tbody>
+          ${shownDocs.map(d => {
+            const val = field.id === "vessel" ? (d.vessel || "—") : field.id === "group" ? d.group : field.id === "disc" ? d.disc : field.id === "cat" ? d.cat : d.pkg;
+            const badge = field.id === "vessel"
+              ? (d.vesselState === "found" ? `<span class="badge green">Found</span>` : d.vesselState === "valid_blank" ? `<span class="badge blue">Blank OK</span>` : `<span class="badge amber">Needs Review</span>`)
+              : `<span class="badge green">Populated</span>`;
+            return `<tr class="${state.classSelectedDocs.has(d.id) ? "highlighted" : ""}" onclick="toggleClassDoc('${d.id}')">
+              <td onclick="event.stopPropagation()"><input type="checkbox" ${state.classSelectedDocs.has(d.id) ? "checked" : ""} onchange="toggleClassDoc('${d.id}')"></td>
+              <td>${d.project}</td><td><strong>${d.docNo}</strong></td><td>${d.title}</td><td><strong>${val}</strong></td><td>${badge}</td>
+            </tr>`;
+          }).join("")}
+        </tbody>
+      </table></div>
+      <div style="margin-top:9px;font-size:12px;color:var(--muted)">Check any row(s) to open the floating action bar (Assign Value, Blank OK, or Create Rule).</div>
     `;
   } else if (state.classView === "map") {
     const counts = {};
-    scopedDocs.forEach(d => {
-      const k = field.id === "vessel" ? (d.vessel || "Not specified") : field.id === "group" ? d.group : d.disc;
-      counts[k] = (counts[k] || 0) + 1;
-    });
+    scopedDocs.forEach(d => { const k = field.id === "vessel" ? (d.vessel || "Not specified") : d.disc; counts[k] = (counts[k] || 0) + 1; });
     mainPanel = `
-      <div style="display:flex;flex-direction:column;gap:12px">
-        <div class="card-sub">Visual distribution for <strong>${field.name}</strong> across ${scopedDocs.length} documents:</div>
-        ${Object.entries(counts).map(([k, v]) => `
-          <div style="display:flex;align-items:center;gap:12px">
-            <div style="width:160px;font-weight:600;font-size:13px">${k}</div>
-            <div class="bar-track"><div class="bar-fill" style="width:${Math.round(v / Math.max(1, scopedDocs.length) * 100)}%"></div></div>
-            <div style="width:65px;text-align:right;font-size:12.5px;color:var(--muted)">${v} docs</div>
+      <div style="display:flex;flex-direction:column;gap:14px">
+        <div>
+          <div class="card-sub" style="margin-bottom:8px">Click any bar to filter the document table:</div>
+          ${Object.entries(counts).map(([k, v]) => `
+            <div class="bar-row ${state.classMapFilter===k?"selected":""}" onclick="state.classMapFilter='${k}';state.classView='docs';render()">
+              <div style="width:155px;font-weight:600;font-size:13px">${k}</div>
+              <div class="bar-track"><div class="bar-fill" style="width:${Math.round(v / Math.max(1, scopedDocs.length) * 100)}%"></div></div>
+              <div style="width:72px;text-align:right;font-size:12.5px;color:var(--muted)">${v} docs →</div>
+            </div>
+          `).join("")}
+        </div>
+        <div style="padding-top:12px;border-top:1px solid var(--border)">
+          <div class="card-sub" style="margin-bottom:8px"><strong>Interactive Drag-and-Drop Hierarchy (Draft Reassignment):</strong> Drag any document chip onto a Discipline bucket below.</div>
+          <div class="grid-3">
+            ${["Marine","Piping","Structural"].map(disc => `
+              <div class="drop-zone" ondragover="event.preventDefault();this.classList.add('drag-over')" ondragleave="this.classList.remove('drag-over')" ondrop="dropDocToDisc(event,'${disc}')">
+                <div style="font-weight:700;font-size:13px;margin-bottom:6px">${disc} (${scopedDocs.filter(d=>d.disc===disc).length})</div>
+                ${scopedDocs.filter(d=>d.disc===disc).map(d => `<span class="drag-chip" draggable="true" ondragstart="event.dataTransfer.setData('text/plain','${d.id}')">⠿ ${d.docNo}</span>`).join("")}
+              </div>
+            `).join("")}
           </div>
-        `).join("")}
+        </div>
       </div>
     `;
   } else {
     mainPanel = `
-      <div class="card-sub" style="margin-bottom:10px">Live preview of how your organized columns will appear on the <strong>INDEX</strong> sheet in Excel:</div>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Project No.</th><th>Document No.</th><th>Document Title</th><th>Main Group</th><th>Discipline</th><th>Vessel Name</th><th>Latest Rev</th></tr></thead>
-          <tbody>
-            ${scopedDocs.map(d => `<tr><td>${d.project}</td><td><strong>${d.docNo}</strong></td><td>${d.title}</td><td>${d.group}</td><td>${d.disc}</td><td>${d.vessel || "—"}</td><td>${d.rev}</td></tr>`).join("")}
-          </tbody>
-        </table>
-      </div>
+      <div class="card-sub" style="margin-bottom:10px">Live preview of your organized columns on the Excel <strong>INDEX</strong> sheet:</div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Project No.</th><th>Document No.</th><th>Document Title</th><th>Main Group</th><th>Discipline</th><th>Vessel Name</th><th>Latest Rev</th></tr></thead>
+        <tbody>${scopedDocs.map(d => `<tr><td>${d.project}</td><td><strong>${d.docNo}</strong></td><td>${d.title}</td><td>${d.group}</td><td>${d.disc}</td><td>${d.vessel || "—"}</td><td>${d.rev}</td></tr>`).join("")}</tbody>
+      </table></div>
     `;
   }
 
   return `
     <div class="studio-layout">
       <div class="card" style="padding:14px">
-        <div class="card-head" style="margin-bottom:10px">
-          <h3 style="font-size:14px">Fields</h3>
-          <button class="primary sm" onclick="openWizard(1)">+ New</button>
-        </div>
+        <div class="card-head" style="margin-bottom:10px"><h3 style="font-size:14px">Fields</h3><button class="primary sm" onclick="openWizard(1)">+ New</button></div>
         <div class="field-list">
           ${state.fields.map(f => {
             const pend = f.id === "vessel" ? pv : 0;
             return `<button class="field-item ${state.selectedFieldId === f.id ? "active" : ""}" onclick="state.selectedFieldId='${f.id}';state.classSelectedDocs.clear();render()">
-              <div>
-                <strong style="font-size:13px;display:block">${f.name}</strong>
-                <span style="font-size:11.5px;color:var(--muted)">${f.method}</span>
-              </div>
+              <div><strong style="font-size:13px;display:block">${f.name}</strong><span style="font-size:11.5px;color:var(--muted)">${f.method}</span></div>
               ${pend ? `<span class="badge amber">${pend}</span>` : `<span class="badge green">✓</span>`}
             </button>`;
           }).join("")}
         </div>
-        <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:6px">
+        <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
           <button class="sm" style="width:100%;justify-content:center" onclick="openSearchListModal()">📚 Search Lists (Vessels)</button>
         </div>
       </div>
@@ -848,7 +839,7 @@ function renderOrganize() {
         <div class="card-head">
           <div>
             <h3>${field.name} <span class="badge grey" style="margin-left:6px">${field.method}</span> <span class="badge blue">${field.req}</span></h3>
-            <p class="card-sub">Showing ${scopedDocs.length} documents · ${field.id === "vessel" ? `${scopedDocs.length - pv} complete, ${pv} to review` : "100% populated"}</p>
+            <p class="card-sub">Showing ${scopedDocs.length} documents · ${field.id === "vessel" ? `${scopedDocs.length - pv} resolved, ${pv} to review` : "100% resolved"}</p>
           </div>
           <div class="toolbar-group">
             <select style="width:auto" onchange="state.classScope=this.value;render()">
@@ -864,7 +855,7 @@ function renderOrganize() {
           <div class="seg">
             <button class="${state.classView === "fix" ? "active" : ""}" onclick="state.classView='fix';state.classSelectedDocs.clear();render()">Fix Missing ${pv ? `(${pv})` : "✓"}</button>
             <button class="${state.classView === "docs" ? "active" : ""}" onclick="state.classView='docs';state.classSelectedDocs.clear();render()">All Documents</button>
-            <button class="${state.classView === "map" ? "active" : ""}" onclick="state.classView='map';render()">Visual Map</button>
+            <button class="${state.classView === "map" ? "active" : ""}" onclick="state.classView='map';render()">Visual Map &amp; Tree</button>
             <button class="${state.classView === "excel" ? "active" : ""}" onclick="state.classView='excel';render()">Excel Preview</button>
           </div>
           ${state.classUndo ? `<button class="sm" onclick="undoClass()">↩ Undo</button>` : ""}
@@ -876,201 +867,199 @@ function renderOrganize() {
   `;
 }
 
-function toggleClassDoc(id) {
-  if (state.classSelectedDocs.has(id)) state.classSelectedDocs.delete(id);
-  else state.classSelectedDocs.add(id);
-  render();
-}
-function toggleAllClassDocs(v) {
-  const scoped = state.classScope === "all" ? state.docs : state.docs.filter(d => d.project === state.classScope);
-  const shown = state.classView === "fix" ? scoped.filter(d => d.vesselState === "pending") : scoped;
-  state.classSelectedDocs = v ? new Set(shown.map(d => d.id)) : new Set();
-  render();
-}
-function bulkAssignVessel(val) {
+function dropDocToDisc(ev, disc) {
+  ev.preventDefault();
+  const id = ev.dataTransfer.getData("text/plain");
   state.classUndo = JSON.parse(JSON.stringify(state.docs));
-  state.docs.forEach(d => { if (state.classSelectedDocs.has(d.id)) { d.vessel = val; d.vesselState = "found"; } });
-  state.classSelectedDocs.clear();
-  toast("Assigned '" + val + "' to selected documents.");
-  render();
+  const d = state.docs.find(x => x.id === id);
+  if (d) { d.disc = disc; toast(`Moved ${d.docNo} to ${disc} (draft assignment).`); render(); }
 }
-function bulkMarkBlankOk() {
-  state.classUndo = JSON.parse(JSON.stringify(state.docs));
-  state.docs.forEach(d => { if (state.classSelectedDocs.has(d.id)) { d.vessel = "Not applicable"; d.vesselState = "valid_blank"; } });
-  state.classSelectedDocs.clear();
-  toast("Marked selected blanks as approved (Not applicable).");
-  render();
-}
-function resetMissingDemo() {
-  state.docs.forEach(d => { if (d.id === "d6" || d.id === "d7") { d.vessel = ""; d.vesselState = "pending"; } });
-  toast("Restored 2 sample missing vessels.");
-  render();
-}
+function toggleClassDoc(id) { if (state.classSelectedDocs.has(id)) state.classSelectedDocs.delete(id); else state.classSelectedDocs.add(id); render(); }
+function toggleAllClassDocs(v) { const scoped = state.classScope === "all" ? state.docs : state.docs.filter(d => d.project === state.classScope); const shown = state.classView === "fix" ? scoped.filter(d => d.vesselState === "pending") : scoped; state.classSelectedDocs = v ? new Set(shown.map(d => d.id)) : new Set(); render(); }
+function bulkAssignVessel(val) { state.classUndo = JSON.parse(JSON.stringify(state.docs)); state.docs.forEach(d => { if (state.classSelectedDocs.has(d.id)) { d.vessel = val; d.vesselState = "found"; } }); state.classSelectedDocs.clear(); toast("Assigned '" + val + "' to selected documents."); render(); }
+function bulkMarkBlankOk() { state.classUndo = JSON.parse(JSON.stringify(state.docs)); state.docs.forEach(d => { if (state.classSelectedDocs.has(d.id)) { d.vessel = "Not applicable"; d.vesselState = "valid_blank"; } }); state.classSelectedDocs.clear(); toast("Marked blanks as approved (Not applicable)."); render(); }
+function resetMissingDemo() { state.docs.forEach(d => { if (d.id === "d6" || d.id === "d7") { d.vessel = ""; d.vesselState = "pending"; } }); toast("Restored 2 sample missing vessels."); render(); }
 function undoClass() { if (!state.classUndo) return; state.docs = state.classUndo; state.classUndo = null; toast("Classification change undone."); render(); }
 
-/* ===================== 6-STAGE GUIDED CLASSIFICATION WIZARD MODAL ===================== */
-let wiz = { step: 1, name: "Work Package", method: "Conditional Rules", op: "CONTAINS_ANY", terms: "Riser, Spool, Valve", assign: "Piping Package", req: "Optional", heading: "Work Package" };
+/* ===================== 6-STAGE WIZARD WITH REV24 COMPACT MULTI-RULE TABLE ===================== */
+let wiz = {
+  step: 1, name: "Work Package", method: "Conditional Rules", req: "Optional", heading: "Work Package", conflictMode: "flag",
+  selectedRuleIdx: 0,
+  rules: [
+    { enabled: true, value: "Piping Package", op: "CONTAINS_ANY", terms: ["Riser", "Spool", "Valve"], exclude: ["Cancelled"], matches: 3 },
+    { enabled: true, value: "Marine Operations", op: "CONTAINS_ANY", terms: ["Pipeline", "Diving", "Lifting"], exclude: ["Superseded"], matches: 3 },
+  ]
+};
 function openWizard(step = 1) {
   wiz.step = step;
-  const steps = ["1. Name", "2. How to Find", "3. Rules", "4. Required?", "5. Preview", "6. Excel Column"];
+  const steps = ["1. Name", "2. Detection", "3. Rules", "4. Required?", "5. Preview", "6. Excel Output"];
   const methods = [
-    ["Search List Matching", "Match official names & aliases (e.g. Vessels) from a reusable list"],
-    ["Conditional Rules", "Plain-English keyword rules (ANY / ALL / NONE + exclusions)"],
+    ["Search List Matching", "Match official names & aliases into one semicolon-separated cell"],
+    ["Conditional Rules", "Compact multi-keyword rules (ANY / ALL / NONE + exclusions)"],
     ["Pattern Extraction", "Extract structured codes like PKG-01 from document numbers"],
     ["Direct Extraction", "Copy directly from an existing register column"],
-    ["Derived Value", "Combine or calculate from other organized fields"],
-    ["Manual Assignment", "Assign values directly during review"],
-    ["Combined Method", "Run a Search List first, then fall back to Conditional Rules"],
+    ["Derived Value", "Calculate from other organized fields (e.g. Year, Prefix)"],
+    ["Manual Assignment", "Assign verified values directly during review"],
+    ["Combined Method", "Run Search List first, then fall back to Conditional Rules"],
   ];
 
   let body = `<div class="seg" style="flex-wrap:wrap">${steps.map((s, i) => `<button class="${wiz.step === i + 1 ? "active" : ""}" onclick="openWizard(${i + 1})">${s}</button>`).join("")}</div>`;
 
   if (wiz.step === 1) {
-    body += `<div><label style="font-weight:600;display:block;margin-bottom:6px">What do you want to call this field?</label>
-      <input type="text" value="${wiz.name}" oninput="wiz.name=this.value;wiz.heading=this.value" placeholder="e.g., Vessel Name, Work Package, Client Area"></div>
-      <div class="card-sub">This becomes a dedicated column you can filter in the app and export to Excel.</div>`;
+    body += `<div><label style="font-weight:600;display:block;margin-bottom:6px">Field Name</label><input type="text" value="${wiz.name}" oninput="wiz.name=this.value;wiz.heading=this.value"></div>
+      <div class="card-sub">Becomes a dedicated column you can filter in the app and export to Excel.</div>`;
   } else if (wiz.step === 2) {
     body += `<div class="grid-2">${methods.map(([m, desc]) => `
-      <button class="hero-card ${wiz.method === m ? "selected" : ""}" style="padding:13px" onclick="wiz.method='${m}';openWizard(2)">
-        <div class="hero-title" style="font-size:14px">${m}</div>
-        <div class="hero-desc" style="font-size:12px">${desc}</div>
+      <button class="hero-card ${wiz.method === m ? "selected" : ""}" style="padding:12px" onclick="wiz.method='${m}';openWizard(2)">
+        <div class="hero-title" style="font-size:13.8px">${m}</div><div class="hero-desc" style="font-size:12px">${desc}</div>
       </button>`).join("")}</div>`;
   } else if (wiz.step === 3) {
-    body += `<div class="card-sub">Configure plain-English multi-keyword matching for <strong>${wiz.name}</strong> (${wiz.method}):</div>
-      <div class="grid-2">
-        <div><label style="font-size:12px;color:var(--muted)">Condition</label>
-          <select onchange="wiz.op=this.value">
-            ${["CONTAINS_ANY","CONTAINS_ALL","CONTAINS_NONE","EQUALS_ANY","STARTS_WITH_ANY","ENDS_WITH_ANY"].map(o => `<option ${wiz.op===o?"selected":""}>${o}</option>`).join("")}
+    const r = wiz.rules[wiz.selectedRuleIdx] || wiz.rules[0];
+    body += `
+      <div class="toolbar"><span class="card-sub"><strong>REV24 Compact Rule Table:</strong> Click a rule to edit its keywords &amp; exclusions.</span>
+        <div class="toolbar-group">
+          <select style="width:auto;padding:5px 8px;font-size:12px" onchange="wiz.conflictMode=this.value">
+            <option value="flag" ${wiz.conflictMode==="flag"?"selected":""}>Conflicts: Flag for review</option>
+            <option value="first" ${wiz.conflictMode==="first"?"selected":""}>Conflicts: First rule wins</option>
           </select>
+          <button class="sm" onclick="wiz.rules.push({enabled:true,value:'New Group',op:'CONTAINS_ANY',terms:['Keyword'],exclude:[],matches:0});wiz.selectedRuleIdx=wiz.rules.length-1;openWizard(3)">+ Add Rule</button>
         </div>
-        <div><label style="font-size:12px;color:var(--muted)">Assigned Value</label><input type="text" value="${wiz.assign}" oninput="wiz.assign=this.value"></div>
       </div>
-      <div><label style="font-size:12px;color:var(--muted)">Keywords (comma-separated)</label><input type="text" value="${wiz.terms}" oninput="wiz.terms=this.value"></div>`;
+      <div class="table-wrap"><table>
+        <thead><tr><th style="width:40px">On</th><th>Assigned Value</th><th>Keywords</th><th>Matches</th><th style="width:76px">Priority</th></tr></thead>
+        <tbody>
+          ${wiz.rules.map((rl, i) => `
+            <tr class="${i===wiz.selectedRuleIdx?"highlighted":""}" onclick="wiz.selectedRuleIdx=${i};openWizard(3)">
+              <td onclick="event.stopPropagation()"><input type="checkbox" ${rl.enabled?"checked":""} onchange="wiz.rules[${i}].enabled=this.checked"></td>
+              <td><strong>${rl.value}</strong></td>
+              <td>${rl.terms.length} terms (${rl.op})</td>
+              <td><span class="badge green">${rl.matches}</span></td>
+              <td onclick="event.stopPropagation()"><button class="ghost sm" onclick="moveRule(${i},-1)">↑</button><button class="ghost sm" onclick="moveRule(${i},1)">↓</button></td>
+            </tr>`).join("")}
+        </tbody>
+      </table></div>
+      <div class="card" style="padding:14px;background:var(--bg-input)">
+        <div class="grid-2" style="margin-bottom:10px">
+          <div><label style="font-size:12px;color:var(--muted)">Assigned Value</label><input type="text" value="${r.value}" oninput="wiz.rules[${wiz.selectedRuleIdx}].value=this.value"></div>
+          <div><label style="font-size:12px;color:var(--muted)">Operator</label>
+            <select onchange="wiz.rules[${wiz.selectedRuleIdx}].op=this.value">${["CONTAINS_ANY","CONTAINS_ALL","CONTAINS_NONE","EQUALS_ANY","STARTS_WITH_ANY","ENDS_WITH_ANY"].map(o=>`<option ${r.op===o?"selected":""}>${o}</option>`).join("")}</select>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div><label style="font-size:12px;color:var(--muted)">Keywords (comma-separated)</label><input type="text" value="${r.terms.join(', ')}" oninput="wiz.rules[${wiz.selectedRuleIdx}].terms=this.value.split(',').map(x=>x.trim()).filter(Boolean)"></div>
+          <div><label style="font-size:12px;color:var(--muted)">Exclude if contains (optional)</label><input type="text" value="${r.exclude.join(', ')}" oninput="wiz.rules[${wiz.selectedRuleIdx}].exclude=this.value.split(',').map(x=>x.trim()).filter(Boolean)"></div>
+        </div>
+      </div>`;
   } else if (wiz.step === 4) {
-    body += `<div class="grid-3">
-      ${[["Optional","Blanks allowed quietly"],["Conditional","Flagged for quick review"],["Required","Must be resolved before approval"]].map(([r, desc]) => `
-        <button class="hero-card ${wiz.req===r?"selected":""}" style="padding:14px" onclick="wiz.req='${r}';openWizard(4)">
-          <div class="hero-title" style="font-size:14.5px">${r}</div>
-          <div class="hero-desc" style="font-size:12px">${desc}</div>
-        </button>`).join("")}
-    </div>`;
+    body += `<div class="grid-3">${[["Optional","Blanks allowed quietly"],["Conditional","Flagged for quick review"],["Required","Blocks approval until resolved"]].map(([r, desc]) => `
+      <button class="hero-card ${wiz.req===r?"selected":""}" style="padding:14px" onclick="wiz.req='${r}';openWizard(4)">
+        <div class="hero-title" style="font-size:14.5px">${r}</div><div class="hero-desc" style="font-size:12px">${desc}</div>
+      </button>`).join("")}</div>`;
   } else if (wiz.step === 5) {
-    body += `<div class="banner green"><div><strong>Live Preview:</strong> Matched <strong>3 of 7</strong> documents cleanly · 0 conflicts.</div></div>
-      <div class="table-wrap"><table><thead><tr><th>Document</th><th>Title</th><th>Result</th></tr></thead>
+    body += `<div class="banner green"><div><strong>Live Before/After Preview:</strong> Matched <strong>6 of 7</strong> documents · 0 conflicts.</div></div>
+      <div class="table-wrap"><table><thead><tr><th>Document</th><th>Title</th><th>Before</th><th>After</th></tr></thead>
       <tbody>
-        <tr><td>3291-DW-014</td><td>Subsea Spool Isometric</td><td><span class="badge green">${wiz.assign}</span></td></tr>
-        <tr><td>2745-SP-046</td><td>Valve specification</td><td><span class="badge green">${wiz.assign}</span></td></tr>
-        <tr><td>2745-DW-049</td><td>Riser assembly drawing</td><td><span class="badge green">${wiz.assign}</span></td></tr>
+        <tr><td>3291-DW-014</td><td>Subsea Spool Isometric</td><td>—</td><td><span class="badge green">${wiz.rules[0].value}</span></td></tr>
+        <tr><td>2745-SP-046</td><td>Valve specification</td><td>—</td><td><span class="badge green">${wiz.rules[0].value}</span></td></tr>
+        <tr><td>3291-PR-001</td><td>Pipeline Installation Procedure</td><td>—</td><td><span class="badge blue">${wiz.rules[1]?.value || "Marine"}</span></td></tr>
       </tbody></table></div>`;
   } else {
-    body += `<div><label style="font-weight:600;display:block;margin-bottom:6px">Excel Column Heading</label>
-      <input type="text" value="${wiz.heading}" oninput="wiz.heading=this.value"></div>
-      <div class="banner blue"><div>This column will automatically appear on the <strong>INDEX</strong> sheet when you export to Excel.</div></div>`;
+    body += `<div><label style="font-weight:600;display:block;margin-bottom:6px">Excel Column Heading</label><input type="text" value="${wiz.heading}" oninput="wiz.heading=this.value"></div>
+      <div class="banner blue"><div>Automatically surfaced in <strong>Export → Columns</strong> while keeping your existing Excel layout intact.</div></div>`;
   }
 
-  const foot = `
+  openModal("Add / Edit Classification — Step " + wiz.step + " of 6", body, `
     <button onclick="closeModal()">Cancel</button>
     <div class="toolbar-group">
       ${wiz.step > 1 ? `<button onclick="openWizard(${wiz.step - 1})">← Back</button>` : ""}
       ${wiz.step < 6 ? `<button class="primary" onclick="openWizard(${wiz.step + 1})">Next →</button>` : `<button class="primary" onclick="saveWizardField()">✓ Save Field</button>`}
-    </div>`;
-  openModal("Add / Edit Classification — Step " + wiz.step + " of 6", body, foot);
+    </div>`);
 }
-
+function moveRule(i, dir) {
+  const j = i + dir;
+  if (j < 0 || j >= wiz.rules.length) return;
+  [wiz.rules[i], wiz.rules[j]] = [wiz.rules[j], wiz.rules[i]];
+  wiz.selectedRuleIdx = j;
+  openWizard(3);
+}
 function saveWizardField() {
-  if (!state.fields.some(f => f.name === wiz.name)) {
-    state.fields.push({ id: "custom_" + Date.now(), name: wiz.name || "Custom Field", method: wiz.method, req: wiz.req, heading: wiz.heading || wiz.name, enabled: true });
-  }
-  closeModal();
-  toast("Saved classification field '" + wiz.name + "'.");
-  render();
+  if (!state.fields.some(f => f.name === wiz.name)) state.fields.push({ id: "c_" + Date.now(), name: wiz.name || "Custom Field", method: wiz.method, req: wiz.req, heading: wiz.heading || wiz.name, enabled: true });
+  closeModal(); toast("Saved classification '" + wiz.name + "'."); render();
 }
-
 function openSearchListModal() {
   const sl = state.searchLists[0];
   openModal("Reusable Search Lists — " + sl.name, `
-    <div class="card-sub">Match multiple official names and aliases into one clean semicolon-separated cell (without duplicating document rows).</div>
-    <div class="table-wrap"><table>
-      <thead><tr><th>Official Name</th><th>Aliases / Variations</th></tr></thead>
-      <tbody>${sl.entries.map(e => `<tr><td><strong>${e.official}</strong></td><td>${e.aliases}</td></tr>`).join("")}</tbody>
-    </table></div>
-    <button class="sm" onclick="toast('Demo: import official names from CSV or Excel.')">📥 Import List from Excel / CSV</button>
+    <div class="card-sub">Matches official names &amp; aliases into one clean semicolon-separated cell (no duplicate document rows).</div>
+    <div class="table-wrap"><table><thead><tr><th>Official Name</th><th>Aliases / Variations</th></tr></thead>
+    <tbody>${sl.entries.map(e => `<tr><td><strong>${e.official}</strong></td><td>${e.aliases}</td></tr>`).join("")}</tbody></table></div>
+    <button class="sm" onclick="toast('Demo: imports list from CSV or XLSX with collision check.')">📥 Import CSV / Excel List</button>
   `, `<button class="primary" onclick="closeModal()">Done</button>`);
 }
 
-/* ===================== STEP 4: REVIEW ===================== */
+/* ===================== STEP 4: REVIEW (GROUPED EXCEPTIONS + SEPARATE SAVE & APPROVE GATE) ===================== */
 function renderReview() {
   const acc = state.reviewDecisions.filter(r => r.decision === "Accepted").length;
   const held = state.reviewDecisions.filter(r => r.decision === "Held").length;
+  const pv = pendingVessels();
   const list = state.reviewFilter === "all" ? state.reviewDecisions : state.reviewDecisions.filter(r => r.decision === state.reviewFilter);
 
   return `
+    ${(pv > 0 || state.extractionIssues.length > 0) ? `
+      <div class="banner amber">
+        <div><strong>Grouped Exceptions:</strong> ${pv > 0 ? `${pv} missing vessels in Organize` : "0 classification gaps"} · ${state.extractionIssues.length} unreadable file in Extraction Issues.</div>
+        <div class="toolbar-group">
+          ${pv > 0 ? `<button class="sm" onclick="state.selectedFieldId='vessel';state.classView='fix';go('Organize')">Fix Vessels →</button>` : ""}
+          <button class="sm" onclick="state.reviewTab='issues';render()">View File Problems →</button>
+        </div>
+      </div>` : ""}
+
     <div class="toolbar">
       <div class="seg">
         <button class="${state.reviewTab === "decisions" ? "active" : ""}" onclick="state.reviewTab='decisions';render()">Changes to Approve (${state.reviewDecisions.length})</button>
         <button class="${state.reviewTab === "issues" ? "active" : ""}" onclick="state.reviewTab='issues';render()">File Problems (${state.extractionIssues.length})</button>
       </div>
-      <div class="toolbar-group">
-        <span class="badge green">${acc} Accepted</span>
-        <span class="badge amber">${held} Held</span>
-      </div>
+      <div class="toolbar-group"><span class="badge green">${acc} Accepted</span><span class="badge amber">${held} Held</span><span class="badge ${state.reviewSaved?"green":"amber"}">${state.reviewSaved?"Choices Saved ✓":"Unsaved Draft"}</span></div>
     </div>
 
     ${state.reviewTab === "decisions" ? `
       <div class="card">
         <div class="toolbar" style="margin-bottom:14px">
+          <select style="width:auto" onchange="state.reviewFilter=this.value;render()">
+            <option value="all" ${state.reviewFilter==="all"?"selected":""}>Show all registers</option>
+            <option value="Accepted" ${state.reviewFilter==="Accepted"?"selected":""}>Accepted only</option>
+            <option value="Held" ${state.reviewFilter==="Held"?"selected":""}>Held only</option>
+          </select>
           <div class="toolbar-group">
-            <select style="width:auto" onchange="state.reviewFilter=this.value;render()">
-              <option value="all" ${state.reviewFilter==="all"?"selected":""}>Show all files</option>
-              <option value="Accepted" ${state.reviewFilter==="Accepted"?"selected":""}>Accepted only</option>
-              <option value="Held" ${state.reviewFilter==="Held"?"selected":""}>Held only</option>
-            </select>
-          </div>
-          <div class="toolbar-group">
-            <button class="sm" onclick="acceptEligible()">✓ Accept All Ready Files</button>
+            <button class="sm" onclick="acceptEligible()">✓ Accept All Ready</button>
             <button class="sm" onclick="holdBlockers()">⏸ Hold Problem Files</button>
           </div>
         </div>
-
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Register File</th><th>Group</th><th>Before</th><th>Proposed</th><th>Your Decision</th><th>Action</th></tr></thead>
-            <tbody>
-              ${list.map(r => `
-                <tr onclick="inspectDecision('${r.id}')">
-                  <td><strong>${r.file}</strong><span class="sub-cell">${r.note}</span></td>
-                  <td><span class="badge ${r.group==="METHODS"?"blue":"grey"}">${r.group}</span></td>
-                  <td>${r.before}</td>
-                  <td><strong>${r.proposed}</strong></td>
-                  <td><span class="badge ${r.decision==="Accepted"?"green":r.decision==="Held"?"amber":"red"}">${r.decision}</span></td>
-                  <td><button class="ghost sm" onclick="event.stopPropagation();inspectDecision('${r.id}')">Compare →</button></td>
-                </tr>
-              `).join("")}
-            </tbody>
-          </table>
-        </div>
-        <div style="margin-top:10px;font-size:12px;color:var(--muted)">Click any register to compare Before vs. Proposed records in a slide-over drawer. Blocked files can never be bulk-accepted.</div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Register File</th><th>Group</th><th>Before</th><th>Proposed</th><th>Your Decision</th><th>Details</th></tr></thead>
+          <tbody>
+            ${list.map(r => `<tr onclick="inspectDecision('${r.id}')">
+              <td><strong>${r.file}</strong><span class="sub-cell">${r.note}</span></td>
+              <td><span class="badge ${r.group==="METHODS"?"blue":"grey"}">${r.group}</span></td>
+              <td>${r.before}</td><td><strong>${r.proposed}</strong></td>
+              <td><span class="badge ${r.decision==="Accepted"?"green":r.decision==="Held"?"amber":"red"}">${r.decision}</span></td>
+              <td><button class="ghost sm" onclick="event.stopPropagation();inspectDecision('${r.id}')">Compare →</button></td>
+            </tr>`).join("")}
+          </tbody>
+        </table></div>
       </div>
     ` : `
       <div class="card">
         <div class="card-head">
-          <div><h3>Extraction Issues</h3><p class="card-sub">Files that could not be read cleanly or where you spotted a missing row.</p></div>
-          <button class="primary sm" onclick="openManualIssueModal()">+ Report Missing Row</button>
+          <div><h3>Extraction Issues</h3><p class="card-sub">Report parser/layout gaps to numbered PARSER_FIX_REPORTS outside DATA, then Retry After Fix.</p></div>
+          <div class="toolbar-group">
+            <button class="sm" onclick="toast('Demo: runs full rescan after fix without auto-approving.')">🔄 Retry After Fix</button>
+            <button class="primary sm" onclick="openManualIssueModal()">+ Report Missing Row</button>
+          </div>
         </div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>ID</th><th>Workbook</th><th>Location</th><th>What Happened</th><th>Status</th><th>Action</th></tr></thead>
-            <tbody>
-              ${state.extractionIssues.map(i => `
-                <tr>
-                  <td><strong>${i.id}</strong></td><td>${i.file}</td><td>${i.sheet} · ${i.location}</td><td>${i.problem}</td>
-                  <td><span class="badge amber">${i.status}</span></td>
-                  <td><button class="sm" onclick="toast('Generated numbered PARSER_FIX_REPORTS/0001 outside DATA.')">Create Fix Report</button></td>
-                </tr>
-              `).join("")}
-            </tbody>
-          </table>
-        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>ID</th><th>Workbook</th><th>Location</th><th>What Happened</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>${state.extractionIssues.map(i => `<tr><td><strong>${i.id}</strong></td><td>${i.file}</td><td>${i.sheet} · ${i.location}</td><td>${i.problem}</td><td><span class="badge amber">${i.status}</span></td><td><button class="sm" onclick="toast('Created PARSER_FIX_REPORTS/0001 outside DATA.')">Create Fix Report</button></td></tr>`).join("")}</tbody>
+        </table></div>
       </div>
     `}
   `;
@@ -1080,63 +1069,37 @@ function inspectDecision(id) {
   const r = state.reviewDecisions.find(x => x.id === id);
   if (!r) return;
   openDrawer("Compare: " + r.file, `
-    <div class="banner ${r.blocker ? "amber" : "blue"}"><div><strong>${r.blocker ? "Action needed: " : "Ready: "}</strong>${r.note}</div></div>
-    <div class="table-wrap"><table>
-      <thead><tr><th>Field</th><th>Before</th><th>Proposed</th></tr></thead>
-      <tbody>
-        <tr><td>Records</td><td>${r.before}</td><td><strong>${r.proposed}</strong></td></tr>
-        <tr><td>Latest Revision</td><td>${r.revBefore}</td><td><strong>${r.revAfter}</strong></td></tr>
-        <tr><td>Main Group</td><td>${r.group}</td><td>${r.group}</td></tr>
-      </tbody>
-    </table></div>
-  `, `
-    ${!r.blocker ? `<button class="primary" onclick="setDecision('${r.id}','Accepted')">✓ Accept</button>` : ""}
-    <button onclick="setDecision('${r.id}','Held')">⏸ Hold for Later</button>
-    <button class="danger" onclick="setDecision('${r.id}','Removed')">Remove from Index</button>
-  `);
+    <div class="banner ${r.blocker ? "amber" : "blue"}"><div><strong>${r.blocker ? "Blocked: " : "Ready: "}</strong>${r.note}</div></div>
+    <div class="table-wrap"><table><thead><tr><th>Field</th><th>Before</th><th>Proposed</th></tr></thead>
+    <tbody><tr><td>Records</td><td>${r.before}</td><td><strong>${r.proposed}</strong></td></tr><tr><td>Latest Revision</td><td>${r.revBefore}</td><td><strong>${r.revAfter}</strong></td></tr></tbody></table></div>
+  `, `${!r.blocker ? `<button class="primary" onclick="setDecision('${r.id}','Accepted')">✓ Accept</button>` : ""}<button onclick="setDecision('${r.id}','Held')">⏸ Hold</button><button class="danger" onclick="setDecision('${r.id}','Removed')">Remove…</button>`);
 }
-function setDecision(id, dec) {
-  const r = state.reviewDecisions.find(x => x.id === id);
-  if (r) { r.decision = dec; state.reviewSaved = false; }
-  closeDrawer();
-  toast("Updated decision for " + r.file + " to " + dec + ". Remember to Save & Approve.");
-  render();
-}
-function acceptEligible() { state.reviewDecisions.forEach(r => { if (!r.blocker) r.decision = "Accepted"; }); state.reviewSaved = false; toast("Accepted all ready registers (blocked files kept safe)."); render(); }
-function holdBlockers() { state.reviewDecisions.forEach(r => { if (r.blocker) r.decision = "Held"; }); state.reviewSaved = false; toast("Held problem files so your approved records stay safe."); render(); }
-function saveAndApprove() {
-  state.reviewSaved = true;
+function setDecision(id, dec) { const r = state.reviewDecisions.find(x => x.id === id); if (r) { r.decision = dec; state.reviewSaved = false; } closeDrawer(); toast("Updated to " + dec + ". Save choices before approving."); render(); }
+function acceptEligible() { state.reviewDecisions.forEach(r => { if (!r.blocker) r.decision = "Accepted"; }); state.reviewSaved = false; toast("Accepted ready files (blockers protected)."); render(); }
+function holdBlockers() { state.reviewDecisions.forEach(r => { if (r.blocker) r.decision = "Held"; }); state.reviewSaved = false; toast("Held problem files."); render(); }
+function saveReviewChoices() { state.reviewSaved = true; toast("Choices saved! You can now approve the snapshot."); render(); }
+function approveSnapshot() {
+  if (!state.reviewSaved) { toast("Please save your review choices first."); return; }
   state.approvedSnapshot = "IDX-030";
-  state.history.unshift({ id: "H-" + Date.now(), at: "Just now", op: "Approval", ref: "IDX-030", desc: "Approved updated snapshot from Review", status: "Completed" });
-  toast("Snapshot IDX-030 approved! Ready to export to Excel.");
+  state.history.unshift({ id: "H-" + Date.now(), at: "Just now", date: "2026-11-30", op: "Approval", ref: "IDX-030", desc: "Approved updated snapshot from Review", status: "Completed" });
+  toast("Snapshot IDX-030 approved! Ready to export.");
   go("Export");
 }
-
 function openManualIssueModal() {
   openModal("Report a Missing or Wrong Row", `
     <div class="grid-2">
-      <div><label style="font-size:12px;color:var(--muted)">Workbook File</label><input id="mi-file" type="text" value="3291 Methods Register.xlsx"></div>
-      <div><label style="font-size:12px;color:var(--muted)">Worksheet &amp; Row</label><input id="mi-loc" type="text" placeholder="e.g., Deliverables · Row 14"></div>
+      <div><label style="font-size:12px;color:var(--muted)">Workbook</label><input id="mi-file" type="text" value="3291 Methods Register.xlsx"></div>
+      <div><label style="font-size:12px;color:var(--muted)">Worksheet &amp; Row</label><input id="mi-loc" type="text" placeholder="Deliverables · Row 14"></div>
     </div>
-    <div><label style="font-size:12px;color:var(--muted)">What did you expect to see?</label><textarea id="mi-desc" rows="3" placeholder="Describe the missing revision or wrong column value…"></textarea></div>
+    <div><label style="font-size:12px;color:var(--muted)">Expected vs. Actual</label><textarea id="mi-desc" rows="3" placeholder="Describe the missing revision or wrong value…"></textarea></div>
   `, `<button onclick="closeModal()">Cancel</button><button class="primary" onclick="addManualIssue()">Add Issue</button>`);
 }
 function addManualIssue() {
-  state.extractionIssues.push({
-    id: "EX-00" + (state.extractionIssues.length + 1),
-    file: document.getElementById("mi-file").value || "Workbook",
-    sheet: "Manual",
-    location: document.getElementById("mi-loc").value || "Specified row",
-    problem: document.getElementById("mi-desc").value || "User-reported extraction issue",
-    status: "Open",
-    ticket: "Pending"
-  });
-  closeModal();
-  toast("Manual extraction issue added.");
-  render();
+  state.extractionIssues.push({ id: "EX-00" + (state.extractionIssues.length + 1), file: document.getElementById("mi-file").value || "Workbook", sheet: "Manual", location: document.getElementById("mi-loc").value || "Row", problem: document.getElementById("mi-desc").value || "Manual issue", status: "Open", ticket: "Pending" });
+  closeModal(); toast("Manual extraction issue added."); render();
 }
 
-/* ===================== STEP 5: EXPORT (RESULTS) ===================== */
+/* ===================== STEP 5: EXPORT (WITH CAPACITY SPLIT SCENARIO & WORKBOOK INSPECTOR) ===================== */
 function renderExport() {
   const stepTabs = `<div class="seg" style="margin-bottom:4px">
     <button class="${state.exportStep===1?"active":""}" onclick="state.exportStep=1;render()">1. What to Include</button>
@@ -1148,179 +1111,131 @@ function renderExport() {
   if (state.exportStep === 1) {
     body = `
       <div class="card">
-        <div class="card-head"><div><h3>Choose Excel Sheets</h3><p class="card-sub">Standard macro-free Excel workbook (.xlsx) built from your approved snapshot <strong>${state.approvedSnapshot}</strong>.</p></div></div>
+        <div class="card-head"><div><h3>Choose Excel Sheets</h3><p class="card-sub">Macro-free Excel workbook (.xlsx) from approved snapshot <strong>${state.approvedSnapshot}</strong>.</p></div></div>
         <div class="grid-2">
-          <label class="hero-card selected" style="padding:14px">
-            <div class="hero-top"><strong>📋 INDEX (Latest Revision)</strong><input type="checkbox" checked disabled></div>
-            <div class="hero-desc">One clean row per document with the latest revision, status, and clickable links.</div>
-          </label>
-          <label class="hero-card selected" style="padding:14px">
-            <div class="hero-top"><strong>📚 REVISION HISTORY</strong><input type="checkbox" checked disabled></div>
-            <div class="hero-desc">Every revision of every document linked cleanly by stable document key.</div>
-          </label>
-          <label class="hero-card selected" style="padding:14px">
-            <div class="hero-top"><strong>🧾 TRANSACTION HISTORY</strong><input type="checkbox" checked disabled></div>
-            <div class="hero-desc">Complete submission &amp; response audit trail with exact source workbook traceability.</div>
-          </label>
-          <label class="hero-card ${state.exportSheets.explorer ? "selected" : ""}" style="padding:14px">
-            <div class="hero-top"><strong>🔍 DOCUMENT EXPLORER (Optional)</strong><input type="checkbox" ${state.exportSheets.explorer ? "checked" : ""} onchange="state.exportSheets.explorer=this.checked;render()"></div>
-            <div class="hero-desc">Macro-free lookup sheet to pick any document key and view its summary.</div>
-          </label>
+          <label class="hero-card selected" style="padding:14px"><div class="hero-top"><strong>📋 INDEX (Latest Revision)</strong><input type="checkbox" checked disabled></div><div class="hero-desc">One row per document with latest revision, status, and links.</div></label>
+          <label class="hero-card selected" style="padding:14px"><div class="hero-top"><strong>📚 REVISION HISTORY</strong><input type="checkbox" checked disabled></div><div class="hero-desc">Every revision linked cleanly by stable document key.</div></label>
+          <label class="hero-card selected" style="padding:14px"><div class="hero-top"><strong>🧾 TRANSACTION HISTORY</strong><input type="checkbox" checked disabled></div><div class="hero-desc">Complete submission/response trail with exact source cell traceability.</div></label>
+          <label class="hero-card ${state.exportSheets.explorer ? "selected" : ""}" style="padding:14px"><div class="hero-top"><strong>🔍 DOCUMENT EXPLORER (Optional)</strong><input type="checkbox" ${state.exportSheets.explorer ? "checked" : ""} onchange="state.exportSheets.explorer=this.checked;render()"></div><div class="hero-desc">Macro-free lookup sheet to inspect any document key inside Excel.</div></label>
         </div>
       </div>
-
-      <details class="adv">
-        <summary><span>Columns &amp; Saved Export Profiles (14 columns included)</span><span class="badge grey">Optional</span></summary>
-        <div style="display:flex;flex-wrap:wrap;gap:6px">
-          ${["Project No.","Main Group","Discipline","Category","Document No.","Document Title","Latest Revision","Event Date","Status","Vessel Name","Document Link","Source File","Source Sheet","Global_Document_Key"].map(c => `<span class="chip">✓ ${c}</span>`).join("")}
-        </div>
-      </details>
-    `;
+      <details class="adv"><summary><span>Columns &amp; Saved Export Profiles (14 columns included)</span><span class="badge grey">Optional</span></summary>
+        <div style="display:flex;flex-wrap:wrap;gap:6px">${["Project No.","Main Group","Discipline","Category","Document No.","Document Title","Latest Revision","Event Date","Status","Vessel Name","Document Link","Source File","Source Sheet","Global_Document_Key"].map(c => `<span class="chip">✓ ${c}</span>`).join("")}</div>
+      </details>`;
   } else if (state.exportStep === 2) {
     body = `
       <div class="card">
         <div class="card-head">
-          <div><h3>Excel Workbook Preview</h3><p class="card-sub">Click the sheet tabs below to inspect your data before saving.</p></div>
+          <div><h3>Excel Workbook Preview</h3><p class="card-sub">Inspect your sheets before creating the file.</p></div>
           <div class="seg">
             <button class="${state.exportPreviewTab==="INDEX"?"active":""}" onclick="state.exportPreviewTab='INDEX';render()">INDEX (${state.docs.length})</button>
             <button class="${state.exportPreviewTab==="REV"?"active":""}" onclick="state.exportPreviewTab='REV';render()">REVISION HISTORY (12)</button>
             <button class="${state.exportPreviewTab==="TX"?"active":""}" onclick="state.exportPreviewTab='TX';render()">TRANSACTION HISTORY (19)</button>
           </div>
         </div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Project</th><th>Document No.</th><th>Title</th><th>Rev</th><th>Status</th><th>Vessel Name</th><th>Date</th></tr></thead>
-            <tbody>
-              ${state.docs.map(d => `<tr><td>${d.project}</td><td><strong>${d.docNo}</strong></td><td>${d.title}</td><td>${d.rev}</td><td><span class="badge green">${d.status}</span></td><td>${d.vessel || "—"}</td><td>${d.date}</td></tr>`).join("")}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    `;
+        <div class="table-wrap"><table>
+          <thead><tr><th>Project</th><th>Document No.</th><th>Title</th><th>Rev</th><th>Status</th><th>Vessel Name</th><th>Date</th></tr></thead>
+          <tbody>${state.docs.map(d => `<tr><td>${d.project}</td><td><strong>${d.docNo}</strong></td><td>${d.title}</td><td>${d.rev}</td><td><span class="badge green">${d.status}</span></td><td>${d.vessel || "—"}</td><td>${d.date}</td></tr>`).join("")}</tbody>
+        </table></div>
+      </div>`;
   } else {
+    const oversized = state.exportCapacityScenario === "oversized";
     body = `
       <div class="card">
-        <div class="card-head"><div><h3>How would you like to save your Excel file?</h3><p class="card-sub">Your existing notes and custom columns are always protected.</p></div></div>
-        <div class="grid-3" style="margin-bottom:16px">
+        <div class="card-head"><div><h3>How would you like to save your Excel file?</h3><p class="card-sub">Destination → Inspect → Confirm → Deliver.</p></div></div>
+        <div class="grid-3" style="margin-bottom:14px">
           ${[
-            ["new", "📄 Create New Excel File", "Best for a fresh clean .xlsx workbook."],
-            ["update", "🔄 Update Existing Excel", "Preserves your extra remark columns by document key + creates a backup first."],
-            ["copy", "📑 Save Versioned Copy", "Required for macro (.xlsm) files so macros are never harmed."]
-          ].map(([k, t, d]) => `
-            <button class="hero-card ${state.exportDelivery===k?"selected":""}" style="padding:14px" onclick="state.exportDelivery='${k}';render()">
-              <div class="hero-title" style="font-size:14px">${t}</div>
-              <div class="hero-desc" style="font-size:12px">${d}</div>
-            </button>`).join("")}
+            ["new", "📄 Create New Excel File", "Clean macro-free .xlsx workbook."],
+            ["update", "🔄 Safely Update Existing Excel", "Preserves your extra remark columns by key + verified backup first."],
+            ["copy", "📑 Save Versioned Copy", "Safe .xlsx copy when target has macros (.xlsm)."]
+          ].map(([k, t, d]) => `<button class="hero-card ${state.exportDelivery===k?"selected":""}" style="padding:13px" onclick="state.exportDelivery='${k}';state.exportInspectResult=null;render()"><div class="hero-title" style="font-size:13.8px">${t}</div><div class="hero-desc" style="font-size:12px">${d}</div></button>`).join("")}
         </div>
 
         <div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap">
-          <div style="flex:1;min-width:260px">
-            <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:5px">Save Location</label>
-            <input type="text" value="${state.exportPath}" oninput="state.exportPath=this.value">
-          </div>
+          <div style="flex:1;min-width:240px"><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:5px">Save Location</label><input type="text" value="${state.exportPath}" oninput="state.exportPath=this.value"></div>
           <button onclick="toast('Demo: opens native Windows Save As dialog.')">Browse…</button>
-          <button class="primary" onclick="downloadDemoCsv()">⬇ Create &amp; Download Sample File</button>
+          ${state.exportDelivery !== "new" ? `<button onclick="inspectTargetExcel()">🔍 Inspect Target</button>` : ""}
+          <button class="primary" ${oversized && !state.exportSplitConsented ? "disabled" : ""} onclick="downloadDemoCsv()">⬇ Create &amp; Download File</button>
         </div>
 
-        ${state.exportGenerated ? `
-          <div class="banner green" style="margin-top:14px">
-            <div><strong>✓ Excel package generated cleanly!</strong> Snapshot ${state.approvedSnapshot} saved with 3 native tables.</div>
-            <div class="toolbar-group">
-              <button class="sm" onclick="toast('Demo: opens workbook in Microsoft Excel.')">Open in Excel</button>
-              <button class="sm" onclick="toast('Demo: opens output folder.')">Show in Folder</button>
-            </div>
-          </div>` : ""}
+        ${state.exportInspectResult ? `<div class="banner ${state.exportInspectResult.ok?"green":"amber"}" style="margin-top:12px"><div>${state.exportInspectResult.msg}</div></div>` : ""}
+        ${state.exportGenerated ? `<div class="banner green" style="margin-top:12px"><div><strong>✓ Workbook delivered cleanly!</strong> Snapshot ${state.approvedSnapshot} saved with verified tables.</div><div class="toolbar-group"><button class="sm" onclick="toast('Demo: opens workbook in Microsoft Excel.')">Open in Excel</button><button class="sm" onclick="toast('Demo: opens folder.')">Show Folder</button></div></div>` : ""}
       </div>
 
-      <details class="adv">
-        <summary><span>📏 Capacity &amp; Large-Workbook Safety Check</span><span class="badge green">Fits in 1 Workbook</span></summary>
+      <details class="adv" ${oversized ? "open" : ""}>
+        <summary><span>📏 Capacity &amp; Large-Workbook Safety Check</span><span class="badge ${oversized?"amber":"green"}">${oversized?"Split Consent Required":"Fits in 1 Workbook"}</span></summary>
+        <div class="toolbar" style="margin-bottom:10px">
+          <span class="card-sub">Test scenario:</span>
+          <select style="width:auto" onchange="state.exportCapacityScenario=this.value;state.exportSplitConsented=false;render()">
+            <option value="normal" ${!oversized?"selected":""}>Current Snapshot (Fits in 1 Workbook)</option>
+            <option value="oversized" ${oversized?"selected":""}>Oversized Enterprise Demo (&gt;65,530 Links → Multi-Workbook Partition)</option>
+          </select>
+        </div>
+        ${oversized ? `
+          <div class="banner amber" style="margin-bottom:10px">
+            <div><strong>Excel link ceiling exceeded (74,200 / 65,530):</strong> Will cleanly split by Project into 2 workbooks + <strong>NMDC_MASTER_DIRECTORY.xlsx</strong> + manifest.</div>
+            <label style="display:flex;align-items:center;gap:6px;font-weight:600"><input type="checkbox" ${state.exportSplitConsented?"checked":""} onchange="state.exportSplitConsented=this.checked;render()"> I confirm partitioned export</label>
+          </div>` : ""}
         <div class="table-wrap"><table>
-          <thead><tr><th>Sheet</th><th>Rows Used / Limit</th><th>Active Links / Limit</th><th>Status</th></tr></thead>
+          <thead><tr><th>Sheet</th><th>Rows / 1,048,575</th><th>Active Links / 65,530</th><th>Status</th></tr></thead>
           <tbody>
-            <tr><td>INDEX</td><td>${state.docs.length} / 1,048,575</td><td>${state.docs.length} / 65,530</td><td><span class="badge green">OK</span></td></tr>
-            <tr><td>REVISION HISTORY</td><td>12 / 1,048,575</td><td>7 / 65,530</td><td><span class="badge green">OK</span></td></tr>
-            <tr><td>TRANSACTION HISTORY</td><td>19 / 1,048,575</td><td>0 / 65,530</td><td><span class="badge green">OK</span></td></tr>
+            <tr><td>INDEX</td><td>${oversized?"42,100":state.docs.length}</td><td>${oversized?"74,200":state.docs.length}</td><td><span class="badge ${oversized?"amber":"green"}">${oversized?"Partition":"OK"}</span></td></tr>
+            <tr><td>REVISION HISTORY</td><td>${oversized?"98,400":"12"}</td><td>${oversized?"41,000":"7"}</td><td><span class="badge green">OK</span></td></tr>
+            <tr><td>TRANSACTION HISTORY</td><td>${oversized?"210,500":"19"}</td><td>0</td><td><span class="badge green">OK</span></td></tr>
           </tbody>
         </table></div>
-      </details>
-    `;
+      </details>`;
   }
-
   return `${stepTabs}${body}`;
 }
-
+function inspectTargetExcel() {
+  if (state.exportPath.toLowerCase().endsWith(".xlsm")) {
+    state.exportInspectResult = { ok: false, msg: "<strong>Macros (.xlsm) detected:</strong> In-place overwrite blocked to protect VBA macros. Switched recommendation to <strong>Save Versioned Copy (.xlsx)</strong>." };
+  } else {
+    state.exportInspectResult = { ok: true, msg: "<strong>Compatible workbook found:</strong> 1 user remark column ('Owner Notes') will be preserved by stable document key + verified backup created before update." };
+  }
+  render();
+}
 function downloadDemoCsv() {
   const header = "Project No.,Document No.,Document Title,Latest Revision,Status,Vessel Name,Event Date\n";
   const rows = state.docs.map(d => `"${d.project}","${d.docNo}","${d.title}","${d.rev}","${d.status}","${d.vessel}","${d.date}"`).join("\n");
   const blob = new Blob([header + rows], { type: "text/csv;charset=utf-8" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = "NMDC_Document_Index_Sample.csv";
-  a.click();
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "NMDC_Document_Index_Sample.csv"; a.click();
   state.exportGenerated = true;
-  state.history.unshift({ id: "H-" + Date.now(), at: "Just now", op: "Excel Export", ref: "NMDC_Document_Index.xlsx", desc: "Generated sample export from REV04 prototype", status: "Completed" });
-  toast("Sample file downloaded!");
-  render();
+  state.history.unshift({ id: "H-" + Date.now(), at: "Just now", date: "2026-11-30", op: "Excel Export", ref: "NMDC_Document_Index.xlsx", desc: "Generated sample export from REV04.1 prototype", status: "Completed" });
+  toast("Sample file downloaded!"); render();
 }
 
-/* ===================== HISTORY ===================== */
+/* ===================== HISTORY & SETTINGS ===================== */
 function renderHistory() {
-  const list = state.historyFilter === "all" ? state.history : state.history.filter(h => h.op === state.historyFilter);
+  const list = state.history.filter(h => (state.historyFilter === "all" || h.op === state.historyFilter) && (!state.historyDateFrom || h.date >= state.historyDateFrom));
   return `
     <div class="toolbar">
-      <div class="seg">
-        ${["all","Approval","Excel Export","Backup","Support Report"].map(f => `<button class="${state.historyFilter===f?"active":""}" onclick="state.historyFilter='${f}';render()">${f==="all"?"All Activity":f}</button>`).join("")}
-      </div>
-      <button class="sm" onclick="openCompareModal()">⇄ Compare Two Versions</button>
-    </div>
-
-    <div class="card">
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Date &amp; Time</th><th>Action</th><th>Reference</th><th>Summary</th><th>Status</th></tr></thead>
-          <tbody>
-            ${list.map(h => `
-              <tr onclick="openDrawer('${h.op} · ${h.ref}','<div class=kv><div class=k>Date</div><div>${h.at}</div><div class=k>Reference</div><div><strong>${h.ref}</strong></div><div class=k>Summary</div><div>${h.desc}</div><div class=k>Status</div><div><span class=\\'badge green\\'>${h.status}</span></div></div>','<button class=primary onclick=closeDrawer()>Done</button>')">
-                <td>${h.at}</td><td><strong>${h.op}</strong></td><td>${h.ref}</td><td>${h.desc}</td><td><span class="badge green">${h.status}</span></td>
-              </tr>
-            `).join("")}
-          </tbody>
-        </table>
+      <div class="seg">${["all","Approval","Excel Export","Backup","Support Report"].map(f => `<button class="${state.historyFilter===f?"active":""}" onclick="state.historyFilter='${f}';render()">${f==="all"?"All Activity":f}</button>`).join("")}</div>
+      <div class="toolbar-group">
+        <input type="date" style="width:auto" value="${state.historyDateFrom}" onchange="state.historyDateFrom=this.value;render()" title="Filter from date">
+        <button class="sm" onclick="openCompareModal()">⇄ Compare Versions</button>
       </div>
     </div>
-  `;
+    <div class="card"><div class="table-wrap"><table>
+      <thead><tr><th>Date &amp; Time</th><th>Action</th><th>Reference</th><th>Summary</th><th>Status</th></tr></thead>
+      <tbody>${list.map(h => `<tr onclick="openDrawer('${h.op} · ${h.ref}','<div class=kv><div class=k>Date</div><div>${h.at}</div><div class=k>Reference</div><div><strong>${h.ref}</strong></div><div class=k>Summary</div><div>${h.desc}</div><div class=k>Status</div><div><span class=\\'badge green\\'>${h.status}</span></div></div>','<button onclick=toast(\\'Copied audit record to clipboard.\\')>📋 Copy Summary</button><button class=primary onclick=closeDrawer()>Done</button>')"><td>${h.at}</td><td><strong>${h.op}</strong></td><td>${h.ref}</td><td>${h.desc}</td><td><span class="badge green">${h.status}</span></td></tr>`).join("")}</tbody>
+    </table></div></div>`;
 }
-
 function openCompareModal() {
   openModal("Compare Two Approved Versions", `
-    <div class="grid-2">
-      <div><label style="font-size:12px;color:var(--muted)">Earlier Version</label><select><option>IDX-028 (28 Nov 2026)</option></select></div>
-      <div><label style="font-size:12px;color:var(--muted)">Newer Version</label><select><option>${state.approvedSnapshot} (Latest)</option></select></div>
-    </div>
-    <div class="grid-3">
-      <div class="kpi"><div class="k-lbl">Documents Added</div><div class="k-val" style="color:var(--green)">+1</div></div>
-      <div class="kpi"><div class="k-lbl">Revisions Updated</div><div class="k-val" style="color:var(--accent)">+3</div></div>
-      <div class="kpi"><div class="k-lbl">Documents Removed</div><div class="k-val">0</div></div>
-    </div>
+    <div class="grid-2"><div><label style="font-size:12px;color:var(--muted)">Earlier Version</label><select><option>IDX-028 (28 Nov 2026)</option></select></div><div><label style="font-size:12px;color:var(--muted)">Newer Version</label><select><option>${state.approvedSnapshot} (Latest)</option></select></div></div>
+    <div class="grid-3"><div class="kpi"><div class="k-lbl">Documents Added</div><div class="k-val" style="color:var(--green)">+1</div></div><div class="kpi"><div class="k-lbl">Revisions Updated</div><div class="k-val" style="color:var(--accent)">+3</div></div><div class="kpi"><div class="k-lbl">Documents Removed</div><div class="k-val">0</div></div></div>
   `, `<button class="primary" onclick="closeModal()">Close</button>`);
 }
 
-/* ===================== SETTINGS (ALL 6 GROUPS PRESERVED CLEANLY) ===================== */
 function renderSettings() {
-  const tabs = [
-    ["general", "🎨 General & Theme"],
-    ["locations", "📁 Folders & Locations"],
-    ["support", "💬 AI Support & Help"],
-    ["updates", "📦 App Updates"],
-    ["recovery", "🛡️ Backups & Recovery"],
-    ["advanced", "🔧 Advanced & Migration"],
-  ];
-
+  const tabs = [["general","🎨 General & Theme"],["locations","📁 Folders & Locations"],["support","💬 AI Support & Help"],["updates","📦 App Updates"],["recovery","🛡️ Backups & Recovery"],["advanced","🔧 Advanced & Migration"]];
   let panel = "";
   if (state.settingsTab === "general") {
-    panel = `<h3>Appearance &amp; Comfort</h3><p class="card-sub">Your preferences are remembered automatically.</p>
+    panel = `<h3>Appearance &amp; Comfort</h3><p class="card-sub">Preferences are remembered automatically across restarts.</p>
       <div class="grid-2" style="margin-top:14px">
-        <button class="hero-card ${state.theme==="dark"?"selected":""}" style="padding:14px" onclick="if(state.theme!=='dark')toggleTheme()"><strong>🌙 Dark Mode</strong><span class="hero-desc">Easy on the eyes (Default)</span></button>
+        <button class="hero-card ${state.theme==="dark"?"selected":""}" style="padding:14px" onclick="if(state.theme!=='dark')toggleTheme()"><strong>🌙 Dark Mode</strong><span class="hero-desc">Calm high-contrast dark theme (Default)</span></button>
         <button class="hero-card ${state.theme==="light"?"selected":""}" style="padding:14px" onclick="if(state.theme!=='light')toggleTheme()"><strong>☀️ Light Mode</strong><span class="hero-desc">Bright daytime contrast</span></button>
       </div>`;
   } else if (state.settingsTab === "locations") {
@@ -1331,50 +1246,37 @@ function renderSettings() {
         <div><button class="sm" onclick="toast('Demo: opens native folder picker.')">Change Report Folder…</button></div>
       </div>`;
   } else if (state.settingsTab === "support") {
-    panel = `<div class="card-head"><div><h3>AI Support &amp; Diagnostics</h3><p class="card-sub">Privacy-safe health checks and numbered issue tracking.</p></div>
-        <div class="toolbar-group"><button class="sm" onclick="toast('All 8 health checks passed cleanly!')">🩺 Run Health Check</button><button class="primary sm" onclick="openHelpModal()">+ Report a Problem</button></div></div>
-      <div class="table-wrap"><table>
-        <thead><tr><th>Report ID</th><th>Type</th><th>Area</th><th>Title</th><th>Status</th></tr></thead>
-        <tbody>${state.supportRegister.map(s => `<tr><td><strong>${s.id}</strong></td><td>${s.type}</td><td>${s.area}</td><td>${s.title}</td><td><span class="badge ${s.status==="Verified"?"green":"amber"}">${s.status}</span></td></tr>`).join("")}</tbody>
-      </table></div>`;
+    panel = `<div class="card-head"><div><h3>AI Support &amp; Diagnostics</h3><p class="card-sub">Privacy-redacted reports &amp; health checks.</p></div>
+        <div class="toolbar-group"><button class="sm" onclick="toast('All 8 health checks passed!')">🩺 Run Health Check</button><button class="primary sm" onclick="openHelpModal()">+ Report a Problem</button></div></div>
+      <div class="table-wrap"><table><thead><tr><th>Report ID</th><th>Type</th><th>Area</th><th>Title</th><th>Status</th></tr></thead>
+      <tbody>${state.supportRegister.map(s => `<tr><td><strong>${s.id}</strong></td><td>${s.type}</td><td>${s.area}</td><td>${s.title}</td><td><span class="badge ${s.status==="Verified"?"green":"amber"}">${s.status}</span></td></tr>`).join("")}</tbody></table></div>`;
   } else if (state.settingsTab === "updates") {
-    panel = `<h3>Verified App Updates</h3><p class="card-sub">Checks file checksums before installing — rejects tampered or untrusted packages automatically.</p>
-      <div class="banner green" style="margin-top:12px"><div><strong>Current Engine:</strong> NMDC V2 · RC-NMDC-UX-001 Candidate · All core checks healthy.</div></div>
-      <div style="margin-top:12px"><button class="primary sm" onclick="toast('Demo: selects and SHA-256 verifies an update ZIP without running untrusted code.')">Verify Update Package (.zip)…</button></div>`;
+    panel = `<h3>Verified App Updates</h3><p class="card-sub">Verifies SHA-256 checksums &amp; rejects untrusted or TEST_ONLY packages with zero arbitrary code execution.</p>
+      <div class="banner green" style="margin-top:12px"><div><strong>Current Engine:</strong> NMDC V2 · RC-NMDC-UX-001 Candidate · Healthy.</div></div>
+      <div style="margin-top:12px"><button class="primary sm" onclick="toast('Demo: SHA-256 verifies update ZIP safely.')">Verify Update Package (.zip)…</button></div>`;
   } else if (state.settingsTab === "recovery") {
     panel = `<h3>Backups &amp; Safe Recovery</h3><p class="card-sub">At least one verified good backup is always protected from automatic cleanup.</p>
       <div style="margin-top:14px;display:flex;flex-direction:column;gap:12px">
-        <div style="max-width:220px"><label style="font-size:12px;color:var(--muted)">Backups to keep (1–100)</label><input type="number" min="1" max="100" value="${state.backupRetention}" onchange="state.backupRetention=this.value;toast('Retention updated to '+this.value+' verified backups.')"></div>
+        <div style="max-width:220px"><label style="font-size:12px;color:var(--muted)">Backups to keep (1–100)</label><input type="number" min="1" max="100" value="${state.backupRetention}" onchange="state.backupRetention=this.value;toast('Retention saved.')"></div>
         <div class="toolbar-group">
-          <button class="primary sm" onclick="toast('Verified backup created cleanly.')">💾 Create Backup Now</button>
-          <button class="sm" onclick="toast('Disposable search cache rebuilt without touching approved data.')">♻️ Rebuild Search Cache</button>
-          <button class="sm" onclick="toast('Demo: restores backup into a brand-new isolated folder.')">📂 Restore to New Folder…</button>
-          <button class="danger sm" onclick="toast('Requires typing RESET and creates a verified backup first.')">Reset Workspace…</button>
+          <button class="primary sm" onclick="toast('Verified backup created.')">💾 Create Backup</button>
+          <button class="sm" onclick="toast('Search cache rebuilt safely.')">♻️ Rebuild Search Cache</button>
+          <button class="sm" onclick="toast('Demo: restores backup to a new isolated folder.')">📂 Restore to New Folder…</button>
+          <button class="danger sm" onclick="toast('Creates verified backup before resetting runtime views.')">Reset Workspace…</button>
         </div>
       </div>`;
   } else {
-    panel = `<h3>Legacy Excel (.xlsm) Migration</h3><p class="card-sub">Safely preview an older NMDC Excel workbook read-only and import it into a brand-new isolated workspace.</p>
+    panel = `<h3>Legacy Excel (.xlsm) Migration</h3><p class="card-sub">Read-only preview and isolated side-by-side import of older NMDC workbooks.</p>
       <div style="margin-top:14px"><button class="primary sm" onclick="toast('Demo: opens read-only legacy migration preview.')">Preview Legacy Package…</button></div>`;
   }
-
-  return `
-    <div class="settings-layout">
-      <div class="card" style="padding:10px;display:flex;flex-direction:column;gap:4px">
-        ${tabs.map(([id, lbl]) => `<button class="nav-btn ${state.settingsTab===id?"active":""}" onclick="state.settingsTab='${id}';render()">${lbl}</button>`).join("")}
-      </div>
-      <div class="card">${panel}</div>
-    </div>
-  `;
+  return `<div class="settings-layout"><div class="card" style="padding:10px;display:flex;flex-direction:column;gap:4px">${tabs.map(([id, lbl]) => `<button class="nav-btn ${state.settingsTab===id?"active":""}" onclick="state.settingsTab='${id}';render()">${lbl}</button>`).join("")}</div><div class="card">${panel}</div></div>`;
 }
 
-/* ===================== GLOBAL NEED HELP MODAL ===================== */
 function openHelpModal() {
   openModal("Need Help? Report an Issue", `
-    <div class="banner green"><div>🔒 <strong>Privacy Protected:</strong> No raw document rows, Excel files, or passwords are ever included in support reports.</div></div>
+    <div class="banner green"><div>🔒 <strong>Privacy Protected:</strong> No raw document rows, Excel files, or passwords are ever included.</div></div>
     <div class="grid-2">
-      <div><label style="font-size:12px;color:var(--muted)">Issue Type</label>
-        <select id="hp-type"><option>Extraction</option><option>Classification</option><option>Excel Export</option><option>General Help</option></select>
-      </div>
+      <div><label style="font-size:12px;color:var(--muted)">Issue Type</label><select id="hp-type"><option>Extraction</option><option>Classification</option><option>Excel Export</option><option>General Help</option></select></div>
       <div><label style="font-size:12px;color:var(--muted)">Current Screen</label><input type="text" value="${state.page}" readonly></div>
     </div>
     <div><label style="font-size:12px;color:var(--muted)">Short Title</label><input id="hp-title" type="text" placeholder="e.g., Missing revision in Project 3291"></div>
@@ -1383,75 +1285,51 @@ function openHelpModal() {
 }
 function submitHelp() {
   const id = "SUP-000" + (state.supportRegister.length + 1);
-  state.supportRegister.unshift({
-    id,
-    type: document.getElementById("hp-type").value,
-    area: state.page,
-    title: document.getElementById("hp-title").value || "User support request",
-    status: "Reported",
-    date: "Just now"
-  });
-  closeModal();
-  toast("Created " + id + " outside DATA (privacy-redacted).");
-  if (state.page === "Settings") render();
+  state.supportRegister.unshift({ id, type: document.getElementById("hp-type").value, area: state.page, title: document.getElementById("hp-title").value || "User support request", status: "Reported", date: "Just now" });
+  closeModal(); toast("Created " + id + " outside DATA (privacy-redacted)."); if (state.page === "Settings") render();
 }
 
-/* ===================== STICKY ACTION BAR & FLOATING SELECTION BAR ===================== */
 function renderActionBar() {
   const bar = document.getElementById("actionbar");
   const pv = pendingVessels();
   if (state.page === "Start") {
-    bar.innerHTML = `<div class="actionbar-hint">Step 1 of 5 · <strong>${state.folders.filter(f => f.included).length} folders</strong> ready</div>
-      <div class="actionbar-right"><button class="primary" onclick="go('Files')">Find My Files →</button></div>`;
+    bar.innerHTML = `<div class="actionbar-hint">Step 1 of 5 · <strong>${state.folders.filter(f => f.included).length} folders</strong> ready</div><div class="actionbar-right"><button class="primary" onclick="go('Files')">Find My Files →</button></div>`;
   } else if (state.page === "Files") {
-    bar.innerHTML = `<div class="actionbar-hint">Step 2 of 5 · <strong>${state.files.filter(f => f.included).length} registers</strong> selected</div>
-      <div class="actionbar-right"><button onclick="go('Start')">← Back</button><button class="primary" onclick="go('Organize')">Continue to Organize →</button></div>`;
+    bar.innerHTML = `<div class="actionbar-hint">Step 2 of 5 · <strong>${state.files.filter(f => f.included).length} registers</strong> selected</div><div class="actionbar-right"><button onclick="go('Start')">← Back</button><button class="primary" onclick="go('Organize')">Continue to Organize →</button></div>`;
   } else if (state.page === "Organize") {
-    bar.innerHTML = `<div class="actionbar-hint">Step 3 of 5 · ${pv ? `<strong>${pv} vessels</strong> ready for quick review` : "All classifications complete ✓"}</div>
-      <div class="actionbar-right"><button onclick="go('Files')">← Back</button><button class="primary" onclick="go('Review')">Continue to Review →</button></div>`;
+    bar.innerHTML = `<div class="actionbar-hint">Step 3 of 5 · ${pv ? `<strong>${pv} vessels</strong> ready for quick review` : "All classifications complete ✓"}</div><div class="actionbar-right"><button onclick="go('Files')">← Back</button><button class="primary" onclick="go('Review')">Continue to Review →</button></div>`;
   } else if (state.page === "Review") {
-    bar.innerHTML = `<div class="actionbar-hint">Step 4 of 5 · ${state.reviewSaved ? `Approved snapshot <strong>${state.approvedSnapshot}</strong> is current` : "You have unsaved review choices"}</div>
+    bar.innerHTML = `<div class="actionbar-hint">Step 4 of 5 · ${state.reviewSaved ? "Choices saved ✓ Ready to approve" : "Step 1: Save choices · Step 2: Approve"}</div>
       <div class="actionbar-right">
         <button onclick="go('Organize')">← Back</button>
-        ${!state.reviewSaved ? `<button class="primary" onclick="saveAndApprove()">✓ Save &amp; Approve Snapshot</button>` : `<button class="primary" onclick="go('Export')">Continue to Export →</button>`}
+        <button class="${!state.reviewSaved?"primary":""}" onclick="saveReviewChoices()">1. Save Choices</button>
+        <button class="success" ${!state.reviewSaved?"disabled":""} onclick="approveSnapshot()">2. Approve Snapshot →</button>
       </div>`;
   } else if (state.page === "Export") {
-    bar.innerHTML = `<div class="actionbar-hint">Step 5 of 5 · Exporting approved snapshot <strong>${state.approvedSnapshot}</strong></div>
+    bar.innerHTML = `<div class="actionbar-hint">Step 5 of 5 · Approved snapshot <strong>${state.approvedSnapshot}</strong></div>
       <div class="actionbar-right">
         ${state.exportStep > 1 ? `<button onclick="state.exportStep--;render()">← Previous</button>` : `<button onclick="go('Review')">← Back to Review</button>`}
         ${state.exportStep < 3 ? `<button class="primary" onclick="state.exportStep++;render()">Next Step →</button>` : `<button class="primary" onclick="downloadDemoCsv()">⬇ Create Excel File</button>`}
       </div>`;
   } else {
-    bar.innerHTML = `<div class="actionbar-hint">Read-only DATA · Approved snapshots exported only</div>
-      <div class="actionbar-right"><button class="primary" onclick="go('Start')">Back to Start</button></div>`;
+    bar.innerHTML = `<div class="actionbar-hint">Read-only DATA · Approved snapshots exported only</div><div class="actionbar-right"><button class="primary" onclick="go('Start')">Back to Start</button></div>`;
   }
 }
 
 function renderFloatBar() {
   const host = document.getElementById("float-bar-host");
   if (state.page === "Organize" && state.classSelectedDocs.size > 0) {
-    host.innerHTML = `<div class="float-bar">
-      <strong>${state.classSelectedDocs.size} selected</strong>
+    host.innerHTML = `<div class="float-bar"><strong>${state.classSelectedDocs.size} selected</strong>
       <button class="primary sm" onclick="bulkAssignVessel('SEP-750')">Assign SEP-750</button>
       <button class="sm" style="background:#1e3354;border-color:#35527d;color:#fff" onclick="bulkAssignVessel('Atlas')">Assign Atlas</button>
       <button class="sm" style="background:#1e3354;border-color:#35527d;color:#fff" onclick="bulkMarkBlankOk()">✓ Blank is OK</button>
-      <button class="ghost sm" style="color:#cbd5e1" onclick="state.classSelectedDocs.clear();render()">Cancel</button>
-    </div>`;
-  } else {
-    host.innerHTML = "";
-  }
+      <button class="ghost sm" style="color:#cbd5e1" onclick="state.classSelectedDocs.clear();render()">Cancel</button></div>`;
+  } else host.innerHTML = "";
 }
 
-function togglePopover(id) {
-  document.querySelectorAll(".popover").forEach(p => { if (p.id !== id) p.classList.remove("open"); });
-  const el = document.getElementById(id);
-  if (el) el.classList.toggle("open");
-}
-document.addEventListener("click", e => {
-  if (!e.target.closest(".popover-wrap")) document.querySelectorAll(".popover").forEach(p => p.classList.remove("open"));
-});
+function togglePopover(id) { document.querySelectorAll(".popover").forEach(p => { if (p.id !== id) p.classList.remove("open"); }); document.getElementById(id)?.classList.toggle("open"); }
+document.addEventListener("click", e => { if (!e.target.closest(".popover-wrap")) document.querySelectorAll(".popover").forEach(p => p.classList.remove("open")); if (!e.target.closest(".ctx-menu")) closeCtx(); });
 
-/* ===================== MASTER RENDER ===================== */
 function render() {
   renderNav();
   const view = document.getElementById("view");
@@ -1465,7 +1343,6 @@ function render() {
   renderActionBar();
   renderFloatBar();
 }
-
 render();
 </script>
 </body>
