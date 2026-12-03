@@ -6,7 +6,7 @@ Evidence checked 3 December 2026.
 
 ## Progress at a glance
 - ✅ Prototype source available
-- ✅ Three actual screenshot references
+- ✅ Six actual screenshot references
 - ○ Exact visual conformity pending
 - ○ Native application acceptance pending
 
@@ -20,11 +20,17 @@ Actual reconstructed prototype; synthetic data, not native production UI.
 
 ![Dashboard](mockups/screenshots/01-dashboard.jpg)
 
-<details><summary>More screenshots (2)</summary>
+<details><summary>More screenshots (5)</summary>
 
 ![Classification](mockups/screenshots/04-classification.jpg)
 
 ![Results preview](mockups/screenshots/09-results-preview.jpg)
+
+![Folder selection](mockups/screenshots/02-folder-picker.jpg)
+
+![Classification rules](mockups/screenshots/05-classification-rules.jpg)
+
+![Review decisions](mockups/screenshots/06-review.jpg)
 
 </details>
 
