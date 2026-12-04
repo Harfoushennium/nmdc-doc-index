@@ -4,6 +4,14 @@
 
 [Interactive prototype ZIP](https://github.com/Harfoushennium/nmdc-doc-index/raw/bf949170a4a1793ff618671592bfe0de83661b50/docs/qa/ui-rebuild-approved/mockups/NMDC_Interactive_Mockup.zip) · [Rebuild dashboard](https://github.com/Harfoushennium/nmdc-doc-index/blob/feature/nmdc-ui-rebuild-approved/docs/qa/ui-rebuild-approved/PROJECT-DASHBOARD.md) · [Development PR](https://github.com/Harfoushennium/nmdc-doc-index/pull/69) · [Issues](https://github.com/Harfoushennium/nmdc-doc-index/issues) · [Specification](PROJECT_SPEC.md)
 
+## Downloads
+
+| Latest development / testing | Latest published application release |
+| --- | --- |
+| [**Latest listed Windows candidate**](https://github.com/Harfoushennium/nmdc-doc-index/actions/runs/46598538974/artifacts/15463116659) · [Rebuild prototype ZIP](https://github.com/Harfoushennium/nmdc-doc-index/raw/bf949170a4a1793ff618671592bfe0de83661b50/docs/qa/ui-rebuild-approved/mockups/NMDC_Interactive_Mockup.zip) | No published application release yet · [Release history](https://github.com/Harfoushennium/nmdc-doc-index/releases) |
+
+Windows candidate from `35a8c6729fc91c15525af0c53d49a7ef0c49588d`, predating controlled rebuild. Outer and nested archive CRC checks passed 4 December 2026; CI artifact expires 1 March 2027. Prototype is design evidence, not accepted production.
+
 > [!IMPORTANT]
 > Reconstructed prototype, not an approved production application. Original approved mockups and production conformity remain distinct; the historical prototype ZIP was recorded in Git but its bytes have not been independently checked in this pass.
 
@@ -34,6 +42,19 @@ The following are previously recorded synthetic-data browser captures of the rec
 ### Results preview
 
 ![Results preview](https://github.com/Harfoushennium/nmdc-doc-index/blob/bf949170a4a1793ff618671592bfe0de83661b50/docs/qa/ui-rebuild-approved/mockups/screenshots/09-results-preview.jpg?raw=true)
+
+## What it does
+
+| Workflow | Capability |
+| --- | --- |
+| 1. Discover | Select source registers and identify files and revisions |
+| 2. Classify | Apply configurable rules and record unresolved classifications |
+| 3. Review | Retain source traceability, revision and transaction history |
+| 4. Export | Create a searchable Excel index, subject to validation |
+
+## Get started
+
+Download the earlier Windows candidate or the rebuild prototype separately. Keep source workbooks read-only. The prototype is for design review only.
 
 ## Project workspace
 
