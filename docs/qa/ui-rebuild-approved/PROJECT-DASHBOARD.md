@@ -20,7 +20,7 @@ Actual reconstructed prototype; synthetic data, not native production UI.
 
 ![Dashboard](mockups/screenshots/01-dashboard.jpg)
 
-<details><summary>More screenshots (5)</summary>
+### Additional prototype screens
 
 ![Classification](mockups/screenshots/04-classification.jpg)
 
@@ -31,8 +31,6 @@ Actual reconstructed prototype; synthetic data, not native production UI.
 ![Classification rules](mockups/screenshots/05-classification-rules.jpg)
 
 ![Review decisions](mockups/screenshots/06-review.jpg)
-
-</details>
 
 ## Next step
 Compare the prototype to the approved mockups and verify production integration.
