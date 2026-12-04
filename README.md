@@ -1,5 +1,50 @@
 # NMDC Document Index
 
+**Build a lossless, searchable index of engineering document registers.**
+
+[Interactive prototype ZIP](https://github.com/Harfoushennium/nmdc-doc-index/raw/bf949170a4a1793ff618671592bfe0de83661b50/docs/qa/ui-rebuild-approved/mockups/NMDC_Interactive_Mockup.zip) · [Rebuild dashboard](https://github.com/Harfoushennium/nmdc-doc-index/blob/feature/nmdc-ui-rebuild-approved/docs/qa/ui-rebuild-approved/PROJECT-DASHBOARD.md) · [Development PR](https://github.com/Harfoushennium/nmdc-doc-index/pull/69) · [Issues](https://github.com/Harfoushennium/nmdc-doc-index/issues) · [Specification](PROJECT_SPEC.md)
+
+> [!IMPORTANT]
+> Reconstructed prototype, not an approved production application. Original approved mockups and production conformity remain distinct; the historical prototype ZIP was recorded in Git but its bytes have not been independently checked in this pass.
+
+## See the application
+
+The following are previously recorded synthetic-data browser captures of the reconstructed prototype at [bf94917](https://github.com/Harfoushennium/nmdc-doc-index/commit/bf949170a4a1793ff618671592bfe0de83661b50), not a claim about the current native build. The project dashboard records pending conformity and acceptance.
+
+### Dashboard
+
+![Dashboard](https://github.com/Harfoushennium/nmdc-doc-index/blob/bf949170a4a1793ff618671592bfe0de83661b50/docs/qa/ui-rebuild-approved/mockups/screenshots/01-dashboard.jpg?raw=true)
+
+### Folder selection
+
+![Folder selection](https://github.com/Harfoushennium/nmdc-doc-index/blob/bf949170a4a1793ff618671592bfe0de83661b50/docs/qa/ui-rebuild-approved/mockups/screenshots/02-folder-picker.jpg?raw=true)
+
+### Classification
+
+![Classification](https://github.com/Harfoushennium/nmdc-doc-index/blob/bf949170a4a1793ff618671592bfe0de83661b50/docs/qa/ui-rebuild-approved/mockups/screenshots/04-classification.jpg?raw=true)
+
+### Classification rules
+
+![Classification rules](https://github.com/Harfoushennium/nmdc-doc-index/blob/bf949170a4a1793ff618671592bfe0de83661b50/docs/qa/ui-rebuild-approved/mockups/screenshots/05-classification-rules.jpg?raw=true)
+
+### Review decisions
+
+![Review decisions](https://github.com/Harfoushennium/nmdc-doc-index/blob/bf949170a4a1793ff618671592bfe0de83661b50/docs/qa/ui-rebuild-approved/mockups/screenshots/06-review.jpg?raw=true)
+
+### Results preview
+
+![Results preview](https://github.com/Harfoushennium/nmdc-doc-index/blob/bf949170a4a1793ff618671592bfe0de83661b50/docs/qa/ui-rebuild-approved/mockups/screenshots/09-results-preview.jpg?raw=true)
+
+## Project workspace
+
+[Agent handoff](AGENTS.md) · [Classification model](CLASSIFICATION_MODEL.md) · [Product requirements](USER_PRODUCT_REQUIREMENTS.md) · [Development issues](https://github.com/Harfoushennium/nmdc-doc-index/issues)
+
+Use GitHub Issues, preserve read-only source workbooks, track decisions and implementation separately, and retain independent QA and owner merge authority. Never publish confidential client data in screenshots.
+
+<details><summary><strong>Original technical documentation and baseline requirements</strong></summary>
+
+# NMDC Document Index
+
 ## Purpose
 
 This repository will build and maintain a consolidated, searchable index of NMDC project deliverable registers stored as Excel workbooks under `DATA/`.
@@ -120,3 +165,6 @@ Planned Collaboration ID: `NMDC-DOC-INDEX-001`
 - **GitHub PR** — source of truth and communication/audit bridge.
 
 Hermes must not approve its own work. No merge is allowed unless the user explicitly authorizes it.
+
+
+</details>
