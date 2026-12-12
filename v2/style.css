@@ -95,3 +95,115 @@ footer,.muted{color:#657789;font-size:12px;margin-top:14px}
 .compact .workflow-choice{padding:10px 12px;min-height:72px}
 .compact .workflow-choice.active{padding:9px 11px}
 @media(max-width:620px){.mode-row{grid-template-columns:1fr}}
+
+/* Desktop workspace. Keep the same semantic palette for native and browser builds. */
+body {
+  --ink:#182a38; --sub:#526779; --line:#d4e0e9; --panel:white;
+  --accent:#075aa1; --wash:#edf6ff; --head:#eaf0f6; --canvas:#f4f7fa;
+  background:var(--canvas); color:var(--ink); font-family:"Segoe UI",Inter,system-ui,sans-serif;
+  grid-template-columns:216px minmax(0,1fr); font-variant-numeric:tabular-nums;
+}
+body.dark {
+  --ink:#e5eef6; --sub:#b3c7d9; --line:#40566b; --panel:#1b3043;
+  --accent:#95ceff; --wash:#203f5d; --head:#29445c; --canvas:#102030;
+  background:var(--canvas); color:var(--ink); color-scheme:dark;
+}
+aside {background:#152c40;overflow:auto;padding:20px 12px}
+.brand-row {padding:0 6px 18px;border-bottom:1px solid #365068;align-items:center}
+.brand-row h2 {font-size:23px;line-height:1.16}
+.brand-row p {font-size:14px}
+aside .muted {margin:0;color:#b7cede}
+aside nav button,.dark aside nav button {
+  display:flex;gap:12px;align-items:center;padding:11px 13px;
+  background:transparent;border:1px solid transparent;color:#dce9f6;
+}
+aside button span {color:inherit;font-size:14px}
+aside nav button.active,.dark aside nav button.active {background:#214f76;border-color:#326289;box-shadow:inset 3px 0 #79c7ff;color:white}
+aside nav button:hover:enabled {background:#284861;border-color:#5b8fb5}
+aside nav button:disabled {opacity:.64}
+aside #exit:before {content:"↪";font-size:18px;margin-right:9px}
+.sidebar-collapsed aside button span {display:none}
+.sidebar-collapsed aside button {justify-content:center;text-align:center;padding:10px 5px}
+.sidebar-collapsed aside #exit:before {margin:0}
+main {width:100%;max-width:1510px;margin:0 auto;padding:18px 24px;align-self:start;overflow-wrap:anywhere}
+header {margin-bottom:16px}
+h1 {font-size:26px;line-height:1.25;letter-spacing:-.4px}
+h3 {font-size:16px;line-height:1.3}
+header p,footer,.muted,.nmdc-grid-count,.workflow-choice-description,.dark .workflow-choice-description {color:var(--sub);margin:4px 0}
+button,input,select,textarea {max-width:100%;min-width:0;min-height:34px;padding:6px 10px;border-radius:5px;color:var(--ink)}
+button {font-weight:500}
+input[type=checkbox],input[type=radio] {min-height:0;accent-color:#075aa1}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,.nmdc-grid:focus-visible {outline:3px solid #38a1ed;outline-offset:2px}
+main button:hover:enabled {border-color:var(--accent);box-shadow:0 1px 3px #12385626}
+.primary,.tabs button.active,.dark .tabs button.active {background:#075aa1;border-color:#075aa1;color:white}
+.primary:hover:enabled {background:#084779}
+.stepper {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:var(--panel)}
+.stepper button.step,.dark .stepper button.step {background:var(--panel);color:var(--sub);border:none;border-right:1px solid var(--line);border-radius:0;display:flex;align-items:center;justify-content:center;gap:7px;font-size:13px;padding:9px 3px}
+.stepper .step:before {content:attr(data-number);border:1px solid var(--line);border-radius:50%;width:21px;line-height:21px;flex:none}
+.stepper button.step.current,.dark .stepper button.step.current {background:var(--wash);color:var(--accent);box-shadow:inset 0 -3px var(--accent)}
+.stepper .step.current:before {background:#075aa1;color:white;border-color:#075aa1}
+.stepper .step.completed:before {background:#d7f4e7;color:#126745;border-color:#b5decc}
+.stepper .step:focus-visible {outline-offset:-3px}
+.stepper .step:disabled {opacity:.72}
+.card,.dark .card {background:var(--panel);border-color:var(--line);min-width:0;border-radius:7px;padding:14px 16px;margin:12px 0}
+.card>p {margin:5px 0}
+.toolbar>* {min-width:0;max-width:100%}
+.toolbar:last-child {margin-bottom:0}
+.toolbar[hidden] {display:none}
+.tabs {border-color:var(--line)}
+.grid {grid-template-columns:repeat(5,minmax(0,1fr))}
+.grid .card {margin:0;font-size:12px;color:var(--sub)}
+.metric {color:var(--ink);font-size:22px;line-height:1.35;margin-top:4px}
+.grid .card:last-child .metric {font-size:13px}
+.faded {opacity:.74}
+.workflow-choice.active,.dark .workflow-choice.active {background:var(--wash);border-color:var(--accent);color:var(--accent)}
+.workflow-choice {position:relative;padding-right:36px}
+.workflow-choice.active {padding-right:35px}
+.workflow-choice:disabled {opacity:.72}
+.workflow-choice:after {content:"";position:absolute;top:14px;right:14px;border:1px solid var(--line);border-radius:50%;width:14px;height:14px}
+.workflow-choice.active:after {box-shadow:inset 0 0 0 3px var(--wash);background:var(--accent);border-color:var(--accent)}
+.proposal {display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--wash);padding:9px 14px;margin-bottom:14px;border-left:3px solid var(--accent)}
+.proposal button {margin-left:auto}
+.charts {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.charts .card {margin-top:0;max-height:320px;overflow:auto}
+.distribution {display:grid;grid-template-columns:1fr 1fr auto;align-items:center;gap:10px;font-size:12px;padding:5px 0}
+progress {accent-color:#178478;max-width:100%}
+.distribution progress {width:100%}
+table {font-size:13px}
+th,.dark th {font-size:12px;background:var(--head)}
+td,th {border-color:var(--line);padding:7px 10px}
+tbody tr:hover:not(.is-selected) {background:var(--wash)}
+.scroll {max-width:100%}
+summary {cursor:pointer;color:var(--accent);font-weight:600;padding:3px 0}
+details>summary+* {margin-top:10px}
+#notice:not(:empty) {position:sticky;top:4px;z-index:5;box-shadow:0 2px 6px #12385614;max-height:24vh;overflow:auto}
+dialog {color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px}
+dialog::backdrop {background:rgba(10,30,46,.62)}
+dialog.modal-overlay {width:min(680px,96vw);height:auto;max-height:94vh;background:var(--panel);padding:0;border:0}
+dialog.modal-overlay .modal-box {max-width:100%;max-height:92vh;margin:0;border:none}
+.modal-box pre:empty {display:none}
+#document-history {width:90vw;max-height:90vh;padding:20px}
+#document-history .scroll {max-height:25vh}
+@media(max-width:1050px){
+  body {grid-template-columns:178px minmax(0,1fr)}
+  main {padding:14px}
+  .grid {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .charts {grid-template-columns:1fr}
+  .stepper button.step {font-size:12px}
+}
+@media(max-width:800px){
+  .stepper .step:before {display:none}
+  .stepper button.step {font-size:11px}
+  .grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:740px){
+  .brand-row {padding-bottom:8px;margin-bottom:4px}
+  aside nav button,.dark aside nav button {padding:6px;gap:6px}
+  .nav-bottom {display:flex;align-items:center;flex-wrap:wrap;padding:0}
+  .nav-bottom p {display:none}
+  .header-actions {flex-wrap:wrap}
+  .stepper {grid-template-columns:repeat(5,auto)}
+  .stepper button.step {padding:5px 1px}
+  input[type=search] {min-width:0}
+}
+input[aria-label="Workbook path"] {flex:1 1 300px}

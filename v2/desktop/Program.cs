@@ -265,12 +265,12 @@ namespace NMDC.Desktop
                 pickerOpen = true;
                 acquiredPicker = true;
                 string selected = "";
-                if (path == "/api/restore-copy")
+                if (path == "/api/restore-copy" || path == "/api/pick-workbook")
                 {
                     using (var dialog = new OpenFileDialog
                     {
-                        Title = "Select verified NMDC recovery ZIP",
-                        Filter = "Recovery bundle (*.zip)|*.zip",
+                        Title = path == "/api/pick-workbook" ? "Inspect existing NMDC workbook" : "Select verified NMDC recovery ZIP",
+                        Filter = path == "/api/pick-workbook" ? "Excel workbooks (*.xlsx, *.xlsm)|*.xlsx;*.xlsm" : "Recovery bundle (*.zip)|*.zip",
                         CheckFileExists = true,
                         CheckPathExists = true,
                         Multiselect = false,

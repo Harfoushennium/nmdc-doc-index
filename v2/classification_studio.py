@@ -193,6 +193,18 @@ def ordered_enabled_fields(studio):
     return out
 
 
+def with_draft_field(studio, field):
+    """Keep tie order for equal Excel positions and the same inputs to manual decisions."""
+    fields = list(studio.get("fields", []))
+    for index, existing in enumerate(fields):
+        if existing.get("id") == field.get("id"):
+            fields[index] = field
+            break
+    else:
+        fields.append(field)
+    return dict(studio, fields=fields)
+
+
 def evaluate_with_dependencies(rows, field, studio):
     working=[dict(r) for r in rows]
     for prior in ordered_enabled_fields(studio):
@@ -538,7 +550,8 @@ def evaluate_field(rows: list[dict], field: dict, studio: dict) -> dict:
         "missing_required": missing_required_count,
         "conflicts": conflict_count,
         "stale_decisions": stale_count,
-        "blocking_count": missing_required_count + conflict_count + stale_count,
+        # One document may have both conflicting rules and an outdated decision.
+        "blocking_count": sum(r["blocking"] for r in results),
         "completion_pct": completion_pct,
         "distribution": [{"value": k, "count": v} for k, v in distribution.most_common(50)],
         "rule_matches": [{"index": i, "priority": int(rule.get("priority",100)), "enabled": rule.get("enabled",True), "count": rule_counts[i]} for i,rule in enumerate(rules)],

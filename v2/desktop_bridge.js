@@ -2,7 +2,7 @@
 // Small, fixed desktop bridge; the engine remains authoritative for all validations.
 (() => {
   const bridge = window.chrome?.webview;
-  const paths = new Set(["/api/select", "/api/report-directory", "/api/migration-preview", "/api/migration-source", "/api/restore-copy"]);
+  const paths = new Set(["/api/select", "/api/report-directory", "/api/migration-preview", "/api/migration-source", "/api/restore-copy", "/api/pick-workbook"]);
   const pending = new Map();
   const pendingDownloads = new Map();
   let sequence = 0;

@@ -41,6 +41,7 @@ const source = fs.readFileSync(path.join(__dirname, '../../desktop_bridge.js'), 
     ['/api/report-directory', 'D:\\Outside Reports'],
     ['/api/migration-preview', 'D:\\Legacy V1'],
     ['/api/migration-source', 'D:\\Moved DATA'],
+    ['/api/pick-workbook', 'D:\\Exports\\Index.xlsx'],
     ['/api/restore-copy', 'D:\\Backups\\bundle.zip'],
   ];
   for (let i = 0; i < allowed.length; i++) {

@@ -448,6 +448,37 @@ class App:
                 groups=[{"value":labels[k],"count":v} for k,v in sorted(counts.items(),key=lambda kv:(-kv[1],kv[0]))[:100]]
             if sort:matched.sort(key=lambda r:str(r.get(sort,"")).casefold(),reverse=desc)
             return {"count":len(matched),"fields":model.fields,"rows":matched[page*100:(page+1)*100],"groups":groups}
+    def document_history(self, run, document="", revision="", selected="", page=0):
+        """Use the same canonical events and chronology as the three-sheet export."""
+        if not run or self.approved()["run_id"] != run:
+            raise ValueError("Approved index changed. Refresh Results to see the current history.")
+        events = self.view("events")
+        if revision:
+            # The legacy revision view exposes only the revision key. Never guess
+            # from a document number, which can be reused in other projects.
+            keys = {row.get("Global_Document_Key") for row in events
+                    if row.get("Revision_Key") == revision}
+            if len(keys) != 1 or (document and document not in keys):
+                raise ValueError("Revision does not identify a unique approved document.")
+            document = keys.pop()
+        if not document:
+            raise ValueError("Missing document identity.")
+        matched = [row for row in events if row.get("Global_Document_Key") == document]
+        if not matched:
+            raise ValueError("Document not found in the approved index.")
+        data = excel_multisheet.normalize_multisheet_datasets(matched)
+        transactions = data["transaction_rows"]
+        if selected:
+            transactions = [row for row in transactions if row["Revision_Key"] == selected]
+            if not transactions:
+                raise ValueError("Revision not found in this document.")
+        if page < 0 or page * 100 >= len(transactions):
+            raise ValueError("Invalid history page.")
+        transactions.sort(key=lambda row: str(row.get("Event Date") or ""), reverse=True)
+        return {"document": data["index_rows"][0], "revisions": data["revision_rows"],
+                "warnings": data["ambiguity_flags"], "count": len(transactions),
+                "events": transactions[page * 100:(page + 1) * 100]}
+
     def prepare_views(self):
         # This work belongs to measured startup/promotion, before the UI becomes
         # ready. Queries never construct a cold model after a normal approval.
@@ -483,7 +514,7 @@ class App:
             if mode=="new" and approved["run_id"]:
                 # Retain the old source selection so cancellation can return to
                 # the approved index without mixing source namespaces.
-                self.settings["new_search_previous_sources"]={k:self.settings[k] for k in keys if k in self.settings}
+                self.settings["new_search_previous_sources"]={k:self.settings.pop(k) for k in keys if k in self.settings}
             elif mode=="update" and previous=="new":
                 old=self.settings.pop("new_search_previous_sources",None)
                 if old is not None:
@@ -558,7 +589,7 @@ class App:
         studio=body.get("studio") if isinstance(body.get("studio"),dict) else self.classification_studio_config()
         field=body.get("field")
         if not isinstance(field,dict):raise ValueError("Provide a classification field definition to preview.")
-        candidate=dict(studio,fields=[f for f in studio.get("fields",[]) if f.get("id")!=field.get("id")]+[field])
+        candidate=classification_studio.with_draft_field(studio,field)
         classification_studio.validate_studio(candidate)
         rows=self.studio_preview_documents()
         result=classification_studio.evaluate_with_dependencies(rows,field,candidate)
@@ -584,6 +615,17 @@ class App:
         name=str(body.get("name","")).strip() or "Imported List"
         if "xlsx_base64" in body:return classification_studio.import_search_list_xlsx(body["xlsx_base64"],list_id,name,str(body.get("worksheet","")))
         return classification_studio.import_search_list_text(str(body.get("text","")),list_id,name)
+    def workflow_state(self):
+        # Called on navigation only. Avoid loading staged records during polling.
+        root=self.state/"staging"
+        run=read_json(root/"latest.json",{}).get("run_id","")
+        prop={"run":""}
+        if run and re.fullmatch(r"[A-Za-z0-9_-]+",run) and (root/run).is_dir() and self.job.get("status")!="running":
+            decision=read_json(root/run/"decision.json",{}).get("decision","")
+            if decision not in ("APPROVED","REJECTED"):
+                prop={"run":run}
+        return source_roots.workflow_progress(self.settings,self.root,self.approved()["run_id"],prop,self.job)
+
     def dashboard(self):
         self.idle()
         approved=self.approved()
@@ -595,6 +637,16 @@ class App:
         prop=self.proposal()
         portfolio=source_roots.build_project_portfolio(documents,revisions,events)
         wf=source_roots.workflow_progress(self.settings,self.root,approved["run_id"],prop,self.job)
+        proposed={"run":prop.get("run",""),"files":len(prop["files"]),"flags":len(prop["flags"])}
+        if proposed["run"]:
+            stage=load_latest_stage(self.state)
+            if stage["run_id"]!=proposed["run"]:
+                raise ValueError("Proposal changed. Refresh the dashboard.")
+            staged=stage["records"]
+            docs=build_document_rows(staged)
+            revs=build_revision_rows(staged)
+            proposed.update(documents=len(docs),revisions=len(revs),events=len(staged),
+                            portfolio=source_roots.build_project_portfolio(docs,revs,staged))
         return {
             "run":approved["run_id"],
             "events":len(events),
@@ -604,7 +656,7 @@ class App:
             "portfolio":portfolio,
             "source_roots":self.list_source_roots(),
             "workflow":wf,
-            "proposed":{"run":prop.get("run",""),"files":len(prop.get("files",[])),"flags":len(prop.get("flags",[]))},
+            "proposed":proposed,
         }
     def save_view(self,body):
         name=str(body.get("name","")).strip();scope=body.get("scope","events")
@@ -640,7 +692,7 @@ class App:
             for k,label in (("expected","Expected"),("actual","Actual"),("affected_count","Affected Count")):
                 if k in raw:row[label]=raw[k]
         return rows
-    def proposal(self):
+    def proposal(self, *, include_counts=False):
         self.idle(); s=load_latest_stage(self.state)
         run=s.get("run_id",""); status=s.get("decision",{}).get("decision","")
         if not run or status in ("APPROVED","REJECTED"): return {"run":"","files":[],"flags":[]}
@@ -674,6 +726,19 @@ class App:
             f["Has Blocker"]=has_blocker
             f["Eligible For Bulk Accept"]=not has_blocker and f.get("Change Type")!="REMOVED"
             if (has_blocker or f.get("Change Type")=="REMOVED") and not valid and not dirty:f["Accept Update?"]=False
+        if include_counts:
+            # Count events by their actual source family on both sides. A workbook
+            # can span multiple groups or change group between snapshots.
+            old=[] if s["summary"].get("mode")=="NEW_SEARCH" else self.approved()["records"]
+            for key, records in (("Prior events",old),("Proposed events",s["records"])):
+                counts={f["Source File"]:Counter() for f in files}
+                for row in records:
+                    source=row.get("Source File")
+                    if source in counts:
+                        counts[source][str(row.get("Source Family") or "UNCLASSIFIED")]+=1
+                for f in files:
+                    f[key]=sum(counts[f["Source File"]].values())
+                    f[key+" by group"]=dict(counts[f["Source File"]])
         grouped={}
         for fl in all_flags:
             code=str(fl.get("Flag Code","UNKNOWN"))
@@ -689,6 +754,11 @@ class App:
             "removed_files":sum(1 for f in files if f.get("Accept Update?") and f.get("Change Type")=="REMOVED"),
             "blocking_files":sum(1 for f in files if f.get("Has Blocker")),
         }
+        if include_counts:
+            # Report creation is evidence of a request, never a resolution.
+            impact["parser_reports"]=[item["request_sequence"] for item in _read_jsonl(self.state/"logs"/"history.jsonl")
+                                      if item.get("event")=="PARSER_REPORT_CREATED" and item.get("run_id")==run and item.get("request_sequence")]
+            impact["unassigned_blockers"]=sorted(blocking_sources-{f["Source File"] for f in files})
         return {"run":run,"files":files,"flags":all_flags,"flag_version":review.payload["version"],"flag_dirty":review.payload["dirty"],"summary":s["summary"],"saved":valid and not dirty,"draft_dirty":dirty,"draft_version":version,"baseline":baseline,"exception_groups":list(grouped.values()),"impact":impact}
     def add_manual_extraction_issue(self,body):
         self.idle();self.require_clean_review(); s=load_latest_stage(self.state)
@@ -1259,6 +1329,8 @@ class App:
             raise ValueError("Export preview changed; preview the current snapshot, configuration and filters again.")
         preflight=excel_multisheet.capacity_preflight(datasets,target_fn=excel_target)
         include_explorer=query.get("explorer")=="1"
+        if preflight["blocked"]:
+            raise ValueError(" ".join(preflight["reasons"]))
         if not preflight["fits_single_workbook"]:
             if query.get("partition")!="confirmed" or query.get("run")!=self.approved()["run_id"]:
                 raise ValueError("Confirm partitioning for the current approved snapshot.")
@@ -1367,6 +1439,26 @@ class App:
             item.setdefault("historical_export_path", event.get("output_path") or "")
             enriched.append(item)
         return enriched
+    def export_history(self,body):
+        rows=self.history_entries()
+        selected=body.get("indices")
+        if not isinstance(selected,list) or not selected or len(selected)>len(rows) or any(
+            type(i) is not int or not 0<=i<len(rows) for i in selected
+        ) or len(set(selected))!=len(selected):
+            raise ValueError("Invalid history selection. Refresh History.")
+        fields=["at","operation","ref","description","status","historical_export_path","Note"]
+        records=[[str(rows[i].get(k) or "") for k in fields] for i in selected]
+        if records!=body.get("displayed"):
+            raise ValueError("History changed. Refresh before exporting.")
+        out=io.StringIO(newline="")
+        writer=csv.writer(out)
+        writer.writerow(fields)
+        for record in records:
+            writer.writerow(["'"+v if v.lstrip().startswith(("=","+","-","@")) else v for v in record])
+        data=out.getvalue().encode("utf-8-sig")
+        self.remember_generated_export(data,"NMDC_History.csv")
+        return data
+
     def _load_snapshot_records(self, run_id):
         if not re.fullmatch(r"[A-Za-z0-9_-]+", str(run_id or "")):
             raise ValueError("Invalid snapshot run ID")
@@ -1469,7 +1561,8 @@ def server_for(app):
                     if path=="/api/status":
                         a=app.approved()
                         return self.send(200,{"job":app.job,"settings":app.settings,"approved_run":a["run_id"],"events":len(a["records"]),"package":package_identity()})
-                    if path=="/api/review":return self.send(200,app.proposal())
+                    if path=="/api/review":return self.send(200,app.proposal(include_counts=True))
+                    if path=="/api/workflow":return self.send(200,app.workflow_state())
                     if path=="/api/dashboard":return self.send(200,app.dashboard())
                     if path=="/api/export-protection":return self.send(200,{"roots":app.export_protected_roots()})
                     if path=="/api/source-roots":return self.send(200,{"roots":app.list_source_roots()})
@@ -1487,6 +1580,9 @@ def server_for(app):
                     if path=="/api/config-history":return self.send(200,app.configuration_history())
                     if path=="/api/custom-fields":return self.send(200,app.custom_fields())
                     if path=="/api/project-mappings":return self.send(200,app.project_mappings())
+                    if path=="/api/document-history":
+                        return self.send(200,app.document_history(q.get("run",""),q.get("document",""),
+                                         q.get("revision",""),q.get("selected",""),int(q.get("page","0"))))
                     if path=="/api/history":return self.send(200,app.history_entries())
                     if path=="/api/history/compare":return self.send(200,app.compare_snapshots(q.get("a",""),q.get("b","")))
                     if path=="/api/backups":return self.send(200,app.list_backups())
@@ -1500,7 +1596,8 @@ def server_for(app):
                     if path in ("/api/index","/api/export","/api/export-plan"):
                         scope=q.get("scope","events");filters=json.loads(q.get("filters","{}"))
                         if path=="/api/index":
-                            return self.send(200,app.query_page(scope,q.get("q",""),q.get("column",""),q.get("sort",""),q.get("desc")=="1",filters,max(0,int(q.get("page","0"))),q.get("group","")))
+                            result=app.query_page(scope,q.get("q",""),q.get("column",""),q.get("sort",""),q.get("desc")=="1",filters,max(0,int(q.get("page","0"))),q.get("group",""))
+                            return self.send(200,{**result,"run":app.cache["approved"]["run_id"]})
                         rows=app.view(scope); fields=app.view_fields(scope,rows)
                         rows=apply_filters(filter_rows(rows,q.get("q",""),q.get("column",""),q.get("sort",""),q.get("desc")=="1"),filters,fields)
                         selected=q.get("columns","").split("|") if q.get("columns") else fields
@@ -1565,6 +1662,7 @@ def server_for(app):
                     elif path=="/api/export-inspect":result=app.inspect_workbook(body)
                     elif path=="/api/export-update":result=app.update_existing_workbook(body)
                     elif path=="/api/index-view":result=app.save_view(body)
+                    elif path=="/api/export-history":return self.send(200,app.export_history(body),"text/csv","NMDC_History.csv")
                     elif path=="/api/export-delivered":result=app.register_export_delivery(body)
                     elif path=="/api/backup":result=app.backup("Manual recovery snapshot")
                     elif path=="/api/cache-rebuild":result=app.rebuild_cache()

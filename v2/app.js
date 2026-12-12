@@ -196,7 +196,7 @@ function editGrid(parent, headers, rows, defaults = {}) {
   return controls;
 }
 
-function renderStepper(workflow) {
+function renderStepper(workflow = currentStatus.workflow) {
   const host = $("stepper");
   if (!host) return;
   host.replaceChildren();
@@ -207,11 +207,16 @@ function renderStepper(workflow) {
     { id: "Review", label: "4. Review", state: "pending" },
     { id: "Results", label: "5. Results", state: "pending" },
   ];
-  for (const st of stages) {
+  for (const [index, st] of stages.entries()) {
+    const nav = document.querySelector('nav [data-page="'+st.id+'"]');
+    nav.disabled = st.accessible === false || st.status === "faded";
+    nav.title = st.status === "faded" ? "Switch to Update to use the previous index." : st.reason || st.id;
     const cls = "step " + (st.id === page ? "current" : st.status || st.state || "pending");
     const b = button(st.label, () => navigate(st.id), cls);
-    if (st.accessible === false) b.disabled = true;
-    if (st.reason) b.title = st.reason;
+    b.disabled = nav.disabled;
+    b.title = nav.title;
+    b.dataset.number = st.status === "completed" ? "✓" : String(index + 1);
+    if (st.id === page) b.setAttribute("aria-current","step");
     host.append(b);
   }
 }
@@ -229,8 +234,8 @@ async function status() {
 async function navigate(p) {
   clearTimeout(timer);
   rowRequest++;
-  await draftQueue;
-  await flagQueue;
+  const saved = await window.nmdcFlushPendingSaves();
+  if (!saved.ok) throw Error("Could not retain review edits. " + saved.error);
   dirty = false;
   page = p;
   if (p === "Results") {
@@ -245,6 +250,12 @@ async function navigate(p) {
   }
   sequence++;
   $("title").textContent = p;
+  window.scrollTo(0,0);
+  content.dataset.page = p;
+  document.querySelectorAll("nav button").forEach(b => {
+    if (b.dataset.page === p) b.setAttribute("aria-current","page");
+    else b.removeAttribute("aria-current");
+  });
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("active", b.dataset.page === p));
   notice("");
   content.replaceChildren();
@@ -254,7 +265,9 @@ async function navigate(p) {
 function openHelpModal(target = null) {
   const existing = document.getElementById("support-modal");
   if (existing) existing.remove();
-  const overlay = el("div", undefined, "modal-overlay");
+  const overlay = el("dialog", undefined, "modal-overlay");
+  overlay.setAttribute("aria-label","Report an issue");
+  overlay.onclose=()=>overlay.remove();
   overlay.id = "support-modal";
   const box = el("div", undefined, "card modal-box");
   box.append(el("h3", "Help / Report Issue (Privacy-Redacted)"));
@@ -317,15 +330,36 @@ function openHelpModal(target = null) {
   box.append(el("label", "Category"), cat, el("label", "Title"), titleInp, el("label", "Details"), sumInp,el("label","Expected result"),expected, bar);
   overlay.append(box);
   document.body.append(overlay);
+  overlay.showModal();
+  titleInp.focus();
 }
 
 async function renderDashboard(s, seq) {
   const metrics = s.job.status === "running" ? null : await api("/api/dashboard");
   if (seq !== sequence) return;
-  renderStepper(metrics?.workflow);
+  renderStepper(metrics?.workflow || s.workflow);
+  if (!metrics) {
+    const job = card("Processing source files");
+    job.append(el("p", s.job.phase || "Starting"));
+    if (s.job.total > 0) {
+      const meter = el("progress");
+      meter.max = s.job.total;
+      meter.value = s.job.current;
+      job.append(meter, el("span", " " + s.job.current + " of " + s.job.total));
+    }
+    job.append(button("View progress and cancellation options", () => navigate("Files"), "primary"));
+    return;
+  }
 
   const mode = metrics?.workflow?.workflow_mode || s.settings.workflow_mode || (s.approved_run?"update":"new");
-  const modeCard = card("Start workflow — choose mode");
+  const modeCard = card("Choose your workflow");
+  if (metrics.proposed.run) {
+    const proposal = el("div",undefined,"proposal");
+    const p = metrics.proposed;
+    proposal.append(el("strong","Pending review"), el("span",p.files+" affected files · "+p.flags+" flags"),
+      button("Continue review →",()=>navigate("Review"),"primary"));
+    modeCard.prepend(proposal);
+  }
   const modeRow = el("div", undefined, "mode-row");
   const newBtn = button("New Search (fresh source selection)", async () => {
     await api("/api/workflow-mode", { mode: "new" });
@@ -335,13 +369,14 @@ async function renderDashboard(s, seq) {
     await api("/api/workflow-mode", { mode: "update" });
     await render();
   }, mode === "update" ? "primary" : "");
-  updBtn.disabled=!s.approved_run;
-  if(updBtn.disabled)updBtn.title="Approve an initial index or import a verified existing workspace first.";
+  updBtn.disabled=!s.approved_run || Boolean(metrics.proposed.run && mode !== "update");
+  newBtn.disabled=Boolean(metrics.proposed.run && mode !== "new");
+  if(!s.approved_run)updBtn.title="Approve an initial index or import a verified existing workspace first.";
   // R04: separate workflow choices, with concise labels and explanations.
   // Keep the existing callbacks and accessible names for compatibility.
   for (const [btn, label, description, selected] of [
     [newBtn, "New Search", "Start a new index with a fresh source selection.", mode === "new"],
-    [updBtn, "Update Existing Index", "Continue from the verified existing index.", mode === "update"],
+    [updBtn, "Update Existing Index", s.approved_run ? "Reuse approved sources and process changes." : "Available after your first approval.", mode === "update"],
   ]) {
     btn.setAttribute("aria-label", btn.textContent);
     btn.setAttribute("aria-pressed", String(selected));
@@ -427,39 +462,58 @@ async function renderDashboard(s, seq) {
     kpiWrap.append(c);
   }
 
-  // Project portfolio (R05)
-  const portfolio = metrics?.portfolio?.projects || [];
-  const portCard = card("Project Portfolio (" + portfolio.length + " projects)");
-  if(mode==="new")portCard.classList.add("faded");
-  if (!portfolio.length) {
-    portCard.append(el("p", "No approved project records yet.", "muted"));
-  } else {
-    const pSearch = el("input");
-    pSearch.type = "search";
-    pSearch.placeholder = "Filter projects…";
-    const pHost = el("div");
-    portCard.append(pSearch, pHost);
-    const drawPort = () => {
-      pHost.replaceChildren();
-      const q = pSearch.value.trim().toLowerCase();
-      const filtered = q ? portfolio.filter(r => (String(r.project_no||"")+" "+String(r.project_name||"")).toLowerCase().includes(q)) : portfolio;
-      const groups=metrics.portfolio.main_groups||[];
-      const flat = filtered.map(r => ({"Project No.":r.project_no,"Project Name":r.project_name===r.project_no?"Not available":r.project_name,...Object.fromEntries(groups.map(g=>[g,r.groups?.[g]||0]))}));
-      table(pHost, flat, ["Project No.","Project Name",...groups]);
-    };
-    pSearch.oninput = drawPort;
-    drawPort();
+  const portfolioCard = card("Project portfolio");
+  if(mode==="new" && !metrics.proposed.run) portfolioCard.classList.add("faded");
+  const bar = toolbar(portfolioCard);
+  const pick = select([["approved","Approved index"],["staged","Staged before decisions"]],metrics.proposed.run?"staged":"approved",drawPortfolio);
+  pick.setAttribute("aria-label","Portfolio version");
+  pick.options[1].disabled=!metrics.proposed.run;
+  const search = el("input");
+  search.type="search";
+  search.placeholder="Filter projects…";
+  search.setAttribute("aria-label","Filter projects");
+  const count = el("strong");
+  const summary = el("p",undefined,"muted");
+  const host = el("div");
+  bar.append(pick, search, count);
+  portfolioCard.append(summary,host);
+  if (!s.approved_run && !metrics.proposed.run) bar.hidden=true;
+  function drawPortfolio(){
+    const view = pick.value==="staged" ? metrics.proposed : metrics;
+    const {projects,main_groups:groups}=view.portfolio;
+    const q=search.value.trim().toLowerCase();
+    const rows=projects.filter(r=>(r.project_no+" "+r.project_name).toLowerCase().includes(q));
+    count.textContent=rows.length+" of "+projects.length+" projects";
+    host.replaceChildren();
+    summary.textContent=pick.value==="staged"
+      ? "Before file decisions. Changes from approved totals — "+["documents","revisions","events"].map(k=>{
+          const delta=view[k]-metrics[k];
+          return (delta>0?"+":"")+delta.toLocaleString()+" "+k;
+        }).join(" · ")
+      : projects.length ? "Counts from the last approved index." : "Approve your first review to see project totals here.";
+    if(!rows.length){
+      if(q) host.append(el("p","No matching projects."));
+      return;
+    }
+    const flat=rows.map(r=>({"Project No.":r.project_no,"Project Name":r.project_name===r.project_no?"—":r.project_name,
+      Documents:r.documents,Revisions:r.revisions,Events:r.events,...Object.fromEntries(groups.map(g=>["Group · "+g,r.groups[g]||0]))}));
+    table(host,flat,Object.keys(flat[0]));
   }
-  if (metrics?.groups) {
-    for (const [field, rows] of Object.entries(metrics.groups)) {
-      const chart = card("Documents by " + field);
-      if (mode === "new") chart.classList.add("faded");
-      for (const row of rows) {
-        const line = toolbar(chart);
-        const meter = el("progress");
-        meter.max = Math.max(1, metrics.documents);
-        meter.value = row.count;
-        line.append(el("span", row.value + ": " + row.count), meter);
+  search.oninput=drawPortfolio;
+  drawPortfolio();
+  if(metrics.documents){
+    const charts=el("div",undefined,"charts"+(mode==="new"?" faded":""));
+    content.append(charts);
+    for(const [field,rows] of Object.entries(metrics.groups)){
+      const chart=card("Documents by "+field,charts);
+      for(const row of rows){
+        const line=el("div",undefined,"distribution");
+        const meter=el("progress");
+        meter.max=Math.max(1,metrics.documents);
+        meter.value=row.count;
+        meter.setAttribute("aria-label",row.value);
+        line.append(el("span",row.value),meter,el("strong",row.count.toLocaleString()));
+        chart.append(line);
       }
     }
   }
@@ -469,6 +523,11 @@ async function renderFiles(s, seq) {
   renderStepper();
   const c = card("Discovery & extraction");
   const bar = toolbar(c);
+  const next = button("Continue to Classification →", () => navigate("Classification"));
+  const canContinue = s.job.status !== "running" && !s.settings.requires_rescan &&
+    s.workflow?.stages.find(stage=>stage.id==="Classification")?.accessible !== false;
+  next.disabled = !canContinue;
+  if (next.disabled) next.title = "Complete a scan first.";
   const scanBtn = button("Incremental scan", async () => { await api("/api/scan", { full: false }); await render(); }, "primary");
   const fullBtn = button("Full rescan", async () => { await api("/api/scan", { full: true }); await render(); });
   for (const x of [scanBtn, fullBtn]) x.disabled = s.job.status === "running";
@@ -476,16 +535,20 @@ async function renderFiles(s, seq) {
     button("Refresh discovery", () => render()),
     scanBtn,
     fullBtn,
-    button("Continue to Classification →", () => navigate("Classification"))
+    next
   );
 
-  const j = card("Processing job");
+  const j = s.job.status === "running" ? card("Processing job") : c;
   j.append(el("p", "Status: " + s.job.status + (s.job.phase ? " · " + s.job.phase : "")));
   if (s.job.message) j.append(el("p", s.job.message, "muted"));
   if (s.job.status === "running") {
     const meter = el("progress");
-    meter.max = s.job.total || 1;
-    meter.value = s.job.current || 0;
+    meter.setAttribute("aria-label", s.job.phase || "Processing workbooks");
+    if (s.job.total > 0) {
+      meter.max = s.job.total;
+      meter.value = s.job.current || 0;
+      j.append(el("p", meter.value + " of " + meter.max + " in this stage"));
+    }
     j.append(meter, button("Cancel scan", async () => {
       await api("/api/cancel", {});
       notice("Cancellation requested; stopping at next safe boundary.");
@@ -494,9 +557,18 @@ async function renderFiles(s, seq) {
   }
 
   // Read-only discovery preview
-  let disc = { files: [], discovered: 0, ready: 0, excluded: 0, unreadable: 0 };
-  try { disc = await api("/api/discover"); } catch (_) {}
+  scanBtn.disabled = fullBtn.disabled = true;
+  let disc;
+  try { disc = await api("/api/discover"); }
+  catch (err) {
+    if (seq === sequence) c.append(el("p", "Discovery failed. Refresh to retry. " + err.message));
+    return;
+  }
   if (seq !== sequence) return;
+  const unavailable = disc.files.some(f => f.status === "SOURCE_UNAVAILABLE");
+  const noScan = unavailable || (!disc.files.length && !s.approved_run);
+  scanBtn.disabled = fullBtn.disabled = noScan;
+  if (unavailable) c.append(el("p", "Reconnect unavailable source folders before scanning. Prior records are retained."));
   const dCard = card("Discovered workbooks (" + (disc.discovered ?? disc.files?.length ?? 0) + ")");
   dCard.append(el("p",
     "Discovered: " + (disc.discovered || 0) +
@@ -509,39 +581,62 @@ async function renderFiles(s, seq) {
     const eligible=r=>["READY","OWNER_EXCLUDED"].includes(r.status);
     const initial=new Set(disc.files.filter(r=>eligible(r)&&r.included).map(r=>r.id));
     const actions=toolbar(dCard);
+    dCard.append(el("p", "Check workbooks to include them in scans. Saving changes future scans. Review any removal of approved records separately.", "muted"));
     let saveSelection, pending=false;
     const updatePending=ids=>{
       pending=ids.size!==initial.size||[...ids].some(id=>!initial.has(id));
-      scanBtn.disabled=pending;fullBtn.disabled=pending;
+      scanBtn.disabled=fullBtn.disabled=pending||noScan;
+      next.disabled=pending||!canContinue;
       if(saveSelection)saveSelection.disabled=!pending;
       if(pending)notice("Save the file selection before scanning.");
+      else if($("notice").textContent==="Save the file selection before scanning.")notice("");
     };
     const grid=window.NmdcGrid.create(host, {
-      rows:disc.files,rowId:r=>r.id,canCheck:eligible,initialChecked:[...initial],reorderable:true,
+      label:"discovered workbooks",rows:disc.files,rowId:r=>r.id,canCheck:eligible,initialChecked:[...initial],reorderable:true,
       columns:[
         {key:"filename",label:"Workbook"},{key:"project",label:"Project"},{key:"group",label:"Main group"},
-        {key:"modified",label:"Modified date"},{key:"status",label:"Status"},{key:"relative_path",label:"Relative path"}
+        {key:"modified",label:"Modified date"},{key:"status",label:"Status"},{key:"approved_rows",label:"Approved events"},{key:"relative_path",label:"Relative path"}
       ],
       onCheckedChange:updatePending,
-      onDeleteKey:(ids,g)=>g.setChecked([...g.getChecked()].filter(id=>!ids.has(id))),
+      onDeleteKey:(ids,g)=>{
+        const visible=new Set(g.visibleRows().map(row=>row.id));
+        g.setChecked([...g.getChecked()].filter(id=>!visible.has(id)||!ids.has(id)));
+      },
       renderDetail:(detail,r)=>detail.append(el("p",r.source_root+" / "+r.relative_path),el("p",r.reason||"Ready"))
     });
     saveSelection=button("Save file selection",async()=>{
       const checked=grid.getChecked();
       const choices=disc.files.filter(r=>eligible(r)&&checked.has(r.id)!==initial.has(r.id)).map(r=>({source:r.relative_path,include:checked.has(r.id),note:checked.has(r.id)?"":"Excluded using Files table; review existing contributions separately."}));
-      await api("/api/source-choice",{choices});notice("File selection saved. Run scan to stage the proposal.");await render();
+      host.inert=actions.inert=true;
+      try {
+        await api("/api/source-choice",{choices});
+        if(seq===sequence){notice("File selection saved. Run scan to stage the proposal.");await render();}
+      } finally { host.inert=actions.inert=false; }
     },"primary");
     saveSelection.disabled=true;
-    actions.append(button("Include selected",()=>grid.setChecked(new Set([...grid.getChecked(),...grid.getHighlighted()]))),
-      button("Exclude selected",()=>{const selected=grid.getHighlighted();grid.setChecked([...grid.getChecked()].filter(id=>!selected.has(id)));}),
+    function setVisible(include, selectedOnly) {
+      const checked=grid.getChecked(), selected=grid.getHighlighted();
+      for(const row of grid.visibleRows()) {
+        if(eligible(row)&&(!selectedOnly||selected.has(row.id))) {
+          if(include)checked.add(row.id);else checked.delete(row.id);
+        }
+      }
+      grid.setChecked(checked);
+    }
+    actions.append(button("Include selected",()=>setVisible(true,true)),
+      button("Exclude selected",()=>setVisible(false,true)),
+      button("Clear visible",()=>setVisible(false,false)),
       button("Invert visible",()=>grid.invertChecked()),saveSelection);
   } else {
-    dCard.append(el("p", "Add a source folder on Dashboard to discover Excel workbooks.", "muted"));
+    dCard.append(el("p", "No workbooks found. Check your source folders on Dashboard.", "muted"));
   }
 
   // Coverage verification summary
   let cov = null;
-  try { cov = await api("/api/coverage"); } catch (_) {}
+  try { cov = await api("/api/coverage"); }
+  catch (err) {
+    if (seq === sequence) card("Coverage unknown").append(el("p", "Could not verify coverage. " + err.message));
+  }
   if (seq !== sequence) return;
   if (cov?.workbooks?.length) {
     const covCard = card("Extraction coverage verification (" + cov.total + " workbooks · " + (cov.issues || 0) + " flags)");
@@ -559,10 +654,14 @@ async function renderFiles(s, seq) {
       Reason: w.selection_reason || "",
       Flags: (w.flags || []).length,
     })), ["Workbook", "Status", "Sheets", "Extracted Rows","Unaccounted Rows","Reason","Flags"]);
-    for(const w of cov.workbooks.filter(x=>x.worksheets?.some(s=>s.issues?.length))){
+    if(cov.issues && s.workflow?.stages.find(stage=>stage.id==="Review")?.status==="ready")
+      covCard.append(button("Review extraction issues",()=>{reviewTab="issues";return navigate("Review");}));
+    for(const w of cov.workbooks.filter(x=>x.flags?.length || x.worksheets?.some(s=>s.issues?.length))){
       const details=el("details");details.append(el("summary",w.source_file+" — "+w.coverage_status));
       const rows=w.worksheets.flatMap(s=>(s.issues||[]).map(i=>({Worksheet:s.worksheet,Cell:i.cell,Row:i.row,Code:i.code,Expected:i.expected,Actual:i.actual})));
-      table(details,rows,["Worksheet","Cell","Row","Code","Expected","Actual"]);covCard.append(details);
+      if(rows.length)table(details,rows,["Worksheet","Cell","Row","Code","Expected","Actual"]);
+      if(w.flags?.length)table(details,w.flags,["Flag Code","Worksheet Name","Source Cell","Expected","Actual","Affected Count","Recommended User Action"]);
+      covCard.append(details);
     }
   }
 
@@ -595,7 +694,9 @@ async function renderClassification(s, seq) {
   ], classTab, id => { classTab = id; render(); });
 
   if (classTab === "studio") {
-    const data = await api("/api/classification/studio");
+    // The summary endpoint evaluates every classification across the index.
+    // Reuse the original config while editing and recheck it before saving.
+    const data = wizardState ? {studio:wizardState.base} : await api("/api/classification/studio");
     if (seq !== sequence) return;
     const st = data.studio || { fields: [], search_lists: [], decisions: {} };
     const sourceFields = ["Document Title", "Document No.", "Company Document No.", "Source Sheet",
@@ -613,47 +714,91 @@ async function renderClassification(s, seq) {
     const newRule = () => ({enabled:true,priority:10,logic:"AND",assigned_value:"",conditions:[newCondition()],exclusions:[]});
     const rerender = () => render().catch(e => notice(e.message));
     const openWizard = (field, step=1) => {
-      wizardState = {step, maxStep:field ? 6 : 1, selectedRule:0, studio:clone(st),
+      wizardState = {step, maxStep:field ? 6 : 1, selectedRule:0, base:st, studio:clone(st),
         field:field ? clone(field) : {id:"fld-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,7),
           name:"",heading:"",method:"conditional_rules",search_fields:["Document Title"],requirement:"optional",
           enabled:true,include_excel:true,position:100,blank_display:"",rules:[newRule()]}};
       rerender();
     };
-    const c = card("Dynamic classifications (" + (st.fields?.length || 0) + ")");
-    c.append(el("p","Choose a classification to edit its detection or review the values. Changes remain draft until restaging and approval.","muted"));
-    const bar = toolbar(c);
-    bar.append(button("+ Add Classification (6-stage wizard)", () => openWizard(null), "primary"));
-    if (st.fields?.length) {
+    function dependents(field) {
+      const heading=field.heading||field.name;
+      return st.fields.filter(other=>{
+        if(other.id===field.id)return false;
+        const conditions=[...(other.applicability_conditions||[]),
+          ...(other.rules||[]).flatMap(r=>[...(r.conditions||[]),...(r.exclusions||[])])];
+        return other.depends_on?.includes(field.id)||other.search_fields?.includes(heading)||
+          other.source_field===heading||conditions.some(cond=>cond.field===heading);
+      }).map(other=>other.name);
+    }
+    if (!wizardState) {
+      const c = card("Dynamic classifications (" + (st.fields?.length || 0) + ")");
+      const bar = toolbar(c);
+      bar.append(button("+ Add Classification (6-stage wizard)", () => openWizard(null), "primary"),
+        el("span",data.document_count+" documents · Changes take effect after a new scan and approval.","muted"));
+      if (!st.fields?.length) {
+        c.append(el("p","Add a column such as Vessel Name or Work Type. Choose how to find values, review matches and decide what to export."));
+        return;
+      }
       const summaries = new Map((data.summaries || []).map(x => [x.field_id,x]));
-      const rows = st.fields.map(f => ({...f, found:summaries.get(f.id)?.found ?? 0,
-        review:summaries.get(f.id)?.blocking_count ?? 0, blanks:summaries.get(f.id)?.valid_blanks ?? 0}));
+      const rows = st.fields.map(f => {
+        const summary=summaries.get(f.id);
+        return {...f, found:summary?.found??"—", review:summary?.blocking_count??"—",
+          blanks:summary?.valid_blanks??"—", conflicts:summary?.conflicts??"—",
+          progress:summary&&data.document_count?summary.completion_pct:null,
+          heading:f.include_excel===false?"Excluded":f.heading||f.name};
+      }).sort((a,b)=>(a.position??100)-(b.position??100));
       const host=el("div"); c.append(host);
       window.NmdcGrid.create(host,{rows,rowId:r=>r.id,selectable:false,reorderable:true,
-        columns:[{key:"name",label:"Classification"},{key:"found",label:"Found"},{key:"review",label:"Blocking"},
+        label:"Classification fields",initialActiveId:(rows.find(r=>r.review>0)||rows[0]).id,
+        columns:[{key:"name",label:"Classification"},{key:"progress",label:"Resolved",render:r=>r.progress===null?"—":r.progress+"%"},
+          {key:"found",label:"Found"},{key:"review",label:"Blocking"},{key:"conflicts",label:"Conflicts"},
           {key:"blanks",label:"Valid blanks"},{key:"heading",label:"Excel heading"}],
-        renderDetail:(detail,f)=>{
+        renderDetail:(detail,row)=>{
+          const field=st.fields.find(x=>x.id===row.id), summary=summaries.get(row.id);
+          detail.append(el("strong",field.name),el("span","  ·  "+(methods.find(m=>m[0]===field.method)?.[1]||field.method)+"  ·  "+(field.requirement||"optional"),"muted"));
+          if(summary&&data.document_count){
+            const line=toolbar(detail), progress=el("progress");
+            progress.max=data.document_count;progress.value=summary.found+summary.valid_blanks;
+            progress.setAttribute("aria-label",field.name+" resolved documents");
+            line.append(progress,el("span",progress.value+" / "+progress.max+" resolved · "+summary.missing_required+" missing required · "+summary.stale_decisions+" stale decisions"));
+            if(summary.distribution?.length)detail.append(el("p","Most frequent values · "+summary.distribution.slice(0,5).map(x=>x.value+" ("+x.count+")").join(" · "),"muted"));
+          }
           const actions=toolbar(detail);
-          actions.append(button("Edit detection",()=>openWizard(st.fields.find(x=>x.id===f.id),3)),button("Review values",()=>openWizard(st.fields.find(x=>x.id===f.id),5),"primary"),
-            button("Edit Excel output",()=>openWizard(st.fields.find(x=>x.id===f.id),6)),
-            button("Duplicate",()=>{const copy=clone(st.fields.find(x=>x.id===f.id));copy.id="fld-"+Date.now().toString(36);copy.name+=" copy";copy.heading=copy.name;openWizard(copy,1);}),
+          actions.append(button("Review values",()=>openWizard(field,5),"primary"),
+            button("Edit detection",()=>openWizard(field,3)),button("Edit Excel output",()=>openWizard(field,6)),
+            button("Duplicate",()=>{const copy=clone(field);copy.id="fld-"+Date.now().toString(36);copy.name+=" copy";copy.heading=copy.name;openWizard(copy,1);}),
             button("Remove field",async()=>{
-              if(!confirm("Remove this classification from the next proposed index? The approved version stays unchanged."))return;
-              const draft=clone(st);draft.fields=draft.fields.filter(x=>x.id!==f.id);
-              if(draft.decisions)delete draft.decisions[f.id];
-              await api("/api/classification/studio",draft);await render();
+              const links=dependents(field);
+              if(links.length)throw Error("Change dependent fields before removing "+field.name+" · "+links.join(", "));
+              if(!confirm("Remove "+field.name+" and its draft decisions? The approved version stays unchanged."))return;
+              const draft=clone(st);draft.fields=draft.fields.filter(x=>x.id!==field.id);
+              if(draft.decisions)delete draft.decisions[field.id];
+              const saved=await api("/api/classification/studio",draft);
+              await render();
+              if(page!=="Classification"||classTab!=="studio")return;
+              const banner=el("div",undefined,"toolbar");
+              banner.append(el("span",field.name+" removed from the draft."),button("Undo removal",async()=>{
+                const current=await api("/api/classification/studio");
+                if(JSON.stringify(current.studio)!==JSON.stringify(saved))throw Error("The draft has changed. Undo would overwrite newer edits.");
+                await api("/api/classification/studio",st);await render();
+              }));
+              content.prepend(banner);
             }));
         }});
-    } else c.append(el("p","No dynamic classifications defined yet.","muted"));
-    if (!wizardState) return;
+      return;
+    }
 
-    const w=card("Classification Wizard — Step "+wizardState.step+" of 6");
     const state=wizardState, f=state.field, draft=state.studio;
+    const w=card("Classification Wizard — Step "+state.step+" of 6");
+    if(f.name)w.append(el("strong",f.name));
+    w.append(el("p",["Name the new column.","Choose how to populate this column.","Set up detection and check matches.",
+      "Decide which blank values should block approval.","Check proposed changes and resolve blocking documents.","Choose the heading and position in Excel."][state.step-1],"muted"));
     draft.search_lists ||= [];draft.decisions ||= {};f.rules ||= [];
     const stages=["1. Define","2. Detection","3. Configure","4. Requirements","5. Preview & Review","6. Excel Output"];
     const nav=tabsBar(w,stages.map((label,i)=>[String(i+1),label]),String(state.step),v=>{state.step=Number(v);rerender();});
     [...nav.children].forEach((b,i)=>{b.disabled=i+1>state.maxStep; if(b.disabled)b.title="Complete earlier steps first.";});
     function textInput(parent,label,value,onChange,placeholder="") {
-      const inp=el("input");inp.value=value??"";inp.placeholder=placeholder||label;inp.oninput=()=>onChange(inp.value);
+      const inp=el("input");inp.setAttribute("aria-label",label);inp.value=value??"";inp.placeholder=placeholder||label;inp.oninput=()=>onChange(inp.value);
       parent.append(el("label",label),inp);return inp;
     }
     function sourcePicker(parent) {
@@ -666,18 +811,40 @@ async function renderClassification(s, seq) {
         const label=el("label"," "+field);label.prepend(cb);row.append(label);
       }
     }
+    function splitTerms(value) {
+      const terms=Array.isArray(value)?value:String(value||"").split(/[,;\r\n]+/);
+      return [...new Set(terms.map(x=>x.trim()).filter(Boolean))];
+    }
     function conditionEditor(parent,conditions,title,optional=false) {
       const host=optional?el("details"):el("div");
-      if(optional)host.append(el("summary",title));else host.append(el("h4",title));
+      if(optional){host.append(el("summary",title));host.open=conditions.length>0;}else host.append(el("h4",title));
       parent.append(host);
       conditions.forEach((cond,i)=>{
         const line=toolbar(host);
         line.append(select(options,cond.field||"Document Title",v=>cond.field=v),
           select(operators,cond.operator||"CONTAINS_ANY",v=>cond.operator=v));
         const inp=el("textarea");inp.rows=2;inp.placeholder="Keywords (comma separated)";
-        inp.value=Array.isArray(cond.terms)?cond.terms.join(", "):cond.terms||"";
-        inp.oninput=()=>cond.terms=inp.value.split(/[,;\r\n]+/).map(x=>x.trim()).filter(Boolean);
+        inp.setAttribute("aria-label",title+" · terms "+(i+1));
+        inp.value=splitTerms(cond.terms).join(", ");
         line.append(inp,button("Remove condition",()=>{conditions.splice(i,1);rerender();}));
+        const terms=toolbar(host);
+        function drawTerms(){
+          const items=splitTerms(inp.value);
+          terms.replaceChildren();
+          if(!items.length)return;
+          terms.append(el("span",items.length+" terms · Click to remove","muted"));
+          for(const item of items.slice(0,20)){
+            const remove=button(item+" ×",()=>{
+              inp.value=items.filter(x=>x!==item).join(", ");
+              inp.dispatchEvent(new Event("input",{bubbles:true}));inp.focus();
+            });
+            remove.setAttribute("aria-label","Remove term "+item);
+            terms.append(remove);
+          }
+          if(items.length>20)terms.append(el("span","Edit remaining terms in the text box.","muted"));
+        }
+        inp.oninput=()=>{cond.terms=splitTerms(inp.value);drawTerms();};
+        drawTerms();
       });
       host.append(button("+ Add condition",()=>{conditions.push(newCondition());rerender();}));
     }
@@ -704,7 +871,8 @@ async function renderClassification(s, seq) {
         tr.ondragover=ev=>{if(dragRule!==null)ev.preventDefault();};
         tr.ondrop=ev=>{ev.preventDefault();if(dragRule!==null&&ev.dataTransfer?.getData("application/x-nmdc-rule")===String(dragRule))moveRule(dragRule,i);dragRule=null;};
         const td=el("td");td.append(check);
-        const n=(r.conditions||[]).reduce((a,c)=>a+(Array.isArray(c.terms)?c.terms.length:0),0);
+        check.setAttribute("aria-label","Enable rule "+(i+1));
+        const n=(r.conditions||[]).reduce((a,c)=>a+splitTerms(c.terms).length,0);
         const action=el("td");action.append(button("Edit",()=>{state.selectedRule=i;rerender();}));
         const count=el("td","—");count.dataset.ruleMatchIndex=String(i);count.setAttribute("aria-label","Rule "+(i+1)+" match count");countCells.push(count);
         tr.append(td,el("td",combined?"Condition "+(i+1):r.assigned_value||"(Not set)"),el("td",String(n)),el("td",String(r.priority??10)),count,action);
@@ -716,6 +884,11 @@ async function renderClassification(s, seq) {
       const countLabel=el("span","Preview not run for this draft.","muted");
       function refreshCounts(){
         const current=state.rulePreview?.signature===ruleSignature();
+        const rule=f.rules[state.selectedRule],cells=body.rows[state.selectedRule]?.cells;
+        if(rule&&cells){
+          if(!combined)cells[1].textContent=rule.assigned_value||"(Not set)";
+          cells[2].textContent=String((rule.conditions||[]).reduce((a,c)=>a+splitTerms(c.terms).length,0));
+        }
         countCells.forEach((cell,i)=>cell.textContent=current?String(state.rulePreview.matches.find(x=>x.index===i)?.count??0):"—");
         countLabel.textContent=current?"Counts include overlaps before priority or manual assignment.":"Rules changed — refresh match counts.";
       }
@@ -743,6 +916,12 @@ async function renderClassification(s, seq) {
       const list=draft.search_lists.find(l=>l.id===f.search_list_id);
       if(list){
         textInput(parent,"List name",list.name,v=>list.name=v);
+        parent.append(button("Duplicate list",()=>{
+          const copy=clone(list);copy.id="list-"+Date.now().toString(36);copy.name+=" copy";
+          draft.search_lists.push(copy);f.search_list_id=copy.id;rerender();
+        }));
+        const others=draft.fields.filter(x=>x.id!==f.id&&x.search_list_id===list.id).map(x=>x.name);
+        if(others.length)parent.append(el("p","Also used by "+others.join(", ")+". Duplicate before editing to keep those fields unchanged."));
         const input=el("textarea");input.rows=7;input.placeholder="SEP-650 | SEP 650, SEP650";
         input.value=list.items.map(r=>r.canonical+(r.aliases?.length?" | "+r.aliases.join(", "):"")).join("\n");
         input.oninput=()=>{list.items=input.value.split(/\r?\n/).map(line=>{
@@ -797,10 +976,17 @@ async function renderClassification(s, seq) {
       if(f.requirement==="conditional"){f.applicability_conditions||=[];conditionEditor(w,f.applicability_conditions,"Required when all of these conditions apply");}
     }else if(state.step===5){
       const prevBox=el("div");
+      let previewRequest=0;
       const runPreview=async()=>{
+        const current=++previewRequest;
         const res=await api("/api/classification/preview",{field:f,studio:draft});
-        prevBox.replaceChildren(el("p","Matched: "+res.found+" / "+res.applicable+" · Missing required: "+res.missing_required+" · Valid blanks: "+res.valid_blanks+" · Conflicts: "+res.conflicts+" · Stale: "+res.stale_decisions));
+        if(current!==previewRequest||seq!==sequence)return;
+        prevBox.replaceChildren(el("p","Matched: "+res.found+" / "+res.rows.length+" · Required scope: "+(f.requirement==="optional"?0:res.applicable)+" · Missing required: "+res.missing_required+" · Valid blanks: "+res.valid_blanks+" · Conflicts: "+res.conflicts+" · Stale: "+res.stale_decisions));
         const allRows=res.rows||[];
+        if(!allRows.length){
+          prevBox.append(el("p","No documents to preview. Run a scan from Files or switch to Update Existing Index to review approved records."));
+          return;
+        }
         const impact=res.impact_counts||{};
         prevBox.append(el("p","Impact versus approved index: "+Object.entries(impact).map(([k,v])=>k.replaceAll("_"," ")+": "+v).join(" · "),"muted"));
         const groupBar=toolbar(prevBox), filterBox=el("div"),host=el("div");
@@ -810,8 +996,17 @@ async function renderClassification(s, seq) {
         let visibleRows=allRows,groupKey=state.previewGroup||"status",groupValue=state.previewValue??null,groupPath=state.previewPath||[];
         let dragging=null;
         const groupSelect=select([["hierarchy","Classification hierarchy"],...groupFields],groupKey,v=>{groupKey=v;groupValue=null;groupPath=[];state.previewGroup=v;state.previewValue=null;state.previewPath=[];drawGroups();applyFilter();});
-        groupBar.append(el("label","Group by"),groupSelect,button("Show all",()=>{groupValue=null;groupPath=[];state.previewValue=null;state.previewPath=[];drawGroups();applyFilter();}));
-        const grid=window.NmdcGrid.create(host,{rows:allRows,rowId:r=>r.doc_key,reorderable:true,
+        groupBar.append(el("label","Group by"),groupSelect,button("Show all",()=>{state.blockingOnly=false;updateBlockers();grid.setFilter("");groupValue=null;groupPath=[];state.previewValue=null;state.previewPath=[];drawGroups();applyFilter();}));
+        const blockers=button("Blocking only ("+res.blocking_count+")",()=>{
+          state.blockingOnly=!state.blockingOnly;
+          updateBlockers();applyFilter();
+        });
+        function updateBlockers(){
+          blockers.setAttribute("aria-pressed",String(!!state.blockingOnly));
+          blockers.classList.toggle("primary",!!state.blockingOnly);
+        }
+        updateBlockers();groupBar.append(blockers);
+        const grid=window.NmdcGrid.create(host,{rows:[],rowId:r=>r.doc_key,reorderable:true,label:"Proposed classifications",
           onRowDrag:(event,ids)=>{dragging=ids;event.dataTransfer?.setData("application/x-nmdc-classification-rows","checked");if(event.dataTransfer)event.dataTransfer.effectAllowed="copy";},
           onRowDragEnd:()=>{dragging=null;},
           columns:[{key:"document_no",label:"Document"},{key:"document_title",label:"Title"},{key:"project_no",label:"Project"},{key:"previous_value",label:"Approved value"},{key:"value",label:"Proposed value"},{key:"impact",label:"Impact"},{key:"status",label:"Status"}],
@@ -856,6 +1051,7 @@ async function renderClassification(s, seq) {
         }
         function applyFilter(){
           visibleRows=groupKey==="hierarchy"?allRows.filter(r=>groupPath.every((v,i)=>String(r[hierarchy[i]]??"")===v)):groupValue===null?allRows:allRows.filter(r=>String(r[groupKey]??"")===groupValue);
+          if(state.blockingOnly)visibleRows=visibleRows.filter(row=>row.blocking);
           grid.setRows(visibleRows);grid.setChecked([]);
           count.textContent=visibleRows.length+" of "+allRows.length+" documents";
         }
@@ -878,6 +1074,7 @@ async function renderClassification(s, seq) {
         actions.append(button("Assign value",()=>apply("assign")),button("Accept valid blank",()=>apply("accept_blank")),button("Reopen decision",()=>apply("reopen")),undo);
       };
       w.append(button("Run Live Preview",runPreview,"primary"),prevBox);
+      if(st.fields.some(field=>field.id===f.id))runPreview().catch(e=>notice(e.message));
     }else if(state.step===6){
       textInput(w,"Excel Output Heading",f.heading||f.name,v=>f.heading=v,"Excel column heading");
       const cb=el("input");cb.type="checkbox";cb.checked=f.include_excel!==false;cb.onchange=()=>f.include_excel=cb.checked;
@@ -894,7 +1091,16 @@ async function renderClassification(s, seq) {
       state.step++;state.maxStep=Math.max(state.maxStep,state.step);rerender();
     },"primary"));
     else wBar.append(button("Finish & Save Classification",async()=>{
-      draft.fields=[...(draft.fields||[]).filter(x=>x.id!==f.id),f];
+      const index=draft.fields.findIndex(x=>x.id===f.id);
+      const original=st.fields.find(x=>x.id===f.id);
+      if(original&&(original.heading||original.name)!==(f.heading||f.name)){
+        const links=dependents(original);
+        if(links.length)throw Error("Change dependent fields before renaming this heading · "+links.join(", "));
+      }
+      const current=await api("/api/classification/studio");
+      if(seq!==sequence||wizardState!==state)return;
+      if(JSON.stringify(current.studio)!==JSON.stringify(state.base))throw Error("Classification settings changed during editing. Cancel the wizard and reopen the latest draft.");
+      if(index<0)draft.fields.push(f);else draft.fields[index]=f;
       await api("/api/classification/studio",draft);wizardState=null;
       notice("Classification saved as draft. Rescan and approve before Excel output changes.");await render();
     },"primary"));
@@ -1005,39 +1211,77 @@ async function renderReview(s, seq) {
   flagQueue = Promise.resolve();
 
   if (!r.run) {
-    card("No pending proposal").append(el("p", s.approved_run?"The approved index is ready. Open Results to generate Excel.":"Scan source workbooks first."));
+    const done=card("No pending proposal");
+    const ready=s.approved_run && s.settings.workflow_mode!=="new" && !s.settings.requires_rescan;
+    done.append(el("p",ready?"The approved index is ready. Open Results to generate Excel.":"Scan source workbooks to prepare a proposal."),
+      ready?button("Open Results",()=>navigate("Results"),"primary"):button("Open Files",()=>navigate("Files"),"primary"));
     return;
   }
 
-  // Impact & exception summary banner (T04)
-  if (r.impact) {
-    const imp = card("Proposal impact summary — " + r.run);
-    const eligibleCount = r.files.filter(f => f["Eligible For Bulk Accept"]).length;
-    imp.append(el("p",
-      "Files: " + r.files.length +
-      " · Accepted: " + (r.impact.accepted_files ?? 0) +
-      " · Deferred: " + (r.impact.deferred_files ?? 0) +
-      " · Eligible for bulk accept: " + eligibleCount +
-      " · Blocking files: " + (r.impact.blocking_files ?? 0) +
-      " · Removals: " + (r.impact.removed_files ?? 0) +
-      " · Open flags: " + r.flags.length, "muted"));
+  const imp=card("Proposal impact summary — "+r.run);
+  const summary=el("p"), state=el("p"), breakdown=el("details"), totals=el("div");
+  state.setAttribute("role","status");
+  breakdown.append(el("summary","Affected events by main group"),totals);
+  imp.append(summary,state,breakdown);
+  const byFile=new Map(r.files.map(f=>[f["Source File"],f]));
+  const classificationFiles=new Set(r.exception_groups.filter(g=>g.category==="CLASSIFICATION").flatMap(g=>g.files));
+  function updateImpact() {
+    const groups=new Map();
+    let accepted=0, removed=0, needNotes=0, blocked=0, pending=0;
+    for(const f of r.files) {
+      const accept=f["Accept Update?"], removal=f["Change Type"]==="REMOVED";
+      if(accept) {if(removal) removed++; else accepted++;}
+      if(f["Has Blocker"]) {blocked++;if(accept)pending++;}
+      if(((accept&&removal)||(!accept&&f["Has Blocker"]))&&!f["Owner Note"]?.trim())needNotes++;
+      const prior=f["Prior events by group"], proposal=f["Proposed events by group"];
+      for(const key of new Set([...Object.keys(prior),...Object.keys(proposal)])) {
+        const row=groups.get(key)||{Group:key,Prior:0,Proposed:0,"After choices":0};
+        row.Prior+=prior[key]||0;
+        row.Proposed+=proposal[key]||0;
+        row["After choices"]+=(accept?proposal[key]:prior[key])||0;
+        groups.set(key,row);
+      }
+    }
+    summary.textContent=accepted+" accepted · "+(r.files.length-accepted-removed)+" deferred · "+removed+" removals · "+blocked+" blocked files";
+    totals.replaceChildren();
+    if(groups.size)table(totals,[...groups.values()],["Group","Prior","Proposed","After choices"]);
+    else totals.append(el("p","No affected events."));
+    const reasons=[];
+    if(s.settings.requires_rescan)reasons.push("Rescan after source or configuration changes.");
+    if(r.impact.unassigned_blockers.length)reasons.push("Correct issues outside the affected files and rescan.");
+    if(pending)reasons.push("Uncheck "+pending+" blocked file(s) before approval.");
+    if(needNotes)reasons.push("Enter an owner note for "+needNotes+" removal or blocked deferral decision(s).");
+    if(flagDirty)reasons.push("Save flag decisions.");
+    if(dirty||!r.saved)reasons.push("Save file choices before approval.");
+    approve.disabled=!!reasons.length;
+    approve.title=reasons.join(" ");
+    state.textContent=(dirty||flagDirty?"Unsaved changes":r.saved?"Choices saved":"Awaiting review")+(reasons.length?" · "+approve.title:"");
   }
 
-  tabsBar(content, [
+  const tabs=tabsBar(content, [
     ["decisions", "File Decisions (" + r.files.length + ")"],
     ["issues", "Extraction Issues & Flags (" + r.flags.length + ")"],
-  ], reviewTab, id => { reviewTab = id; render(); });
-
-  const c = card("Affected files — " + r.run);
+  ], reviewTab, switchTab);
+  function switchTab(id) {
+    reviewTab=id;
+    c.hidden=id!=="decisions";
+    [...tabs.children].forEach((tab,i)=>{
+      const active=(i===0)===(id==="decisions");
+      tab.classList.toggle("active",active);
+      tab.setAttribute("aria-pressed",String(active));
+    });
+  }
+  const c = card("Affected files");
+  switchTab(reviewTab);
   const bar = toolbar(c);
   const approve = button("Approve saved choices", async () => {
     await flagQueue;
     if (dirty || flagDirty) throw Error("Save changes before approving.");
-    if (!confirm("Approve the saved file choices?")) return;
+    if (!confirm("Approve run "+r.run+"?\n"+summary.textContent+"\nOnly accepted changes will be applied.")) return;
     await api("/api/approve", { run: r.run, draft_version: r.draft_version, flag_version: r.flag_version });
     await render();
   }, "primary");
-  approve.disabled = !r.saved || flagDirty;
+  updateImpact();
 
   const save = button("Save file choices", async () => {
     await draftQueue;
@@ -1049,7 +1293,7 @@ async function renderReview(s, seq) {
 
   function persistDraft() {
     dirty = true;
-    approve.disabled = true;
+    updateImpact();
     const filesCopy = JSON.parse(JSON.stringify(r.files));
     draftQueue = draftQueue.catch(() => {}).then(async () => {
       try {
@@ -1093,13 +1337,41 @@ async function renderReview(s, seq) {
     }))
   );
 
-  if (reviewTab === "decisions") {
+  {
+    const filters=toolbar(c);
+    const options=[
+      ["all","All affected files"],["NEW","New files"],["CHANGED","Changed files"],["REMOVED","Removals"],
+      ["classification","Classification issues"],["blocked","Blocked files"],["deferred","Deferred files"]
+    ];
+    const scope=select(options,"all",()=>grid.setRows(filteredFiles()));
+    scope.setAttribute("aria-label","Filter file decisions");
+    filters.append(scope, el("span","Defer to keep prior records or skip a new file. Blocked deferrals require a note.","muted"));
+    function filteredFiles() {
+      return r.files.filter(f=>{
+        if(scope.value==="all")return true;
+        if(scope.value==="blocked")return f["Has Blocker"];
+        if(scope.value==="classification")return classificationFiles.has(f["Source File"]);
+        if(scope.value==="deferred")return !f["Accept Update?"];
+        return f["Change Type"]===scope.value;
+      });
+    }
+    function bulk({highlighted,visibleRows,api:g},accept){
+      let changed=false;
+      for(const f of visibleRows){
+        if(!highlighted.has(f["Source File"])||(accept&&!f["Eligible For Bulk Accept"]))continue;
+        if(f["Accept Update?"]!==accept){ f["Accept Update?"]=accept; changed=true; }
+      }
+      if(changed){persistDraft();g.setRows(filteredFiles());}
+      else notice("Select visible files eligible for this change.");
+    }
     const host=el("div");c.append(host);
-    const grid=window.NmdcGrid.create(host,{rows:r.files,rowId:f=>f["Source File"],selectable:false,reorderable:true,initialActiveId:r.files[0]?.["Source File"],
+    const grid=window.NmdcGrid.create(host,{label:"affected files",rows:r.files,rowId:f=>f["Source File"],selectable:false,reorderable:true,initialActiveId:r.files[0]?.["Source File"],
       columns:[
         {key:"Accept Update?",label:"Accept",render:f=>{
           const cb=el("input");cb.type="checkbox";cb.checked=!!f["Accept Update?"];
           cb.setAttribute("aria-label","Accept update "+f["Source File"]);
+          cb.disabled=!!f["Has Blocker"]&&!cb.checked;
+          if(cb.disabled)cb.title="Correct this issue or defer with a note.";
           cb.onclick=e=>e.stopPropagation();
           cb.onchange=()=>{
             if(cb.checked&&f["Has Blocker"]){cb.checked=false;notice("Resolve the blocking issue or defer this file.");return;}
@@ -1109,33 +1381,45 @@ async function renderReview(s, seq) {
               f["Owner Note"]=note;
             }
             f["Accept Update?"]=cb.checked;persistDraft();
+            if(f["Has Blocker"]||f["Change Type"]==="REMOVED"||scope.value==="deferred")grid.setRows(filteredFiles());
           };return cb;
         }},
         {key:"Source File",label:"Workbook"},{key:"Project No.",label:"Project"},
-        {key:"Change Type",label:"Change"},{key:"Added",label:"Added"},{key:"Modified",label:"Modified"},
-        {key:"Removed",label:"Removed"},{key:"Has Blocker",label:"Blocked"},
+        {key:"Change Type",label:"Change"},{key:"Prior events",label:"Prior"},{key:"Proposed events",label:"Proposed"},
+        {key:"Has Blocker",label:"Status",render:f=>f["Has Blocker"]?el("span","Blocked","badge err"):f["Change Type"]==="REMOVED"?el("span","Confirm removal","badge warn"):el("span","Eligible","badge ok")},
         {key:"Owner Note",label:"Owner note",render:f=>{
           const note=el("input");note.placeholder="Owner note";note.value=f["Owner Note"]||"";
+          note.setAttribute("aria-label","Owner note for "+f["Source File"]);
           note.onclick=e=>e.stopPropagation();note.oninput=()=>{f["Owner Note"]=note.value;persistDraft();};return note;
-        }}
+        }},
+        {key:"Added",label:"Added"},{key:"Modified",label:"Modified"},{key:"Removed",label:"Removed"}
       ],
       bulkActions:[
-        {label:"Accept selected eligible",onClick:({highlighted,api:g})=>{for(const f of r.files)if(highlighted.has(f["Source File"])&&f["Eligible For Bulk Accept"])f["Accept Update?"]=true;persistDraft();g.setRows(r.files);}},
-        {label:"Defer selected",onClick:({highlighted,api:g})=>{for(const f of r.files)if(highlighted.has(f["Source File"]))f["Accept Update?"]=false;persistDraft();g.setRows(r.files);}}
+        {label:"Accept selected eligible",onClick:ctx=>bulk(ctx,true)},
+        {label:"Defer selected",onClick:ctx=>bulk(ctx,false)}
       ],
       renderDetail:(detail,f)=>{
         detail.append(el("p",f["Source File"]+" · "+f["Change Type"]+(f["Has Blocker"]?" · Blocking issue":"")));
+        if(f["Has Blocker"])detail.append(button("Inspect file issues",()=>{
+          switchTab("issues");issueSearch.value=f["Source File"];cause.value="";filterIssues();
+        }));
         if(f["Change Type"]==="REMOVED")detail.append(el("p","Keep unchecked to retain prior approved records. Checking requires an explicit removal reason.","muted"));
         const panel=el("details"), body=el("div");let pg=0;
         panel.append(el("summary","Inspect record differences"),body);
         async function draw(){
           const data=await api("/api/review-details?"+new URLSearchParams({run:r.run,source:f["Source File"],page:pg}));
           body.replaceChildren(el("p",data.count+" changed records"));
-          const nav=toolbar(body);nav.append(button("Previous differences",()=>{pg=Math.max(0,pg-1);return draw();}),button("Next differences",()=>{if((pg+1)*50<data.count)pg++;return draw();}));
+          if(data.count>50){
+            const back=button("Previous differences",()=>{pg--;return draw();});
+            const next=button("Next differences",()=>{pg++;return draw();});
+            back.disabled=pg===0;next.disabled=(pg+1)*50>=data.count;
+            toolbar(body).append(back,el("span","Page "+(pg+1)+" of "+Math.ceil(data.count/50)),next);
+          }
           for(const change of data.rows){
             const item=el("details");item.append(el("summary",change.type+" · "+change.identity));
             table(item,change.fields.map(k=>({Field:k,Before:change.before?.[k]??"",After:change.after?.[k]??""})),["Field","Before","After"]);
             const evidence=change.after||change.before||{};item.append(el("p",(evidence["Source File"]||"")+" · "+(evidence["Source Sheet"]||"")+" · Row "+(evidence["Source Row"]||"")));
+            item.append(el("p",["Document No.","Revision","Event Date","Source Cell"].map(k=>k+" "+(evidence[k]||"—")).join(" · ")));
             body.append(item);
           }
         }
@@ -1145,10 +1429,39 @@ async function renderReview(s, seq) {
 
   // Review flags & Extraction Issues subview (always accessible in Review)
   const flags = card("Review flags — " + r.flags.length);
+  if(r.impact.parser_reports.length)flags.append(el("p","Parser reports created for this proposal: "+r.impact.parser_reports.join(", ")+". Recheck the extraction after a fix.","muted"));
   const chosen = new Set();
+  const issueBar=toolbar(flags), issueSearch=el("input"), issueCount=el("span",undefined,"muted");
+  issueSearch.type="search";issueSearch.placeholder="Filter by file, cell or message";
+  issueSearch.setAttribute("aria-label","Search review flags");
+  const cause=select([["","All causes"],...r.exception_groups.map(g=>[g.code,g.category+" · "+g.code+" ("+g.count+")"])],"",filterIssues);
+  cause.setAttribute("aria-label","Filter by issue cause");
+  const issueList=el("div"), items=[];
+  let issuePage=0;
+  const prev=button("Previous flags",()=>{issuePage--;drawIssues();});
+  const next=button("Next flags",()=>{issuePage++;drawIssues();});
+  function filterIssues() {
+    issuePage=0;drawIssues();
+  }
+  function drawIssues() {
+    const needle=issueSearch.value.trim().toLowerCase();
+    const hits=items.filter(item=>(!cause.value||item.code===cause.value)&&item.search.includes(needle));
+    const pages=Math.max(1,Math.ceil(hits.length/10));
+    prev.hidden=next.hidden=pages===1;
+    prev.disabled=issuePage===0;next.disabled=issuePage+1>=pages;
+    issueList.replaceChildren(...hits.slice(issuePage*10,issuePage*10+10).map(i=>i.line));
+    issueCount.textContent=hits.length+" matching · "+chosen.size+" selected across pages"+(pages>1?" · Page "+(issuePage+1)+" of "+pages:"");
+  }
+  issueSearch.oninput=filterIssues;
+  issueBar.append(issueSearch,cause,prev,next,issueCount,button("Clear selection",()=>{
+    for(const item of items)item.cb.checked=false;
+    chosen.clear();drawIssues();
+  }));
+  if(classificationFiles.size)issueBar.append(button("Open Classification",()=>navigate("Classification")));
+  flags.append(issueList);
   function editFlag(f) {
     flagDirty = true;
-    approve.disabled = true;
+    updateImpact();
     const change = { id: f["Flag ID"], decision: f["User Decision"] || "", comment: f["User Comment"] || "", status: f["Resolution Status"] || "OPEN" };
     flagQueue = flagQueue.catch(() => {}).then(async () => {
       try {
@@ -1169,7 +1482,10 @@ async function renderReview(s, seq) {
     const line = el("div", undefined, "card");
     const cb = el("input");
     cb.type = "checkbox";
-    cb.onchange = () => cb.checked ? chosen.add(f["Flag ID"]) : chosen.delete(f["Flag ID"]);
+    cb.onchange = () => {
+      if(cb.checked)chosen.add(f["Flag ID"]);else chosen.delete(f["Flag ID"]);
+      drawIssues();
+    };
     const label = el("label", " " + f["Flag Level"] + " · " + f["Flag Code"]);
     label.prepend(cb);
     const comment = el("input");
@@ -1180,6 +1496,7 @@ async function renderReview(s, seq) {
       label,
       el("p", f["Plain-English Problem"]),
       el("p", f["Source File"] + " · Worksheet: " + (f["Worksheet Name"] || "Not identified") + " · Row: " + (f["Source Row"] || "—") + " · Cell: " + (f["Source Cell"] || "—")),
+      el("p", "Expected: "+(f.Expected??"Unknown")+" · Actual: "+(f.Actual??"Unknown")+" · Affected: "+(f["Affected Count"]??"Unknown"),"muted"),
       el("p", f["Recommended User Action"]),
       button("Track repair in Support",()=>openHelpModal({flag_id:f["Flag ID"],run:r.run,code:f["Flag Code"],message:f["Plain-English Problem"]})),
       select([["", "No decision"], ...["ACKNOWLEDGED", "NO ACTION REQUIRED", "NEEDS SOURCE CORRECTION", "NEEDS PARSER/MAPPING FIX", "HOLD FOR REVIEW"].map(x => [x, x])], f["User Decision"] || "", v => { f["User Decision"] = v; editFlag(f); }),
@@ -1194,13 +1511,21 @@ async function renderReview(s, seq) {
         line.querySelectorAll("select").forEach((sel, i) => { sel.value = i ? "OPEN" : ""; });
       })
     );
-    flags.append(line);
+    line.querySelectorAll("select").forEach((sel,i)=>sel.setAttribute("aria-label",(i?"Resolution status ":"Decision ")+f["Flag Code"]+" "+f["Source File"]));
+    items.push({line,cb,id:f["Flag ID"],code:f["Flag Code"],search:Object.values(f).join(" ").toLowerCase()});
+  }
+  drawIssues();
+  if(!r.flags.length){
+    issueBar.hidden=true;
+    flags.append(el("p","No flags recorded for this proposal."));
   }
 
   const note = el("input");
   note.placeholder = "Expected correction / owner comment";
-  flags.append(
+  const actions=toolbar(flags);
+  actions.append(
     button("Save flag decisions", async () => {
+      await draftQueue;
       await flagQueue;
       await api("/api/flag-save", { run: r.run, flag_version: r.flag_version, changes: [] });
       flagDirty = false;
@@ -1212,9 +1537,12 @@ async function renderReview(s, seq) {
       await flagQueue;
       if (flagDirty) throw Error("Save flag decisions first.");
       if (!chosen.size) throw Error("Select findings first.");
+      const visibleIDs=new Set(items.filter(item=>item.line.isConnected).map(item=>item.id));
+      if([...chosen].some(id=>!visibleIDs.has(id))&&!confirm("Include all "+chosen.size+" selected issues, including those outside the current page or filter?"))return;
+      await draftQueue;
       const result = await api("/api/report", { run: r.run, flag_version: r.flag_version, ids: [...chosen], comment: note.value });
       await render();
-      notice("Report created: " + result.fix_request_folder);
+      notice("Report created: " + result.fix_request_folder + " · Issues remain open until corrected and rescanned.");
     }),
     button("Retry after fix (full rescan)", async () => {
       await flagQueue;
@@ -1231,11 +1559,18 @@ async function renderReview(s, seq) {
   const mLoc = el("input"); mLoc.placeholder = "Row / cell location";
   const mExp = el("input"); mExp.placeholder = "Expected extraction result";
   const mAct = el("input"); mAct.placeholder = "Actual observed result";
-  manualCard.append(mSrc, mSheet, mLoc, mExp, mAct, button("Add manual extraction issue", async () => {
+  const sources=el("datalist");sources.id="proposal-source-files";
+  for(const source of byFile.keys()) {const option=el("option");option.value=source;sources.append(option);}
+  mSrc.setAttribute("list",sources.id);
+  manualCard.append(sources);
+  for(const field of [mSrc,mSheet,mLoc,mExp,mAct])field.setAttribute("aria-label",field.placeholder);
+  toolbar(manualCard).append(mSrc, mSheet, mLoc, mExp, mAct, button("Add manual extraction issue", async () => {
+    if(dirty||flagDirty)throw Error("Save choices and flag decisions before adding evidence.");
     await api("/api/review/manual-issue", {
       run: r.run, source_file: mSrc.value, worksheet: mSheet.value, location: mLoc.value, expected: mExp.value, actual: mAct.value,
     });
-    notice("Manual extraction issue added to review flags.");
+    reviewTab="issues";
+    notice("Manual extraction issue added. Review deferred files and save choices again.");
     await render();
   }));
 }
@@ -1249,23 +1584,29 @@ async function renderResults(s, seq) {
   ], resultsTab, id => { resultsTab = id; render(); });
 
   if (resultsTab === "generate") {
-    const msCard = card("Standard Multi-Sheet Excel (INDEX + REVISION HISTORY + TRANSACTION HISTORY)");
+    const msCard = card("Standard Multi-Sheet Excel");
+    msCard.append(el("p","This workbook includes every approved document, revision and transaction. Browse filters apply only to the single-table downloads below.","muted"));
+
     const expCheck=el("input");expCheck.type="checkbox";
     const expLabel=el("label"," Include optional macro-free DOCUMENT EXPLORER sheet");expLabel.prepend(expCheck);
     const planBox=el("div"),columnsBox=el("div"),profileBar=el("div");
-    let latestPlan=null,selected=null,schema=null;
+    profileBar.className="toolbar";
+    let latestPlan=null,selected=null,schema=null,planVersion=0;
+    const openSheets=new Set();
     const profileSelect=select([["","Default columns"],...Object.keys(s.settings.multisheet_profiles||{}).map(n=>[n,n])],s.settings.last_multisheet_profile||"",async v=>{
       const stored=s.settings.multisheet_profiles?.[v];
       expCheck.checked=!!stored?.explorer;
-      await loadSchema(v);
+      await loadSchema(v).catch(e=>notice(e.message));
     });
     const keys=[["INDEX","index_fields","index_rows"],["REVISION HISTORY","revision_fields","revision_rows"],["TRANSACTION HISTORY","transaction_fields","transaction_rows"]];
-    function clearPlan(){latestPlan=null;planBox.replaceChildren(el("p","Preview the current column selection before generating.","muted"));download.disabled=true;}
+    function clearPlan(){planVersion++;latestPlan=null;planBox.replaceChildren(el("p","Preview the current column selection before generating.","muted"));download.disabled=true;}
     function params(){return new URLSearchParams({explorer:expCheck.checked?"1":"0",columns:JSON.stringify(selected)});}
     function drawColumns(){
       columnsBox.replaceChildren();
       for(const [title,key] of keys){
         const d=el("details");d.append(el("summary",title+" — "+selected[key].length+" columns"));
+        d.open=openSheets.has(key);
+        d.ontoggle=()=>{if(d.isConnected){if(d.open)openSheets.add(key);else openSheets.delete(key);}};
         const required=new Set(schema.mandatory_columns[key]);
         const ordered=[...selected[key],...schema.available_columns[key].filter(x=>!selected[key].includes(x))];
         for(const field of ordered){
@@ -1275,6 +1616,7 @@ async function renderResults(s, seq) {
           for(const [direction,text] of [[-1,"↑"],[1,"↓"]]){
             const move=button(text,()=>{const i=selected[key].indexOf(field),j=i+direction;if(i<0||j<0||j>=selected[key].length)return;[selected[key][i],selected[key][j]]=[selected[key][j],selected[key][i]];clearPlan();drawColumns();});
             move.disabled=!check.checked||(selected[key].indexOf(field)+direction<0)||(selected[key].indexOf(field)+direction>=selected[key].length);
+            move.setAttribute("aria-label","Move "+field+(direction<0?" up":" down"));
             line.append(move);
           }d.append(line);
         }columnsBox.append(d);
@@ -1282,41 +1624,83 @@ async function renderResults(s, seq) {
     }
     async function loadSchema(profile=""){
       clearPlan();const p=new URLSearchParams({explorer:expCheck.checked?"1":"0"});if(profile)p.set("profile",profile);
-      schema=await api("/api/export-multisheet-plan?"+p);
+      const version=planVersion;
+      preview.disabled=true;
+      columnsBox.replaceChildren(el("p","Loading approved columns…","muted"));
+      const next=await api("/api/export-multisheet-plan?"+p);
+      if(seq!==sequence || version!==planVersion)return;
+      schema=next;
+      preview.disabled=false;
       selected=Object.fromEntries(keys.map(([,key])=>[key,[...schema[key]]]));
       drawColumns();
       if(profile){const changes=Object.values(schema.unselected_columns||{}).flat(),missing=Object.values(schema.missing_profile_columns||{}).flat();if(changes.length||missing.length)columnsBox.prepend(el("p","Profile review: "+changes.length+" available unselected columns; "+missing.length+" unavailable saved columns.","muted"));}
     }
     const preview=button("2. Preview selected output",async()=>{
-      latestPlan=await api("/api/export-multisheet-plan?"+params());
-      planBox.replaceChildren(el("p","Snapshot: "+latestPlan.run+" · Documents: "+latestPlan.index_rows+" · Revisions: "+latestPlan.revision_rows+" · Transactions: "+latestPlan.transaction_rows+" · "+(latestPlan.preflight.fits_single_workbook?"Single workbook":"Partition required")));
+      clearPlan();
+      planBox.replaceChildren(el("p","Checking workbook capacity and preparing sample rows…","muted"));
+      const version=planVersion;
+      const next=await api("/api/export-multisheet-plan?"+params());
+      if(seq!==sequence || version!==planVersion)return;
+      latestPlan=next;
+      planBox.replaceChildren(el("p","Snapshot: "+latestPlan.run+" · Documents: "+latestPlan.index_rows+" · Revisions: "+latestPlan.revision_rows+" · Transactions: "+latestPlan.transaction_rows+" · "+(latestPlan.preflight.blocked?"Blocked":latestPlan.preflight.fits_single_workbook?"Single workbook":"Partition required")));
       for(const [title,key,rows] of keys){const d=el("details");d.append(el("summary",title+" — first five rows"));table(d,latestPlan.sample[rows],latestPlan[key]);planBox.append(d);}
-      if(latestPlan.ambiguity_flags?.length)planBox.append(el("p","Revision chronology warnings: "+latestPlan.ambiguity_flags.length+" — review before relying on latest values."));
-      download.disabled=false;
+      const capacity=el("details");
+      capacity.append(el("summary","Workbook capacity"));
+      const limits=Object.entries(latestPlan.preflight.sheets).map(([Sheet,x])=>({
+        Sheet, Rows:x.rows.toLocaleString()+" / "+x.row_limit.toLocaleString(),
+        Columns:x.columns.toLocaleString()+" / "+x.column_limit.toLocaleString(),
+        Hyperlinks:x.native_links.toLocaleString()+" / "+x.link_limit.toLocaleString()
+      }));
+      table(capacity,limits,["Sheet","Rows","Columns","Hyperlinks"]);
+      planBox.append(capacity);
+      for(const reason of latestPlan.preflight.reasons)planBox.append(el("p",reason,"badge warn"));
+      for(const [label,records,fields] of [
+        ["Revision chronology warnings",latestPlan.ambiguity_flags,["Document No.","revisions","selected","reason","Global_Document_Key"]],
+        ["Transaction links kept as text",latestPlan.exceptions,["field","target","source","worksheet","cell","reason"]],
+        ["Transaction dates kept as text",latestPlan.date_exceptions,["field","value","source","worksheet","cell","reason"]]
+      ]){
+        if(!records?.length)continue;
+        const issues=el("details");
+        issues.append(el("summary",label+" · "+records.length+(records.length>100?" (first 100)":"")));
+        table(issues,records.slice(0,100),fields);
+        planBox.append(issues);
+      }
+      download.disabled=latestPlan.preflight.blocked;
     });
     const download=button("3. Generate & Save",async()=>{
       if(!latestPlan)throw Error("Preview current columns before generating.");
       const p=params();p.set("run",latestPlan.run);p.set("preview",latestPlan.preview);
       let filename="NMDC_DOCUMENT_INDEX.xlsx";
       if(!latestPlan.preflight.fits_single_workbook){if(!confirm("Confirm partitioned workbook ZIP with Master Directory?"))return;p.set("partition","confirmed");filename="NMDC_DOCUMENT_INDEX_PARTS.zip";}
+      download.disabled=true;
+      notice("Generating the approved workbook…");
+      try {
       const blob=await api("/api/export-multisheet?"+p,undefined,true);
       const saved=await window.nmdcDesktopSaveDownload(blob,filename);
       if(saved.status==="cancelled"){notice("Export save cancelled. No file was written.");return;}
       if(saved.status!=="completed")throw Error(saved.error||"Export save failed.");
       notice("Saved "+saved.filename+"."+(saved.error?" "+saved.error:""));
       if(saved.receipt){const actions=toolbar(planBox);if(filename.endsWith(".xlsx"))actions.append(button("Open Excel",()=>window.nmdcDesktopOpenDelivered(saved.receipt,"open")));actions.append(button("Show folder",()=>window.nmdcDesktopOpenDelivered(saved.receipt,"folder")));}
+      } finally {
+        download.disabled=!latestPlan || latestPlan.preflight.blocked;
+      }
     },"primary");
-    expCheck.onchange=clearPlan;download.disabled=true;
+    expCheck.onchange=()=>{if(preview.disabled)loadSchema(profileSelect.value).catch(e=>notice(e.message));else clearPlan();};download.disabled=true;
     profileBar.append(el("span","1. Select information"),profileSelect,button("Save profile",async()=>{
+      if(preview.disabled)throw Error("Wait until the selected profile has loaded.");
       const name=prompt("Multi-sheet export profile name",profileSelect.value);if(!name)return;
       await api("/api/multisheet-profile",{name,columns:selected,explorer:expCheck.checked});notice("Profile saved.");await render();
     }));
-    msCard.append(profileBar,expLabel,columnsBox,preview,download,planBox);
+    const steps=el("div",undefined,"toolbar");
+    steps.append(preview,download);
+    msCard.append(profileBar,expLabel,columnsBox,steps,planBox);
     if(s.settings.last_multisheet_profile)expCheck.checked=!!s.settings.multisheet_profiles?.[s.settings.last_multisheet_profile]?.explorer;
     await loadSchema(s.settings.last_multisheet_profile||"");
 
+    if(seq!==sequence)return;
     // Classic single-table XLSX / CSV / JSON export (preserved for backward compatibility)
     const c = card("Approved export configuration (Single-table XLSX / CSV / JSON)");
+    if(Object.keys(filters).length)c.append(el("p","Active column filters: "+Object.entries(filters).map(([k,v])=>k+" = "+v.join(", ")).join(" · ")+". Change these in Browse Consolidated Index.","muted"));
     const bar = toolbar(c);
     bar.append(select([["events", "Events"], ["documents", "Documents"], ["revisions", "Revisions"]], scope, v => {
       scope = v; column = ""; sort = ""; offset = 0; columns = []; filters = {}; group = ""; indexColumns = [];
@@ -1380,12 +1764,22 @@ async function renderResults(s, seq) {
       }
       applyBtn.disabled=!result.tokens?.[modeSel.value];
     }),applyBtn);
-    uCard.append(el("label","Workbook path"),pathInp,el("label","Conflict policy"),polSel,el("label","Delivery method"),modeSel,uBar,infoBox);
+    const picker=toolbar(uCard);
+    pathInp.setAttribute("aria-label","Workbook path");
+    picker.append(pathInp);
+    if(window.chrome?.webview) picker.append(button("Browse for workbook…",async()=>{
+      const result=await window.nmdcDesktopSelection("/api/pick-workbook",{});
+      if(result.selected_path){clearPreview();pathInp.value=result.selected_path;}
+    }));
+    const policies=toolbar(uCard);
+    policies.append(el("label","Conflict policy"),polSel,el("label","Delivery method"),modeSel);
+    uCard.append(uBar,infoBox);
     return;
   }
 
   // Browse Consolidated Index subtab
   const c = card("Approved index");
+  c.append(el("p","Open History on any row to see all revisions and transactions for that document, even when this list is filtered.","muted"));
   const bar = toolbar(c);
   bar.append(select([["events", "Events"], ["documents", "Documents"], ["revisions", "Revisions"]], scope, v => {
     scope = v; column = ""; sort = ""; offset = 0; columns = []; filters = {}; group = ""; indexColumns = [];
@@ -1399,7 +1793,7 @@ async function renderResults(s, seq) {
     select([["", "Load saved view"], ...saved.map(([name]) => [name, name])], "", v => {
       if (!v) return;
       const view = s.settings.index_views[v];
-      scope = view.scope; query = view.query; column = view.column; sort = view.sort; desc = view.desc; group = view.group; filters = view.filters; indexColumns = view.columns; offset = 0;
+      scope = view.scope; query = view.query; column = view.column; sort = view.sort; desc = view.desc; group = view.group; filters = {...view.filters}; indexColumns = [...view.columns]; columns = []; offset = 0;
       render().catch(e => notice(e.message));
     }),
     button("Save index view", async () => {
@@ -1424,6 +1818,7 @@ async function renderHistory(s, seq) {
   const rows = await api("/api/history");
   if (seq !== sequence) return;
   const c = card("Update and approval history (" + rows.length + ")");
+  if(rows.length===500) c.append(el("p","Showing the latest 500 operations. Filters and export apply to this window.","muted"));
   if (rows.length && window.NmdcGrid) {
     const allRows=rows.map((r,i)=>({...r,_rowId:"h-"+i}));
     const controls=toolbar(c), host=el("div");
@@ -1437,6 +1832,18 @@ async function renderHistory(s, seq) {
     const count=el("span",rows.length+" matching operations","muted");
     controls.append(operation,stateFilter,el("span","From"),from,el("span","To"),to,button("Clear history filters",()=>{operation.value=stateFilter.value=from.value=to.value="";applyHistoryFilters();}),count);
     c.append(host);
+    controls.append(button("Export filtered history",async()=>{
+      const keys=["at","operation","ref","description","status","historical_export_path","Note"];
+      const rows=grid.visibleRows();
+      if(!rows.length) throw Error("No matching history to export.");
+      const blob=await api("/api/export-history",{
+        indices:rows.map(r=>Number(r._rowId.slice(2))),
+        displayed:rows.map(r=>keys.map(k=>String(r[k]||"")))
+      },true);
+      const result=await window.nmdcDesktopSaveDownload(blob,"NMDC_History.csv");
+      if(result.status==="completed") notice(result.error||"Exported "+rows.length+" operations.");
+      else if(result.status!=="cancelled") throw Error(result.error||"History export failed.");
+    }));
     const grid=window.NmdcGrid.create(host, {
       rows: allRows,
       rowId: r => r._rowId,selectable:false,reorderable:true,
@@ -1675,6 +2082,11 @@ async function render() {
   await flagQueue;
   const seq = ++sequence;
   const s = await status();
+  if (page !== "Dashboard" || s.job.status === "running") {
+    const workflow = await api("/api/workflow");
+    if (seq !== sequence) return;
+    currentStatus.workflow = s.workflow = workflow;
+  }
   if (seq !== sequence) return;
   content.replaceChildren();
 
@@ -1701,11 +2113,12 @@ async function loadRows(c, seq, control, isExportMode) {
   const out = c.querySelector("#results");
   out.replaceChildren();
   const bar = toolbar(out);
-  bar.append(
-    el("span", r.count.toLocaleString() + " matching records"),
-    button("Previous", () => { offset = Math.max(0, offset - 1); return loadRows(c, seq, null, isExportMode); }),
-    button("Next", () => { if ((offset + 1) * 100 < r.count) offset++; return loadRows(c, seq, null, isExportMode); })
-  );
+  const previous = button("Previous", () => { offset = Math.max(0, offset - 1); return loadRows(c, seq, null, isExportMode); });
+  const next = button("Next", () => { offset++; return loadRows(c, seq, null, isExportMode); });
+  previous.disabled = offset === 0;
+  next.disabled = (offset + 1) * 100 >= r.count;
+  bar.append(el("span", r.count.toLocaleString() + " matching records"), previous,
+    el("span", "Page " + (offset + 1) + " of " + Math.max(1, Math.ceil(r.count / 100)), "muted"), next);
 
   if (!isExportMode) {
     const controls = toolbar(out);
@@ -1727,8 +2140,111 @@ async function loadRows(c, seq, control, isExportMode) {
       table(g, r.groups, ["value", "count"]);
       out.append(g);
     }
+    indexColumns = indexColumns.filter(k => fields.includes(k));
     if (!indexColumns.length) indexColumns = [...fields];
-    table(out, r.rows, indexColumns, k => { desc = sort === k ? !desc : false; sort = k; loadRows(c, seq, null, false).catch(e => notice(e.message)); });
+    const picker = el("details");
+    const summary = el("summary");
+    const choices = el("div", undefined, "fields");
+    const results = el("div");
+    picker.append(summary, choices);
+    out.append(picker, results);
+    function drawIndex(){
+      summary.textContent = "Visible columns · " + indexColumns.length + " of " + fields.length;
+      results.replaceChildren();
+      if (!r.rows.length) {
+        results.append(el("p", query || Object.keys(filters).length ? "No matches. Change the search or reset filters." : "No approved records to display.", "muted"));
+        return;
+      }
+      table(results, r.rows, indexColumns, k => {
+        desc = sort === k ? !desc : false; sort = k; offset = 0;
+        loadRows(c, seq, null, false).catch(e => notice(e.message));
+      });
+      const grid = results.querySelector("table");
+      for(const [i,h] of Array.from(grid.tHead.rows[0].cells).entries()){
+        const key=indexColumns[i];
+        h.tabIndex=0;
+        if(key===sort){
+          h.setAttribute("aria-sort",desc?"descending":"ascending");
+          h.append(desc?" ↓":" ↑");
+        }
+        h.onkeydown=e=>{if(e.key==="Enter" || e.key===" "){e.preventDefault();h.click();}};
+      }
+      grid.tHead.rows[0].prepend(el("th","Document"));
+      for(const [i,tr] of Array.from(grid.tBodies[0].rows).entries()){
+        const cell=el("td");
+        const row=r.rows[i];
+        const open=button("History",()=>showHistory(row));
+        open.title="Revisions and transactions for "+(row["Document No."]||"this document");
+        cell.append(open);
+        tr.prepend(cell);
+      }
+    }
+    for(const field of fields){
+      const label=el("label"," "+field);
+      const check=el("input");
+      check.type="checkbox";
+      check.checked=indexColumns.includes(field);
+      check.onchange=()=>{
+        if(!check.checked && indexColumns.length===1){
+          check.checked=true;
+          notice("Keep at least one visible column.");
+          return;
+        }
+        indexColumns=check.checked?[...indexColumns,field]:indexColumns.filter(k=>k!==field);
+        drawIndex();
+      };
+      label.prepend(check);
+      choices.append(label);
+    }
+    function showHistory(row){
+      const dialog=el("dialog");
+      dialog.id="document-history";
+      dialog.setAttribute("aria-label","Document history");
+      const header=toolbar(dialog);
+      header.append(button("Close",()=>dialog.close()),el("h3","Project "+row["Project No."]+" · "+row["Document No."]));
+      const body=el("div");
+      dialog.append(el("p",row["Document Title"]),body);
+      dialog.onclose=()=>dialog.remove();
+      content.append(dialog);
+      dialog.showModal();
+      let ticket=0;
+      async function display(selected="",page=0){
+        const current=++ticket;
+        body.replaceChildren(el("p","Loading approved history…","muted"));
+        try{
+          const args=new URLSearchParams({run:r.run,document:row["Global Document Key"]||row.Global_Document_Key||"",
+            revision:row["Revision Key"]||"", selected, page});
+          const data=await api("/api/document-history?"+args);
+          if(!dialog.open || current!==ticket)return;
+          const doc=data.document;
+          body.replaceChildren(el("h3",data.revisions.length+" revisions · "+doc["Event Count"]+" transactions · Latest revision "+(doc["Latest Revision"]||"unrecorded")));
+          for(const warning of data.warnings)body.append(el("p",warning.reason,"badge warn"));
+          const revs=el("div");
+          body.append(revs);
+          table(revs,data.revisions.map(x=>({...x,"Document Link":x["Document Link"]||"Unavailable"})),
+            ["Revision","Latest Event Date","Latest Event Status","Revision Event Count","Document Link","Source File","Source Sheet","Source Cell"]);
+          for(const [i,tr] of Array.from(revs.querySelectorAll("tbody tr")).entries()){
+            const rev=data.revisions[i];
+            const choose=button(rev.Revision || "Unlabelled",()=>display(rev.Revision_Key));
+            choose.setAttribute("aria-pressed",String(rev.Revision_Key===selected));
+            if(rev.Revision_Key===selected)tr.classList.add("is-selected");
+            tr.cells[0].replaceChildren(choose);
+          }
+          const controls=toolbar(body);
+          const back=button("Previous transactions",()=>display(selected,page-1));
+          const more=button("Next transactions",()=>display(selected,page+1));
+          back.disabled=page===0;
+          more.disabled=(page+1)*100>=data.count;
+          const all=button("All revisions",()=>display());
+          all.disabled=!selected;
+          controls.append(all,el("strong","Transactions "+(page*100+1)+"–"+(page*100+data.events.length)+" of "+data.count));
+          if(data.count>100)controls.append(back,more);
+          table(body,data.events,["Revision","Event Date","Event Type","Event Reference","Event Status","Source File","Source Sheet","Source Cell","Source Row"]);
+        }catch(error){body.replaceChildren(el("p",error.message));}
+      }
+      display();
+    }
+    drawIndex();
     return;
   }
 
@@ -1743,7 +2259,9 @@ async function loadRows(c, seq, control, isExportMode) {
     lab.prepend(cb);
     choices.append(lab);
   }
-  out.append(choices);
+  const settings=el("details");
+  settings.append(el("summary","Choose download columns"), choices);
+  out.append(settings);
   const actions = toolbar(out);
   for (const fmt of ["xlsx", "csv", "json"]) {
     actions.append(button("Download " + fmt.toUpperCase(), async () => {
@@ -1789,7 +2307,14 @@ async function loadRows(c, seq, control, isExportMode) {
 }
 
 document.querySelectorAll("nav button").forEach(b => { b.onclick = () => navigate(b.dataset.page).catch(e => notice(e.message)); });
-if ($("toggle-sidebar")) $("toggle-sidebar").onclick = () => { document.body.classList.toggle("sidebar-collapsed"); };
+$("toggle-sidebar").onclick = () => {
+  const collapsed=document.body.classList.toggle("sidebar-collapsed");
+  const toggle=$("toggle-sidebar");
+  toggle.textContent=collapsed?"»":"«";
+  toggle.title=collapsed?"Expand sidebar":"Collapse sidebar";
+  toggle.setAttribute("aria-label",toggle.title);
+  toggle.setAttribute("aria-expanded",String(!collapsed));
+};
 if ($("help-report")) $("help-report").onclick = openHelpModal;
 
 $("refresh").onclick = async () => {
@@ -1820,7 +2345,7 @@ const poll = setInterval(async () => {
   try {
     const before = currentStatus.job?.status;
     await status();
-    if (page === "Files" && before === "running") await render();
+    if (["Dashboard","Files"].includes(page) && before === "running") await render();
   } catch (e) { notice(e.message); }
 }, 3000);
 

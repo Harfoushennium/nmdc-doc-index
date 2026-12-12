@@ -221,6 +221,7 @@ def workflow_progress(settings: dict, workspace_root: Path, approved_run: str, p
     has_sources = len(enabled_available) > 0
     has_proposal = bool(proposal and proposal.get("run"))
     has_approved = bool(approved_run)
+    usable_approved = has_approved and mode != "new"
     job_status = str(job.get("status", "idle"))
     flags = proposal.get("flags", []) if proposal else []
     blocking_flags = [f for f in flags if str(f.get("Flag Level", "")).upper() == "BLOCKING"]
@@ -237,22 +238,22 @@ def workflow_progress(settings: dict, workspace_root: Path, approved_run: str, p
             "id": "Files",
             "label": "Files",
             "status": "in_progress" if job_status == "running" else ("completed" if has_proposal else ("ready" if has_sources else "disabled")),
-            "accessible": has_sources or has_proposal or has_approved,
-            "reason": "" if (has_sources or has_proposal or has_approved) else "Select at least one available source folder first.",
+            "accessible": has_sources or has_proposal or usable_approved,
+            "reason": "" if (has_sources or has_proposal or usable_approved) else "Select at least one available source folder first.",
         },
         {
             "id": "Classification",
             "label": "Classification",
-            "status": "ready" if (has_proposal or has_approved) else "disabled",
-            "accessible": has_proposal or has_approved,
-            "reason": "" if (has_proposal or has_approved) else "Discover and stage files before configuring classifications.",
+            "status": "ready" if (has_proposal or usable_approved) else "disabled",
+            "accessible": has_proposal or usable_approved,
+            "reason": "" if (has_proposal or usable_approved) else "Discover and stage files before configuring classifications.",
         },
         {
             "id": "Review",
             "label": "Review",
-            "status": "attention" if (has_proposal and blocking_flags) else ("ready" if has_proposal else ("completed" if has_approved else "disabled")),
-            "accessible": has_proposal or has_approved,
-            "reason": "" if (has_proposal or has_approved) else "Run file extraction to generate a staged proposal for review.",
+            "status": "attention" if (has_proposal and blocking_flags) else ("ready" if has_proposal else ("completed" if usable_approved else "disabled")),
+            "accessible": has_proposal or usable_approved,
+            "reason": "" if (has_proposal or usable_approved) else "Run file extraction to generate a staged proposal for review.",
         },
         {
             "id": "Results",

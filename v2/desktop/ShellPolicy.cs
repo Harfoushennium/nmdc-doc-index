@@ -103,7 +103,7 @@ namespace NMDC.Desktop
         {
             return path == "/api/select" || path == "/api/source-roots" || path == "/api/report-directory" ||
                 path == "/api/migration-preview" || path == "/api/migration-source" ||
-                path == "/api/restore-copy";
+                path == "/api/restore-copy" || path == "/api/pick-workbook";
         }
 
         internal static bool IsValidRequestId(string id)
