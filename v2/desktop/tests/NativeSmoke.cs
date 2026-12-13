@@ -23,14 +23,15 @@ namespace NMDC.Desktop
                 checking = true;
                 try
                 {
-                    if (++attempts > 100) throw new TimeoutException("Native WebView2 did not reach Dashboard");
+                    if (++attempts > 100) throw new TimeoutException("Native WebView2 did not reach Documents");
                     WebView2 view = null;
                     foreach (Control c in form.Controls) if (c is WebView2) view = (WebView2)c;
                     if (view == null || view.CoreWebView2 == null) return;
                     if (!(bool)typeof(MainForm).GetField("ready", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(form)) return;
                     if (await view.CoreWebView2.ExecuteScriptAsync("document.readyState") != "\"complete\"") return;
                     string title = await view.CoreWebView2.ExecuteScriptAsync("document.querySelector('#title')?.textContent");
-                    if (title != "\"Dashboard\"") return;
+                    if (title != "\"Documents\"") return;
+                    if (await view.CoreWebView2.ExecuteScriptAsync("!!document.querySelector('.welcome button.primary')") != "true") return;
                     string bridge = await view.CoreWebView2.ExecuteScriptAsync("typeof window.nmdcDesktopSelection");
                     if (bridge != "\"function\"") throw new Exception("Native dialog bridge missing");
                     string downloadBridge = await view.CoreWebView2.ExecuteScriptAsync("typeof window.nmdcDesktopSaveDownload");
@@ -76,7 +77,7 @@ namespace NMDC.Desktop
                         using (request.GetResponse()) { }
                         if (!engineProc.WaitForExit(10000)) throw new TimeoutException("Owned engine did not exit cleanly");
                     });
-                    File.WriteAllText(args[1], "PASS: real WebView2 Dashboard, dialog/Save As/flush bridges, flush roundtrip, late-close download cancellation, authenticated owned-engine exit clean. Programmatic smoke; not physical owner UAT.");
+                    File.WriteAllText(args[1], "PASS: real WebView2 Documents, dialog/Save As/flush bridges, flush roundtrip, late-close download cancellation, authenticated owned-engine exit clean. Programmatic smoke; not physical owner UAT.");
                     typeof(MainForm).GetField("allowClose", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(form, true);
                     form.Close();
                 }

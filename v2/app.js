@@ -228,7 +228,7 @@ async function status() {
   currentStatus = await api("/api/status");
   $("status").textContent = currentStatus.job.status==="running" ? "Scanning · "+(currentStatus.job.phase||"Starting") :
     currentStatus.settings.workflow_mode==="new"&&currentStatus.approved_run ? "New index in progress · previous index preserved" :
-    currentStatus.approved_run ? "Approved index · "+currentStatus.events.toLocaleString()+" transactions" : "Local workspace · Original files stay unchanged";
+    currentStatus.approved_run ? "Approved index · "+currentStatus.events.toLocaleString()+(currentStatus.events===1?" transaction":" transactions") : "Local workspace · Original files stay unchanged";
   const identity=currentStatus.package||{};
   const build=$("build-identity");if(build){build.textContent=identity.revision?"Build "+identity.revision.slice(0,12):identity.kind||"Unidentified build";build.title=(identity.contract||"Unspecified UX contract")+(identity.revision?" · "+identity.revision:"");}
   const dark=currentStatus.settings.theme==="dark";
@@ -2629,7 +2629,7 @@ async function renderDocuments(s,seq){
         }
         facets.append(reset);
       }
-      count.textContent=(data.count===data.total?"":data.count.toLocaleString()+" of ")+data.total.toLocaleString()+" documents";
+      count.textContent=(data.count===data.total?"":data.count.toLocaleString()+" of ")+data.total.toLocaleString()+(data.total===1?" document":" documents");
       host.replaceChildren();pager.replaceChildren();detail.replaceChildren();ticket++;
       if(!data.rows.length){
         host.append(el("h3","No matching documents"),button("Clear search and filters",()=>reset.click()));
