@@ -1,5 +1,11 @@
 # NMDC Document Index
 
+**13 December · Document-first redesign** · [Review the requirements, bugs and remaining risks](DOCUMENT-FIRST.md)
+
+![Search and inspect approved revisions](candidate/Documents.png)
+
+### Earlier desktop checkpoint
+
 **Desktop implementation candidate · 13 December 2026**
 [Windows builds and checks](https://github.com/Harfoushennium/nmdc-doc-index/actions/workflows/nmdc-v2-standalone-candidate.yml) · [Previous checkpoint](https://github.com/Harfoushennium/nmdc-doc-index/commit/259c7648d6a1663a676c341ab17c2c0c73b59ff3) · [Workflow requirements](../../architecture/RC-NMDC-UX-001-v1.0.md)
 

@@ -64,7 +64,9 @@ class UxBrowserE2ETests(unittest.TestCase):
                     page.goto(url)
 
                     # 1. Dashboard + source root grid + workflow mode + collapsible sidebar + Help/Report Issue modal
-                    expect(page.locator("#title")).to_have_text("Dashboard")
+                    expect(page.locator("#title")).to_have_text("Documents")
+                    page.get_by_role("button",name="Manage source folders").click()
+                    expect(page.locator("#title")).to_have_text("Source folders")
                     expect(page.get_by_text("AVAILABLE", exact=True)).to_be_visible()
                     # No approved index exists until this proposal is accepted.
                     # Update mode must be inaccessible rather than silently fail.
@@ -95,8 +97,8 @@ class UxBrowserE2ETests(unittest.TestCase):
                     self.assertTrue(list(Path(reports).glob("SUPPORT_REPORTS/0001/SUPPORT_REPORT.md")))
 
                     # 2. Files screen (populated discovery grid + coverage)
-                    page.locator("nav").get_by_role("button", name="Files", exact=True).click()
-                    expect(page.locator("#title")).to_have_text("Files")
+                    page.locator("nav").get_by_role("button", name="Update index", exact=True).click()
+                    expect(page.locator("#title")).to_have_text("Update index")
                     expect(page.get_by_text("register.xlsx", exact=False).first).to_be_visible()
 
                     # 3. Review: draft -> reload -> save -> flag report -> approve
@@ -111,6 +113,7 @@ class UxBrowserE2ETests(unittest.TestCase):
                     page.get_by_role("button", name="Save file choices", exact=True).click()
                     expect(page.get_by_role("button", name="Approve saved choices", exact=True)).to_be_enabled()
 
+                    page.get_by_role("button",name="Extraction Issues & Flags").click()
                     page.locator("label").filter(has_text="SOURCE_NEW").locator("input[type=checkbox]").first.check()
                     page.get_by_role("button", name="Generate parser/mapping fix report", exact=True).click()
                     expect(page.locator("#notice")).to_contain_text("Report created:")
@@ -119,7 +122,7 @@ class UxBrowserE2ETests(unittest.TestCase):
                     expect(page.get_by_role("button", name="Approve saved choices", exact=True)).to_be_enabled()
                     page.get_by_role("button", name="Approve saved choices", exact=True).click()
                     expect(page.get_by_text("No pending proposal", exact=True)).to_be_visible()
-                    page.locator("nav").get_by_role("button",name="Dashboard",exact=True).click()
+                    page.locator("nav").get_by_role("button",name="Source folders",exact=True).click()
                     update=page.get_by_role("button",name="Update Existing Index (incremental from approved snapshot)",exact=True)
                     expect(update).to_be_enabled()
                     page.get_by_role("button",name="New Search (fresh source selection)",exact=True).click()
@@ -169,7 +172,7 @@ class UxBrowserE2ETests(unittest.TestCase):
                     expect(page.locator("#notice")).to_contain_text("Derived fields saved")
 
                     # 5. Results: Browse Consolidated Index + Multi-Sheet XLSX download (with Studio + Custom fields!)
-                    page.locator("nav").get_by_role("button", name="Results", exact=True).click()
+                    page.locator("nav").get_by_role("button", name="Export", exact=True).click()
                     page.get_by_role("button", name="Browse Consolidated Index", exact=True).click()
                     page.locator("#content select").first.select_option("documents")
                     expect(page.get_by_role("cell", name="Browser result", exact=True)).to_be_visible()
@@ -187,7 +190,7 @@ class UxBrowserE2ETests(unittest.TestCase):
 
                     # 6. History (populated grid) & 7. Settings (6 grouped tabs + dark theme)
                     page.locator("nav").get_by_role("button", name="History", exact=True).click()
-                    expect(page.locator("#title")).to_have_text("History")
+                    expect(page.locator("#title")).to_have_text("Activity history")
                     op=page.get_by_label("History operation filter")
                     op.select_option("APPROVED")
                     expect(page.get_by_role("cell",name="APPROVED",exact=True).first).to_be_visible()

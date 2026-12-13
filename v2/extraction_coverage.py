@@ -3,31 +3,28 @@ Strictly read-only on source DATA workbooks."""
 from __future__ import annotations
 
 import datetime
-import re
 import zipfile
 from collections import Counter, defaultdict
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
+from nmdc_profiler.core import infer_path_projects
+from nmdc_profiler.ooxml import parse_core_properties
+from nmdc_profiler.selection import register_version_key
+
 OLE2_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 EXCEL_EXTS = {".xlsx", ".xlsm", ".xlsb", ".xls"}
 NS_MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 NS_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-NS_CORE = {
-    "dcterms": "http://purl.org/dc/terms/",
-    "cp": "http://schemas.openxmlformats.org/package/2006/metadata/core-properties",
-}
 
 
 def _extract_core_modified(path: Path) -> tuple[str, str]:
     """Prefer trustworthy OOXML core.xml modified date; fall back to filesystem mtime with explicit source label."""
     try:
         with zipfile.ZipFile(path, "r") as zf:
-            if "docProps/core.xml" in zf.namelist():
-                root = ET.fromstring(zf.read("docProps/core.xml"))
-                node = root.find("dcterms:modified", NS_CORE)
-                if node is not None and node.text and node.text.strip():
-                    return node.text.strip(), "WORKBOOK_METADATA"
+            core = parse_core_properties(zf)
+            if core["timestamp_reliable"] and core["modified"]:
+                return str(core["modified"]), "WORKBOOK_METADATA"
     except Exception:
         pass
     try:
@@ -40,6 +37,8 @@ def _extract_core_modified(path: Path) -> tuple[str, str]:
 
 def _inspect_readability(path: Path) -> tuple[str, str]:
     """Read-only check for encrypted, corrupt, or unreadable workbooks."""
+    if path.suffix.lower() in {".xls", ".xlsb"}:
+        return "UNSUPPORTED_FORMAT", "Binary Excel files cannot be scanned. Save a separate XLSX or XLSM copy."
     try:
         with path.open("rb") as fh:
             head = fh.read(8)
@@ -70,18 +69,8 @@ def _infer_project_and_group(rel_posix: str) -> tuple[str, str]:
         if "TECH" in up:
             group = "TECH"
             break
-    m = re.search(r"\b(\d{4})\b", rel_posix)
-    project = m.group(1) if m else "UNKNOWN"
-    return project, group
-
-
-def _logical_register_key(rel_posix: str) -> str:
-    """Group probable versioned copies of the same logical register (e.g. Rev 1 / Rev 2 / dated suffix)
-    without conflating distinct registers inside the same project."""
-    p = Path(rel_posix)
-    stem = re.sub(r"(?i)[\s_-]*(rev|r|v|ver|copy|final|draft)[\s._-]*\d+[a-z]*$", "", p.stem)
-    stem = re.sub(r"[\s_-]*\d{4}[-_]\d{2}[-_]\d{2}$", "", stem)
-    return f"{p.parent.as_posix().casefold()}/{stem.strip().casefold()}"
+    projects = infer_path_projects(Path(rel_posix).name)
+    return "+".join(projects) or "UNKNOWN", group
 
 
 def discover_sources(
@@ -169,20 +158,30 @@ def discover_sources(
                 "included": included,
                 "approved_rows": approved_counts.get(rel, 0),
                 "explicit_remove": False,
-                "_logical_key": root_entry["id"] + "::" + _logical_register_key(rel),
+                "_logical_key": root_entry["id"] + "::" + register_version_key(rel),
             })
 
     # Apply newest-only deduplication within confirmed logical register groups (never conflating distinct registers).
     by_logical: dict[str, list[dict]] = defaultdict(list)
     for item in items:
-        if item["status"] == "READY" and "_logical_key" in item:
+        # Match the runtime order. Owner exclusion of a newer version must
+        # never make its older predecessor eligible for extraction.
+        if item["status"] in {"READY", "OWNER_EXCLUDED"} and "_logical_key" in item:
             by_logical[item["_logical_key"]].append(item)
     for group_items in by_logical.values():
         if len(group_items) <= 1:
             continue
+        if any(row["modified_source"] != "WORKBOOK_METADATA" for row in group_items):
+            for row in group_items:
+                if row["status"] == "READY":
+                    row.update(status="REVIEW_REQUIRED", included=False,
+                               reason="Version group has incomplete trustworthy modified timestamps.")
+            continue
         group_items.sort(key=lambda x: (x["modified"] or "", x["relative_path"]), reverse=True)
         newest = group_items[0]
         for older in group_items[1:]:
+            if older["status"] == "OWNER_EXCLUDED":
+                continue
             older["status"] = "EXCLUDED_SUPERSEDED"
             older["included"] = False
             older["reason"] = f"Superseded by newer logical register version: {newest['relative_path']} ({newest['modified'] or 'unknown date'})."
@@ -193,7 +192,7 @@ def discover_sources(
     return {
         "discovered": len(items),
         "ready": sum(1 for i in items if i["status"] == "READY"),
-        "unreadable": sum(1 for i in items if i["status"] in ("ENCRYPTED_OR_PROTECTED", "UNREADABLE", "SOURCE_UNAVAILABLE")),
+        "unreadable": sum(1 for i in items if i["status"] in ("ENCRYPTED_OR_PROTECTED", "UNREADABLE", "SOURCE_UNAVAILABLE", "UNSUPPORTED_FORMAT")),
         "excluded": sum(1 for i in items if i["status"].startswith("EXCLUDED_") or i["status"] == "OWNER_EXCLUDED"),
         "files": items,
     }

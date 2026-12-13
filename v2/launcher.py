@@ -249,6 +249,7 @@ class App:
             if not dest.exists(): shutil.copy2(p,dest)
         self.settings_path=self.root/"settings.json"
         self.settings=read_json(self.settings_path, {})
+        if (self.root/"scope-switch.json").exists(): self.swap_source_scope(None)
         self.guard=threading.RLock(); self.job_path=self.root/"job.json"; self.job=read_json(self.job_path,{"status":"idle"}); self.cache={}; self.pending_exports={}; self.token=secrets.token_urlsafe(32); self.cancel=threading.Event()
         if self.job.get("status")=="running":
             self.settings["requires_rescan"]=True;self.save_settings()
@@ -448,6 +449,34 @@ class App:
                 groups=[{"value":labels[k],"count":v} for k,v in sorted(counts.items(),key=lambda kv:(-kv[1],kv[0]))[:100]]
             if sort:matched.sort(key=lambda r:str(r.get(sort,"")).casefold(),reverse=desc)
             return {"count":len(matched),"fields":model.fields,"rows":matched[page*100:(page+1)*100],"groups":groups}
+    def register_page(self, params):
+        """Search exactly the approved INDEX rows used for standard Excel delivery."""
+        run=self.approved()["run_id"]
+        if not run or self.settings.get("workflow_mode")=="new":
+            raise ValueError("Choose the existing index or approve a new index first.")
+        models=self.cache["models"]
+        if "register" not in models:
+            data=self.multisheet_datasets()
+            rows=data["index_rows"]
+            self.cache["facets"]={key:sorted({str(row[key]) for row in rows if row.get(key)})
+                for key in ("Project No.","Source Family","Discipline")}
+            models["register"]=ReadModel(rows,data["index_fields"])
+        model=models["register"]
+        query=params.get("q","").strip()
+        filters=json.loads(params.get("filters","{}"))
+        offset=max(0,int(params.get("page","0")))
+        sort=params.get("sort","Document No.")
+        descending=params.get("desc")=="1"
+        if sort not in model.fields:
+            raise ValueError("Choose an available register column.")
+        try:
+            result=model.page(query,"",sort,descending,filters,offset)
+        except NotImplementedError:
+            matched=apply_filters(filter_rows(model.rows,query,"",sort,descending),filters,model.fields)
+            result={"rows":matched[offset*100:offset*100+100],"count":len(matched)}
+        return {"run":run,"rows":result["rows"],"count":result["count"],
+                "total":len(model.rows),"facets":self.cache["facets"]}
+
     def document_history(self, run, document="", revision="", selected="", page=0):
         """Use the same canonical events and chronology as the three-sheet export."""
         if not run or self.approved()["run_id"] != run:
@@ -499,6 +528,31 @@ class App:
         roots=source_roots.update_source_roots(self.settings,self.root,action,body.get("ids"),body.get("enabled"))
         self.save_settings()
         return {"roots":roots,"settings":self.settings}
+    def swap_source_scope(self,mode):
+        # Journal both sides of the folder/config change. A crash between the two
+        # atomic replacements must not leave a previous workspace's exclusions.
+        exclusions=self.config/"source_exclusions.csv"
+        journal=self.root/"scope-switch.json"
+        if mode:
+            before=exclusions.read_text(encoding="utf-8") if exclusions.exists() else ""
+            if mode=="new":
+                self.settings["previous_exclusions"]=before
+                target="Relative_Path,Enabled,Reason,Owner_Note\n"
+            else:
+                target=self.settings.pop("previous_exclusions",before)
+            _write_json_atomic(journal,{"settings":self.settings,"exclusions":target})
+        record=read_json(journal,None)
+        if record is None:return
+        tmp=self.config/("scope-"+secrets.token_hex(8)+".tmp")
+        try:
+            with tmp.open("x",encoding="utf-8",newline="") as handle:
+                handle.write(record["exclusions"])
+            os.replace(tmp,exclusions)
+            self.settings=record["settings"]
+            self.save_settings()
+            journal.unlink()
+        finally:tmp.unlink(missing_ok=True)
+
     def set_workflow_mode(self,body):
         self.idle();self.require_clean_review()
         mode=str(body.get("mode","")).strip().lower()
@@ -522,7 +576,9 @@ class App:
                     self.settings.update(old)
             self.settings["requires_rescan"]=True
         self.settings["workflow_mode"]=mode
-        self.save_settings()
+        if mode!=previous and approved["run_id"]:
+            self.swap_source_scope(mode)
+        else:self.save_settings()
         return {"workflow_mode":mode,"settings":self.settings}
     def discover_files(self):
         self.idle()
@@ -624,7 +680,9 @@ class App:
             decision=read_json(root/run/"decision.json",{}).get("decision","")
             if decision not in ("APPROVED","REJECTED"):
                 prop={"run":run}
-        return source_roots.workflow_progress(self.settings,self.root,self.approved()["run_id"],prop,self.job)
+        wf=source_roots.workflow_progress(self.settings,self.root,self.approved()["run_id"],prop,self.job)
+        wf["pending"]=bool(prop["run"])
+        return wf
 
     def dashboard(self):
         self.idle()
@@ -697,6 +755,12 @@ class App:
         run=s.get("run_id",""); status=s.get("decision",{}).get("decision","")
         if not run or status in ("APPROVED","REJECTED"): return {"run":"","files":[],"flags":[]}
         files=affected_files(self.state,run)
+        # An excluded workbook still exists on disk. Its old contribution must
+        # never be discarded as an ordinary CHANGED file.
+        staged_sources={row.get("Source File") for row in s["records"]}
+        for item in files:
+            if item["Removed"] and item["Source File"] not in staged_sources:
+                item["Change Type"]="REMOVED"
         saved=read_json(s["stage_dir"]/"file_review.json",{})
         valid=False
         if saved:
@@ -926,6 +990,10 @@ class App:
         # Conservative candidate: no override and no unresolved non-routine flag approval.
         routine={"SOURCE_NEW","SOURCE_CHANGED","PARSER_VERSION_CHANGED","CONFIG_CHANGED","CACHE_MISSING","SOURCE_REMOVED"}
         choices=validated_review(self.state,p["run"],required=True).get("choices",{})
+        for item in p["files"]:
+            choice=choices[item["Source File"]]
+            if item["Change Type"]=="REMOVED" and choice["accept"] and not choice["note"].strip():
+                raise ValueError("A document removal requires explicit confirmation and a reason.")
         for f in p["flags"]:
             if f["Flag Code"] not in routine or f.get("User Decision") in ("HOLD FOR REVIEW","NEEDS SOURCE CORRECTION","NEEDS PARSER/MAPPING FIX"):
                 source=f.get("Source File","")
@@ -946,8 +1014,11 @@ class App:
             raise ValueError("Derived field configuration changed; restage before approval.")
         if not fresh and (pinned!=self.approved_studio_config() or (derived is not None and derived!=self.approved_custom_fields())) and any(not c["accept"] for c in review.get("choices",{}).values()):
             raise ValueError("Classification configuration changed with deferred contributions; resolve or retain the previous configuration before approval.")
-        if pinned.get("fields"):
+        if pinned.get("fields") or fresh:
             _,_,merged=merge_deferred_files(self.state,stage_dir,review)
+            if fresh and not merged:
+                raise ValueError("The new index contains no accepted records. Check the file selection before replacing the approved index.")
+        if pinned.get("fields"):
             docs=build_document_rows(merged)
             _,summaries=classification_studio.enrich_documents(docs,pinned)
             blockers=sum(x["blocking_count"] for x in summaries)
@@ -958,6 +1029,7 @@ class App:
         if self.settings.get("workflow_mode")=="new":
             self.settings["workflow_mode"]="update"
             self.settings.pop("new_search_previous_sources",None)
+            self.settings.pop("previous_exclusions",None)
             self.save_settings()
         self.invalidate()
         try:self.prepare_views()
@@ -1580,6 +1652,7 @@ def server_for(app):
                     if path=="/api/config-history":return self.send(200,app.configuration_history())
                     if path=="/api/custom-fields":return self.send(200,app.custom_fields())
                     if path=="/api/project-mappings":return self.send(200,app.project_mappings())
+                    if path=="/api/register":return self.send(200,app.register_page(q))
                     if path=="/api/document-history":
                         return self.send(200,app.document_history(q.get("run",""),q.get("document",""),
                                          q.get("revision",""),q.get("selected",""),int(q.get("page","0"))))

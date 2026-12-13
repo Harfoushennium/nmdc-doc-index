@@ -9,7 +9,7 @@ if (location.hash) {
   history.replaceState(null, "", location.pathname);
 }
 
-let page = "Dashboard";
+let page = "Documents";
 let scope = "events";
 let query = "";
 let column = "";
@@ -212,6 +212,8 @@ function renderStepper(workflow = currentStatus.workflow) {
     const nav = document.querySelector('nav [data-page="'+st.id+'"]');
     nav.disabled = st.accessible === false || st.status === "faded";
     nav.title = st.status === "faded" ? "Switch to Update to use the previous index." : st.reason || st.id;
+    if(st.id==="Files"&&!nav.disabled&&workflow?.pending)nav.title="Review pending changes before scanning again.";
+    if(st.id==="Review")nav.classList.toggle("attention",st.status==="attention"||!!workflow?.pending);
     const cls = "step " + (st.id === page ? "current" : st.status || st.state || "pending");
     const b = button(st.label, () => navigate(st.id), cls);
     b.disabled = nav.disabled;
@@ -224,7 +226,9 @@ function renderStepper(workflow = currentStatus.workflow) {
 
 async function status() {
   currentStatus = await api("/api/status");
-  $("status").textContent = "Job: " + currentStatus.job.status + " · Approved events: " + currentStatus.events.toLocaleString();
+  $("status").textContent = currentStatus.job.status==="running" ? "Scanning · "+(currentStatus.job.phase||"Starting") :
+    currentStatus.settings.workflow_mode==="new"&&currentStatus.approved_run ? "New index in progress · previous index preserved" :
+    currentStatus.approved_run ? "Approved index · "+currentStatus.events.toLocaleString()+" transactions" : "Local workspace · Original files stay unchanged";
   const identity=currentStatus.package||{};
   const build=$("build-identity");if(build){build.textContent=identity.revision?"Build "+identity.revision.slice(0,12):identity.kind||"Unidentified build";build.title=(identity.contract||"Unspecified UX contract")+(identity.revision?" · "+identity.revision:"");}
   const dark=currentStatus.settings.theme==="dark";
@@ -252,7 +256,7 @@ async function navigate(p) {
     group = "";
   }
   sequence++;
-  $("title").textContent = p;
+  $("title").textContent = ({Dashboard:"Source folders",Files:"Update index",Results:"Export",Review:"Review changes",History:"Activity history"})[p]||p;
   window.scrollTo(0,0);
   content.dataset.page = p;
   document.querySelectorAll("nav button").forEach(b => {
@@ -546,6 +550,11 @@ async function renderFiles(s, seq) {
     next
   );
 
+  if(s.workflow.pending){
+    const resume=el("div",undefined,"proposal");
+    resume.append(el("strong","Changes waiting for review"),button("Resume review",()=>navigate("Review"),"primary"));
+    c.prepend(resume);
+  }
   const j = s.job.status === "running" ? card("Processing job") : c;
   j.append(el("p", "Status: " + s.job.status + (s.job.phase ? " · " + s.job.phase : "")));
   if (s.job.message) j.append(el("p", s.job.message, "muted"));
@@ -1338,11 +1347,11 @@ async function renderReview(s, seq) {
     const done=card("No pending proposal");
     const ready=s.approved_run && s.settings.workflow_mode!=="new" && !s.settings.requires_rescan;
     done.append(el("p",ready?"The approved index is ready. Open Results to generate Excel.":"Scan source workbooks to prepare a proposal."),
-      ready?button("Open Results",()=>navigate("Results"),"primary"):button("Open Files",()=>navigate("Files"),"primary"));
+      ready?button("View documents",()=>navigate("Documents"),"primary"):button("Open files",()=>navigate("Files"),"primary"));
     return;
   }
 
-  const imp=card("Proposal impact summary — "+r.run);
+  const imp=card("What will change");imp.title=r.run;
   const summary=el("p"), state=el("p"), breakdown=el("details"), totals=el("div");
   state.setAttribute("role","status");
   breakdown.append(el("summary","Affected events by main group"),totals);
@@ -1389,6 +1398,7 @@ async function renderReview(s, seq) {
   function switchTab(id) {
     reviewTab=id;
     c.hidden=id!=="decisions";
+    for(const panel of content.querySelectorAll(".issue-panel"))panel.hidden=id!=="issues";
     [...tabs.children].forEach((tab,i)=>{
       const active=(i===0)===(id==="decisions");
       tab.classList.toggle("active",active);
@@ -1552,7 +1562,11 @@ async function renderReview(s, seq) {
   }
 
   // Review flags & Extraction Issues subview (always accessible in Review)
-  const flags = card("Review flags — " + r.flags.length);
+  const flags = card("Issues to check");
+  const decisions=el("details",undefined,"extra-actions");
+  decisions.append(el("summary","More actions"),...Array.from(bar.children).slice(3));
+  bar.append(decisions);
+  imp.append(bar);
   if(r.impact.parser_reports.length)flags.append(el("p","Parser reports created for this proposal: "+r.impact.parser_reports.join(", ")+". Recheck the extraction after a fix.","muted"));
   const chosen = new Set();
   const issueBar=toolbar(flags), issueSearch=el("input"), issueCount=el("span",undefined,"muted");
@@ -1677,7 +1691,10 @@ async function renderReview(s, seq) {
   );
 
   // Manual extraction issue entry (R18)
-  const manualCard = card("Report a manual extraction issue");
+  const manualCard = el("details",undefined,"card");manualCard.append(el("summary","Report missing data"));content.append(manualCard);
+  for(const panel of [flags,manualCard]){
+    panel.classList.add("issue-panel");panel.hidden=reviewTab!=="issues";
+  }
   const mSrc = el("input"); mSrc.placeholder = "Source workbook filename";
   const mSheet = el("input"); mSheet.placeholder = "Worksheet name";
   const mLoc = el("input"); mLoc.placeholder = "Row / cell location";
@@ -1817,13 +1834,17 @@ async function renderResults(s, seq) {
     }));
     const steps=el("div",undefined,"toolbar");
     steps.append(preview,download);
-    msCard.append(profileBar,expLabel,columnsBox,steps,planBox);
+    const custom=el("details");
+    custom.append(el("summary","Choose columns and saved layouts"),profileBar,expLabel,columnsBox);
+    msCard.append(custom,steps,planBox);
     if(s.settings.last_multisheet_profile)expCheck.checked=!!s.settings.multisheet_profiles?.[s.settings.last_multisheet_profile]?.explorer;
     await loadSchema(s.settings.last_multisheet_profile||"");
 
     if(seq!==sequence)return;
     // Classic single-table XLSX / CSV / JSON export (preserved for backward compatibility)
-    const c = card("Approved export configuration (Single-table XLSX / CSV / JSON)");
+    const single=el("details",undefined,"card");
+    single.append(el("summary","Export a filtered table instead"));content.append(single);
+    const c=el("div");single.append(c);
     if(Object.keys(filters).length)c.append(el("p","Active column filters: "+Object.entries(filters).map(([k,v])=>k+" = "+v.join(", ")).join(" · ")+". Change these in Browse Consolidated Index.","muted"));
     const bar = toolbar(c);
     bar.append(select([["events", "Events"], ["documents", "Documents"], ["revisions", "Revisions"]], scope, v => {
@@ -2214,6 +2235,7 @@ async function render() {
   if (seq !== sequence) return;
   content.replaceChildren();
 
+  if (page === "Documents") return renderDocuments(s,seq);
   if (page === "Dashboard") return renderDashboard(s, seq);
   if (page === "Files") return renderFiles(s, seq);
   if (page === "Classification") return renderClassification(s, seq);
@@ -2222,6 +2244,55 @@ async function render() {
   if (page === "History") return renderHistory(s, seq);
   if (page === "Settings") return renderSettings(s, seq);
 }
+
+    function showHistory(row,run){
+      const dialog=el("dialog");
+      dialog.id="document-history";
+      dialog.setAttribute("aria-label","Document history");
+      const header=toolbar(dialog);
+      header.append(button("Close",()=>dialog.close()),el("h3","Project "+row["Project No."]+" · "+row["Document No."]));
+      const body=el("div");
+      dialog.append(el("p",row["Document Title"]),body);
+      dialog.onclose=()=>dialog.remove();
+      content.append(dialog);
+      dialog.showModal();
+      let ticket=0;
+      async function display(selected="",page=0){
+        const current=++ticket;
+        body.replaceChildren(el("p","Loading approved history…","muted"));
+        try{
+          const args=new URLSearchParams({run,document:row["Global Document Key"]||row.Global_Document_Key||"",
+            revision:row["Revision Key"]||"", selected, page});
+          const data=await api("/api/document-history?"+args);
+          if(!dialog.open || current!==ticket)return;
+          const doc=data.document;
+          body.replaceChildren(el("h3",data.revisions.length+" revisions · "+doc["Event Count"]+" transactions · Latest revision "+(doc["Latest Revision"]||"unrecorded")));
+          for(const warning of data.warnings)body.append(el("p",warning.reason,"badge warn"));
+          const revs=el("div");
+          body.append(revs);
+          table(revs,data.revisions.map(x=>({...x,"Document Link":x["Document Link"]||"Unavailable"})),
+            ["Revision","Latest Event Date","Latest Event Status","Revision Event Count","Document Link","Source File","Source Sheet","Source Cell"]);
+          for(const [i,tr] of Array.from(revs.querySelectorAll("tbody tr")).entries()){
+            const rev=data.revisions[i];
+            const choose=button(rev.Revision || "Unlabelled",()=>display(rev.Revision_Key));
+            choose.setAttribute("aria-pressed",String(rev.Revision_Key===selected));
+            if(rev.Revision_Key===selected)tr.classList.add("is-selected");
+            tr.cells[0].replaceChildren(choose);
+          }
+          const controls=toolbar(body);
+          const back=button("Previous transactions",()=>display(selected,page-1));
+          const more=button("Next transactions",()=>display(selected,page+1));
+          back.disabled=page===0;
+          more.disabled=(page+1)*100>=data.count;
+          const all=button("All revisions",()=>display());
+          all.disabled=!selected;
+          controls.append(all,el("strong","Transactions "+(page*100+1)+"–"+(page*100+data.events.length)+" of "+data.count));
+          if(data.count>100)controls.append(back,more);
+          table(body,data.events,["Revision","Event Date","Event Type","Event Reference","Event Status","Source File","Source Sheet","Source Cell","Source Row"]);
+        }catch(error){body.replaceChildren(el("p",error.message));}
+      }
+      display();
+    }
 
 async function loadRows(c, seq, control, isExportMode) {
   const request = ++rowRequest;
@@ -2297,7 +2368,7 @@ async function loadRows(c, seq, control, isExportMode) {
       for(const [i,tr] of Array.from(grid.tBodies[0].rows).entries()){
         const cell=el("td");
         const row=r.rows[i];
-        const open=button("History",()=>showHistory(row));
+        const open=button("History",()=>showHistory(row,r.run));
         open.title="Revisions and transactions for "+(row["Document No."]||"this document");
         cell.append(open);
         tr.prepend(cell);
@@ -2319,54 +2390,6 @@ async function loadRows(c, seq, control, isExportMode) {
       };
       label.prepend(check);
       choices.append(label);
-    }
-    function showHistory(row){
-      const dialog=el("dialog");
-      dialog.id="document-history";
-      dialog.setAttribute("aria-label","Document history");
-      const header=toolbar(dialog);
-      header.append(button("Close",()=>dialog.close()),el("h3","Project "+row["Project No."]+" · "+row["Document No."]));
-      const body=el("div");
-      dialog.append(el("p",row["Document Title"]),body);
-      dialog.onclose=()=>dialog.remove();
-      content.append(dialog);
-      dialog.showModal();
-      let ticket=0;
-      async function display(selected="",page=0){
-        const current=++ticket;
-        body.replaceChildren(el("p","Loading approved history…","muted"));
-        try{
-          const args=new URLSearchParams({run:r.run,document:row["Global Document Key"]||row.Global_Document_Key||"",
-            revision:row["Revision Key"]||"", selected, page});
-          const data=await api("/api/document-history?"+args);
-          if(!dialog.open || current!==ticket)return;
-          const doc=data.document;
-          body.replaceChildren(el("h3",data.revisions.length+" revisions · "+doc["Event Count"]+" transactions · Latest revision "+(doc["Latest Revision"]||"unrecorded")));
-          for(const warning of data.warnings)body.append(el("p",warning.reason,"badge warn"));
-          const revs=el("div");
-          body.append(revs);
-          table(revs,data.revisions.map(x=>({...x,"Document Link":x["Document Link"]||"Unavailable"})),
-            ["Revision","Latest Event Date","Latest Event Status","Revision Event Count","Document Link","Source File","Source Sheet","Source Cell"]);
-          for(const [i,tr] of Array.from(revs.querySelectorAll("tbody tr")).entries()){
-            const rev=data.revisions[i];
-            const choose=button(rev.Revision || "Unlabelled",()=>display(rev.Revision_Key));
-            choose.setAttribute("aria-pressed",String(rev.Revision_Key===selected));
-            if(rev.Revision_Key===selected)tr.classList.add("is-selected");
-            tr.cells[0].replaceChildren(choose);
-          }
-          const controls=toolbar(body);
-          const back=button("Previous transactions",()=>display(selected,page-1));
-          const more=button("Next transactions",()=>display(selected,page+1));
-          back.disabled=page===0;
-          more.disabled=(page+1)*100>=data.count;
-          const all=button("All revisions",()=>display());
-          all.disabled=!selected;
-          controls.append(all,el("strong","Transactions "+(page*100+1)+"–"+(page*100+data.events.length)+" of "+data.count));
-          if(data.count>100)controls.append(back,more);
-          table(body,data.events,["Revision","Event Date","Event Type","Event Reference","Event Status","Source File","Source Sheet","Source Cell","Source Row"]);
-        }catch(error){body.replaceChildren(el("p",error.message));}
-      }
-      display();
     }
     drawIndex();
     return;
@@ -2469,7 +2492,7 @@ const poll = setInterval(async () => {
   try {
     const before = currentStatus.job?.status;
     await status();
-    if (["Dashboard","Files"].includes(page) && before === "running") await render();
+    if (["Documents","Dashboard","Files"].includes(page) && before === "running") await render();
   } catch (e) { notice(e.message); }
 }, 3000);
 
@@ -2514,8 +2537,8 @@ $("quick-jump").onclick=()=>{
   input.oninput=()=>{
     list.replaceChildren();
     for(const nav of document.querySelectorAll("nav button[data-page]")){
-      if(!nav.dataset.page.toLowerCase().includes(input.value.trim().toLowerCase()))continue;
-      const pick=button(nav.dataset.page,()=>{dialog.close();nav.click();});
+      if(!(nav.dataset.page+" "+nav.textContent).toLowerCase().includes(input.value.trim().toLowerCase()))continue;
+      const pick=button(nav.getAttribute("aria-label"),()=>{dialog.close();nav.click();});
       pick.disabled=nav.disabled;pick.title=nav.title;list.append(pick);
     }
   };
@@ -2528,4 +2551,172 @@ document.addEventListener("keydown",e=>{
     e.preventDefault();$("quick-jump").click();
   }
 });
-navigate("Dashboard").catch(e => notice(e.message));
+navigate("Documents").catch(e => notice(e.message));
+
+// The approved register is a read-only projection of the Excel INDEX.
+let registerState={run:"",q:"",filters:{},sort:"Document No.",desc:false,page:0,selected:""};
+async function renderDocuments(s,seq){
+  renderStepper(s.workflow);
+  const pending=s.workflow.pending;
+  const hasSources=s.workflow.stages.find(st=>st.id==="Files").accessible;
+  const running=s.job.status==="running";
+  const prior=s.approved_run&&s.settings.workflow_mode==="new";
+  if(!s.approved_run||prior){
+    const start=card("");
+    start.classList.add("welcome");
+    const title=running?"Scanning your registers":pending?"Review the proposed index":hasSources?"Choose the registers to scan":"Build your document index";
+    start.append(el("small","NMDC   /   DOCUMENT CONTROL"),el("h2",title));
+    start.append(el("p",running?s.job.phase||"Preparing files":pending?"Check the extracted documents and any missing information. Only approved changes enter your index.":hasSources?"Select the Excel files to include. You can review all changes before approving them.":"Choose a folder containing Excel registers. The app reads the files without changing them."));
+    const line=toolbar(start);
+    if(running||pending||hasSources){
+      line.append(button(running?"View scan":pending?"Review changes":"Choose files",()=>navigate(running?"Files":pending?"Review":"Files"),"primary"));
+    }else{
+      line.append(button("Choose source folder",async()=>{
+        const result=await api("/api/source-roots",{action:"add"});
+        if(!result.cancelled)await navigate("Files");
+      },"primary"));
+    }
+    if(!running)line.append(button("Manage source folders",()=>navigate("Dashboard")));
+    if(prior&&!pending&&!running)line.append(button("Return to approved index",async()=>{
+      await api("/api/workflow-mode",{mode:"update"});await render();
+    }));
+    const guide=el("div",undefined,"journey");
+    for(const [i,title,hint] of [["01","Choose files","Select one or more registers."],["02","Review changes","Resolve issues or defer files."],["03","Use your index","Search, inspect revisions or export to Excel."]]){
+      const part=el("div");part.append(el("small",i),el("h3",title),el("p",hint));guide.append(part);
+    }
+    start.append(guide);
+    return;
+  }
+  if(registerState.run!==s.approved_run)registerState={run:s.approved_run,q:"",filters:{},sort:"Document No.",desc:false,page:0,selected:""};
+  const state=registerState;
+  const top=el("div",undefined,"register-head");
+  const lead=el("div");
+  const count=el("strong","Loading documents…");count.setAttribute("role","status");
+  lead.append(count,el("span",pending?"Approved version · new changes are waiting":running?"Scanning · showing approved records":"Latest approved revision per document","muted"));
+  top.append(lead,button(running?"View scan":pending?"Review changes":"Update index",()=>navigate(pending?"Review":hasSources?"Files":"Dashboard")),
+    button("Export to Excel",()=>{resultsTab="generate";return navigate("Results");},"primary"));
+  content.append(top);
+  const box=el("div",undefined,"register-body"),left=el("div",undefined,"register-list"),detail=el("div",undefined,"record");
+  const tools=el("div",undefined,"find-doc"),search=el("input");
+  search.type="search";search.placeholder="Search document number, title or keyword";search.value=state.q;
+  search.setAttribute("aria-label","Find a document");
+  const facets=el("div",undefined,"register-filters");
+  const host=el("div",undefined,"doc-scroll"),pager=el("div",undefined,"doc-pages");
+  tools.append(search,facets);
+  left.append(tools,host,pager);box.append(left,detail);content.append(box);
+  let request=0, ticket=0, delay;
+  const reset=button("Clear",()=>{state.filters={};search.value=state.q="";facets.replaceChildren();reload();});
+  function reload(){state.page=0;state.selected="";fetchRows();}
+  search.oninput=()=>{
+    state.q=search.value.trim();state.page=0;state.selected="";
+    clearTimeout(delay);request++;delay=setTimeout(fetchRows,180);
+  };
+  async function fetchRows(){
+    const req=++request;
+    const args=new URLSearchParams({q:state.q,filters:JSON.stringify(state.filters),sort:state.sort,desc:state.desc?"1":"0",page:state.page});
+    try{
+      const data=await api("/api/register?"+args);
+      if(seq!==sequence||req!==request)return;
+      if(state.run!==data.run)return render();
+      if(!facets.children.length){
+        for(const [key,label] of [["Project No.","All projects"],["Source Family","All groups"],["Discipline","All disciplines"]]){
+          const options=data.facets[key];
+          if(!options.length)continue;
+          const pick=select([["",label],...options.map(v=>[v,v])],state.filters[key]?.[0]||"",v=>{
+            if(v)state.filters[key]=[v];else delete state.filters[key];reload();
+          });
+          pick.setAttribute("aria-label",label);facets.append(pick);
+        }
+        facets.append(reset);
+      }
+      count.textContent=(data.count===data.total?"":data.count.toLocaleString()+" of ")+data.total.toLocaleString()+" documents";
+      host.replaceChildren();pager.replaceChildren();detail.replaceChildren();ticket++;
+      if(!data.rows.length){
+        host.append(el("h3","No matching documents"),button("Clear search and filters",()=>reset.click()));
+        detail.append(el("p","Try another document number or remove a filter."));return;
+      }
+      const grid=el("table"),head=grid.createTHead().insertRow(),body=grid.createTBody();
+      for(const [key,label] of [["Document No.","Document"],["Project No.","Project"],["Latest Revision","Rev"],["Latest Event Date","Last event"]]){
+        const th=el("th");
+        const active=state.sort===key;
+        th.append(button(label+(active?(state.desc?" ↓":" ↑"):""),()=>{state.desc=active&&!state.desc;state.sort=key;reload();}));
+        if(active)th.setAttribute("aria-sort",state.desc?"descending":"ascending");
+        head.append(th);
+      }
+      host.append(grid);host.scrollTop=0;
+      for(const row of data.rows){
+        const tr=body.insertRow(),cell=tr.insertCell();
+        const title=button(row["Document No."]||"No document number",()=>choose(tr,row),"doc-number");
+        const subtitle=el("span",row["Document Title"]||"Untitled");
+        cell.append(title,subtitle);cell.title=subtitle.textContent;
+        tr.insertCell().textContent=row["Project No."]||"—";
+        tr.insertCell().append(el("span",row["Latest Revision"]||"—","rev"));
+        tr.insertCell().textContent=row["Latest Event Date"]||"—";
+        tr.onclick=e=>{if(!title.contains(e.target))choose(tr,row);};
+        title.onkeydown=e=>{
+          if(["ArrowUp","ArrowDown"].includes(e.key)){
+            e.preventDefault();
+            const next=body.rows[tr.sectionRowIndex+(e.key==="ArrowUp"?-1:1)]?.querySelector("button");
+            if(next){next.focus();next.click();}
+          }
+        };
+      }
+      const index=Math.max(0,data.rows.findIndex(r=>r.Global_Document_Key===state.selected));
+      choose(body.rows[index],data.rows[index]);
+      const prev=button("Previous",()=>{state.page--;fetchRows();}),next=button("Next",()=>{state.page++;fetchRows();});
+      prev.disabled=state.page===0;next.disabled=(state.page+1)*100>=data.count;
+      pager.append(el("span",(state.page*100+1)+"–"+(state.page*100+data.rows.length)+" of "+data.count.toLocaleString()),prev,next);
+    }catch(e){if(seq===sequence&&req===request){count.textContent="Register unavailable";notice(e.message);}}
+  }
+  async function choose(tr,row){
+    const id=++ticket;
+    host.querySelector(".chosen")?.classList.remove("chosen");tr.classList.add("chosen");
+    state.selected=row.Global_Document_Key;
+    detail.replaceChildren(el("small","DOCUMENT DETAILS"),el("h2",row["Document No."]||"Unnumbered"),el("p",row["Document Title"]));
+    detail.scrollTop=0;
+    const meta=el("dl");
+    for(const [k,v] of [["Project",row["Project No."]],["Group",row["Source Family"]],["Discipline",row.Discipline],["Last status",row["Latest Event Status"]]]){
+      if(v)meta.append(el("dt",k),el("dd",v));
+    }
+    detail.append(meta,el("h3","Revisions"),el("span","Select a revision to inspect its transactions.","muted"));
+    const revs=el("div",undefined,"revision-list"),events=el("div");
+    detail.append(revs,events);
+    const link=button("Full history",()=>showHistory(row,state.run));
+    detail.append(link);
+    const source=el("details");source.append(el("summary","Source and links"));
+    for(const key of ["Source Workbook Path","Source Sheet","Source Cell","Document Link"]){
+      if(!row[key])continue;
+      source.append(el("p",key,"muted"),el("div",String(row[key])),button("Copy "+key.toLowerCase(),async()=>{
+        await navigator.clipboard.writeText(String(row[key]));notice("Copied to clipboard.");
+      }));
+    }
+    detail.append(source);
+    let change=0;
+    async function transactions(selected=""){
+      const version=++change;
+      try{
+        const result=await api("/api/document-history?"+new URLSearchParams({run:state.run,document:row.Global_Document_Key,selected}));
+        if(seq!==sequence||ticket!==id||version!==change)return;
+        if(!selected){
+          for(const warning of result.warnings)revs.append(el("p",warning.reason,"badge warn"));
+          for(const rev of result.revisions){
+            const b=button(rev.Revision||"Unlabelled",()=>transactions(rev.Revision_Key));
+            b.dataset.revision=rev.Revision_Key;revs.append(b);
+          }
+          revs.append(button("All",()=>transactions()));
+        }
+        for(const b of revs.querySelectorAll("button"))b.setAttribute("aria-pressed",String((b.dataset.revision||"")===selected));
+        events.replaceChildren(el("h3","Transactions · "+result.count));
+        for(const event of result.events.slice(0,4)){
+          const line=el("div",undefined,"timeline-event");
+          line.append(el("strong",[event["Event Date"],event["Event Type"]].filter(Boolean).join(" · ")||"Date unavailable"),
+            el("div",["Rev "+(event.Revision||"—"),event["Event Reference"],event["Event Status"]].filter(Boolean).join(" · ")));
+          events.append(line);
+        }
+        if(result.count>4)events.append(el("p","Showing the four most recent transactions.","muted"));
+      }catch(e){if(id===ticket&&version===change)events.textContent=e.message;}
+    }
+    await transactions();
+  }
+  await fetchRows();
+}

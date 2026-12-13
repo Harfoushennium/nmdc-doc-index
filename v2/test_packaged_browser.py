@@ -69,7 +69,11 @@ def test(exe):
                     page.screenshot(path=str(evidence/(name+".png")),full_page=True,animations="disabled")
                 page.on("dialog", lambda dialog: dialog.accept("Browser saved" if dialog.type == "prompt" else ""))
                 page.goto(url)
-                expect(page.locator("#title")).to_have_text("Dashboard")
+                expect(page.locator("#title")).to_have_text("Documents")
+                expect(page.get_by_role("button",name="Manage source folders")).to_be_visible()
+                capture("00-welcome")
+                page.get_by_role("button",name="Manage source folders").click()
+                expect(page.locator("#title")).to_have_text("Source folders")
                 expect(page.locator("#build-identity")).to_have_text("Build "+manifest["commit"][:12])
                 expect(page.get_by_role("button",name="New Search (fresh source selection)",exact=True)).to_be_visible()
                 expect(page.get_by_role("button",name="Update Existing Index (incremental from approved snapshot)",exact=True)).to_be_visible()
@@ -79,8 +83,8 @@ def test(exe):
                 page.get_by_text("Optional reviewed evidence and GitHub references",exact=True).click()
                 capture("02-support-report")
                 page.get_by_role("button",name="Cancel",exact=True).click()
-                page.locator("nav").get_by_role("button",name="Files",exact=True).click()
-                expect(page.locator("#title")).to_have_text("Files")
+                page.locator("nav").get_by_role("button",name="Update index",exact=True).click()
+                expect(page.locator("#title")).to_have_text("Update index")
                 expect(page.get_by_text("register.xlsx",exact=False).first).to_be_visible()
                 capture("03-files")
 
@@ -100,11 +104,13 @@ def test(exe):
                 page.get_by_role("button", name="Save file choices", exact=True).click()
                 expect(page.get_by_role("button", name="Approve saved choices", exact=True)).to_be_enabled()
 
+                page.get_by_role("button",name="Extraction Issues & Flags").click()
                 flag_note = page.get_by_placeholder("Flag owner comment").first
                 flag_note.fill("Checked source evidence")
                 expect(page.locator("#notice")).to_contain_text("Flag draft retained")
                 page.reload()
                 page.locator("nav").get_by_role("button", name="Review", exact=True).click()
+                page.get_by_role("button",name="Extraction Issues & Flags").click()
                 expect(page.get_by_placeholder("Flag owner comment").first).to_have_value("Checked source evidence")
                 expect(page.get_by_role("button", name="Approve saved choices", exact=True)).to_be_disabled()
                 page.get_by_role("button", name="Save flag decisions", exact=True).click()
@@ -119,7 +125,12 @@ def test(exe):
                 page.get_by_role("button", name="Approve saved choices", exact=True).click()
                 expect(page.get_by_text("No pending proposal", exact=True)).to_be_visible()
 
-                page.locator("nav").get_by_role("button", name="Results", exact=True).click()
+                page.locator("nav").get_by_role("button", name="Documents", exact=True).click()
+                expect(page.locator(".doc-number")).to_have_text("UI-0001")
+                expect(page.locator(".record")).to_contain_text("Transactions · 1")
+                capture("04-approved-register")
+
+                page.locator("nav").get_by_role("button", name="Export", exact=True).click()
                 page.get_by_role("button", name="Browse Consolidated Index", exact=True).click()
                 expect(page.get_by_text("UI-0001", exact=True)).to_be_visible()
                 search = page.get_by_placeholder("Search +AND / -EXCLUDE")
@@ -131,7 +142,7 @@ def test(exe):
                 page.get_by_role("button", name="Reset filters", exact=True).click()
                 expect(page.get_by_placeholder("Search +AND / -EXCLUDE")).to_have_value("")
 
-                page.locator("nav").get_by_role("button", name="Dashboard", exact=True).click()
+                page.locator("nav").get_by_role("button", name="Source folders", exact=True).click()
                 expect(page.get_by_text("Approved documents", exact=True)).to_be_visible()
                 expect(page.get_by_text("Documents by Source Family", exact=True)).to_be_visible()
 
@@ -201,7 +212,7 @@ def test(exe):
                 page.get_by_role("button", name="Save and apply custom fields", exact=True).click()
                 expect(page.locator("#notice")).to_contain_text("Derived fields saved")
 
-                page.locator("nav").get_by_role("button", name="Results", exact=True).click()
+                page.locator("nav").get_by_role("button", name="Export", exact=True).click()
                 page.get_by_role("button", name="Browse Consolidated Index", exact=True).click()
                 page.locator("#content select").first.select_option("documents")
                 expect(page.get_by_role("cell", name="Browser result", exact=True)).to_be_visible()
@@ -209,7 +220,7 @@ def test(exe):
                 expect(page.locator("#notice")).to_contain_text("Saved index view")
 
                 page.locator("nav").get_by_role("button",name="History",exact=True).click()
-                expect(page.locator("#title")).to_have_text("History")
+                expect(page.locator("#title")).to_have_text("Activity history")
                 expect(page.get_by_role("cell",name="APPROVED",exact=True).first).to_be_visible()
                 capture("12-history")
                 page.locator("nav").get_by_role("button", name="Settings", exact=True).click()
@@ -223,7 +234,7 @@ def test(exe):
                 page.reload()
                 expect(page.locator("body")).to_have_class("dark")
 
-                page.locator("nav").get_by_role("button", name="Results", exact=True).click()
+                page.locator("nav").get_by_role("button", name="Export", exact=True).click()
                 page.get_by_role("button", name="Generate Multi-Sheet Excel & Exports", exact=True).click()
                 generate = page.get_by_role("button", name="3. Generate & Save", exact=True)
                 expect(generate).to_be_disabled()
@@ -236,6 +247,7 @@ def test(exe):
                 with zipfile.ZipFile(ms_path) as z:
                     assert z.testzip() is None and len([n for n in z.namelist() if n.startswith("xl/tables/table")]) == 3
 
+                page.get_by_text("Export a filtered table instead",exact=True).click()
                 with page.expect_download() as download:
                     page.get_by_role("button", name="Download XLSX", exact=True).click()
                 path = root / "export.xlsx"; download.value.save_as(path)
