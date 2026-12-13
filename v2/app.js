@@ -34,8 +34,8 @@ let indexColumns = [];
 let rowRequest = 0;
 let resultsTab = "generate";
 let settingsTab = "general";
-let dashboardField=null;
-let classTab = "studio";
+let groupEdit=null;
+let classTab = "columns";
 let reviewTab = "decisions";
 let wizardState = null;
 
@@ -244,6 +244,7 @@ async function navigate(p) {
   const saved = await window.nmdcFlushPendingSaves();
   if (!saved.ok) throw Error("Could not retain review edits. " + saved.error);
   dirty = false;
+  if(p==="Classification"&&!wizardState&&!groupEdit)classTab="columns";
   page = p;
   if (p === "Results") {
     scope = "events";
@@ -256,7 +257,7 @@ async function navigate(p) {
     group = "";
   }
   sequence++;
-  $("title").textContent = ({Dashboard:"Source folders",Files:"Update index",Results:"Export",Review:"Review changes",History:"Activity history"})[p]||p;
+  $("title").textContent = ({Classification:"Grouping columns",Dashboard:"Source folders",Files:"Update index",Results:"Export",Review:"Review changes",History:"Activity history"})[p]||p;
   window.scrollTo(0,0);
   content.dataset.page = p;
   document.querySelectorAll("nav button").forEach(b => {
@@ -515,8 +516,8 @@ async function renderDashboard(s, seq) {
       const chart=card("Documents by "+field,charts);
       for(const row of rows){
         const line=button("",()=>{
-          dashboardField={field,value:row.value};classTab="studio";wizardState=null;
-          return navigate("Classification");
+          registerState={run:s.approved_run,q:"",filters:{[field]:[row.value==="UNCLASSIFIED"?"":row.value]},sort:"Document No.",desc:false,page:0,selected:""};
+          return navigate("Documents");
         },"distribution");
         line.disabled=mode==="new"||Boolean(metrics.proposed.run)||Boolean(wizardState);
         line.title=line.disabled?"Chart shows the previous approved snapshot":"Inspect matching documents";
@@ -705,14 +706,162 @@ async function renderFiles(s, seq) {
   }
 }
 
+let advancedColumn=null;
+async function renderGrouping(s,seq){
+  const [original,studio]=await Promise.all([api("/api/custom-fields"),api("/api/classification/studio")]);
+  if(seq!==sequence)return;
+  const root=el("div",undefined,"grouping");content.append(root);
+  const clone=x=>JSON.parse(JSON.stringify(x));
+  const key=x=>x.trim().toLowerCase();
+  function newRule(){
+    return {"Enabled?":true,"Field Name":"","Keyword / Pattern":"","Result":"","Match Type":"CONTAINS","Priority":"10","Notes":""};
+  }
+  function edit(index=-1,name="",examples=[]){
+    const field=original.fields[index];
+    groupEdit={original,index,field:field?clone(field):{"Enabled?":true,"Field Name":name,"Search In":"Document Title","Match Behavior":"FIRST","Separator":" | ","Notes":""},
+      rules:field?clone(original.mappings.filter(m=>key(m["Field Name"])===key(field["Field Name"]))):examples.map(([word,value])=>({...newRule(),"Keyword / Pattern":word,Result:value}))};
+    if(!groupEdit.rules.length)groupEdit.rules.push(newRule());
+    draw();
+  }
+  function advanced(id){
+    advancedColumn=id;classTab="studio";return render();
+  }
+  function home(){
+    const intro=card("",root);intro.classList.add("group-intro");
+    const copy=el("div");
+    copy.append(el("h2","My columns"),el("p","Group documents by the words in their titles, numbers or file names. Your columns also appear in Excel."));
+    intro.append(copy,button("+ Add column",()=>edit(),"primary"));
+    if(s.settings.requires_rescan){
+      const canScan=s.workflow.stages.some(x=>x.id==="Files"&&x.accessible);
+      root.append(button(canScan?"Update index to apply saved changes":"Choose source folders",()=>navigate(canScan?"Files":"Dashboard")));
+    }
+    const list=card("",root);
+    function item(name,hint,fn){
+      const line=el("div",undefined,"group-item"),label=el("div");
+      label.append(el("strong",name),el("div",hint,"muted"));
+      const change=button("Edit",fn);change.setAttribute("aria-label","Edit "+name);
+      line.append(label,change);list.append(line);
+    }
+    original.fields.forEach((f,i)=>{
+      const name=f["Field Name"],entries=original.mappings.filter(m=>key(m["Field Name"])===key(name)&&m["Enabled?"]);
+      item(name,(f["Enabled?"]?f["Search In"]:"Disabled")+" · "+[...new Set(entries.map(m=>m.Result||m["Keyword / Pattern"]))].slice(0,5).join(" / "),()=>edit(i));
+    });
+    for(const f of studio.studio.fields)item(f.heading||f.name,"Advanced column"+(f.include_excel===false?" · Excluded from Excel":""),()=>advanced(f.id));
+    if(!list.children.length)list.remove();
+    const ideas=card("Start with an example",root);
+    const tiles=el("div",undefined,"column-ideas");ideas.append(tiles);
+    for(const [name,pairs] of [["Work type",[["lifting","Lifting"],["installation","Installation"],["survey","Survey"]]],["Asset",[["pipeline","Pipeline"],["cable","Cable"],["jacket","Jacket"]]],["Deliverable",[["drawing","Drawing"],["procedure","Procedure"],["report","Report"]]]]){
+      const tile=button("",()=>edit(-1,name,pairs));tile.append(el("strong",name),el("span",pairs.map(x=>x[1]).join(" · "),"muted"));tiles.append(tile);
+    }
+    const more=el("details");more.append(el("summary","More options"),button("Advanced columns",()=>advanced(null)),button("Previous versions",()=>{classTab="history";return render();}));
+    root.append(more);
+  }
+  function draw(){
+    root.replaceChildren();
+    if(!groupEdit){home();return;}
+    const state=groupEdit,{field,rules,index}=state;
+    const layout=el("div",undefined,"group-layout");root.append(layout);
+    const form=card(index<0?"Add a grouping column":"Edit grouping column",layout);
+    const preview=card("Preview",layout);
+    let version=0;
+    const feedback=el("p",undefined,"muted");feedback.setAttribute("role","status");
+    const result=el("div");preview.append(feedback,result);
+    function changed(){version++;result.replaceChildren();feedback.textContent="Preview to check which documents match.";}
+    changed();
+    function input(obj,k,hint,label){
+      const x=el("input");x.placeholder=hint;x.value=obj[k];x.setAttribute("aria-label",label);
+      x.oninput=()=>{obj[k]=x.value;changed();};return x;
+    }
+    function control(label,x,where=form){
+      const wrap=el("label",label,"group-control");wrap.append(x);where.append(wrap);
+    }
+    const name=input(field,"Field Name","e.g. Work type","Column name");control("Column name",name);
+    const sources=["Document Title","Document No.","Company Document No.","Source File","Source Sheet","ALL TEXT"];
+    const source=field["Search In"];
+    if(!sources.includes(source))sources.push(source);
+    control("Look in",select(sources.map(v=>[v,v==="ALL TEXT"?"All text":v]),source,v=>{field["Search In"]=v;changed();}));
+    const labels=el("div",undefined,"group-pair");labels.append(el("strong","If text contains"),el("strong","Use this group"));form.append(labels);
+    rules.forEach((r,i)=>{
+      const line=el("div",undefined,"group-pair");
+      const remove=button("×",()=>{rules.splice(i,1);draw();});remove.setAttribute("aria-label","Remove match "+(i+1));
+      line.append(input(r,"Keyword / Pattern","e.g. lifting","Find text "+(i+1)),input(r,"Result","e.g. Lifting","Group name "+(i+1)),remove);
+      form.append(line);
+      if(r["Match Type"]!=="CONTAINS"||!r["Enabled?"])form.append(el("span",r["Enabled?"]?r["Match Type"]:"Match disabled","muted"));
+    });
+    form.append(button("+ Add match",()=>{rules.push(newRule());draw();root.querySelectorAll(".group-pair input")[rules.length*2-2].focus();}));
+    const options=el("details");options.append(el("summary","Matching options"));
+    control("When several groups match",select([["FIRST","First match"],["ALL UNIQUE","All matching groups"]],field["Match Behavior"],v=>{field["Match Behavior"]=v;changed();}),options);
+    control("Separate groups with",input(field,"Separator"," | ","Group separator"),options);
+    function enabled(obj,label,where){
+      const check=el("input");check.type="checkbox";check.checked=obj["Enabled?"];check.onchange=()=>{obj["Enabled?"]=check.checked;changed();};
+      const l=el("label"," "+label);l.prepend(check);where.append(l);
+    }
+    enabled(field,"Use this column",options);
+    rules.forEach((r,i)=>{
+      const line=el("div",undefined,"group-rule");enabled(r,"Match "+(i+1),line);
+      const type=select(["CONTAINS","ALL TERMS","EXACT","WILDCARD"].map(k=>[k,k]),r["Match Type"],v=>{r["Match Type"]=v;changed();});
+      type.setAttribute("aria-label","Match type "+(i+1));line.append(type,input(r,"Priority","Priority","Priority "+(i+1)));options.append(line);
+    });
+    options.append(el("p","Lower priority numbers run first. Equal priorities follow the order above.","muted"));form.append(options);
+    function build(remove=false){
+      const config=clone(state.original),old=config.fields[index]?.["Field Name"],title=field["Field Name"].trim();
+      if(!remove&&(!title||!rules.length||rules.some(r=>!r["Keyword / Pattern"].trim())))throw Error("Enter a column name and text for each match.");
+      if(old){
+        config.mappings=config.mappings.filter(m=>key(m["Field Name"])!==key(old));
+        for(const f of config.fields){
+          const parts=f["Search In"].split(/([;,])/);
+          if(!parts.some(x=>key(x)===key(old)))continue;
+          if(remove||/[;,]/.test(title))throw Error("Update the dependent column "+f["Field Name"]+" first.");
+          f["Search In"]=parts.map(x=>key(x)===key(old)?title:x).join("");
+        }
+      }
+      if(remove)config.fields.splice(index,1);
+      else{
+        config.fields[index<0?config.fields.length:index]={...field,"Field Name":title};
+        config.mappings.push(...rules.map(r=>({...r,"Field Name":title})));
+      }
+      return config;
+    }
+    const bar=toolbar(form);
+    async function save(remove=false){
+      const config=build(remove);
+      if(remove&&!confirm("Remove this grouping column and its matches?"))return;
+      await api("/api/grouping-save",{original:state.original,config});
+      if(groupEdit!==state)return;
+      groupEdit=null;
+      registerState.run="";
+      if(page!=="Classification")return;
+      await render();
+      notice((remove?"Column removed.":"Column saved.")+(currentStatus.settings.requires_rescan?" Update the index and approve the changes.":""));
+    }
+    const run=button("Preview matches",async()=>{
+      const ticket=++version,config=build();
+      feedback.textContent="Checking documents…";
+      try{
+        const r=await api("/api/grouping-preview",{config,name:field["Field Name"].trim()});
+        if(version!==ticket)return;
+        feedback.textContent=r.total?r.matched.toLocaleString()+" of "+r.total.toLocaleString()+" documents matched":"Scan registers to preview your groups. You can save the column now.";
+        result.replaceChildren();
+        for(const [group,n] of r.groups){
+          const pair=el("div",undefined,"group-item");pair.append(el("strong",group),el("span",n.toLocaleString()));result.append(pair);
+        }
+        if(r.samples.length)result.append(el("h4","Example documents"));
+        for(const [no,title,value] of r.samples){
+          const sample=el("div",undefined,"group-sample");sample.append(el("strong",value),el("div",no+" · "+title,"muted"));result.append(sample);
+        }
+      }catch(e){if(version===ticket)feedback.textContent=e.message;}
+    });
+    bar.append(run,button("Save column",()=>save(),"primary"),button("Cancel",()=>{groupEdit=null;return render();}));
+    if(index>=0)bar.append(button("Remove column",()=>save(true)));
+    if(!field["Field Name"])name.focus();
+  }
+  draw();
+}
+
 async function renderClassification(s, seq) {
   renderStepper();
-  tabsBar(content, [
-    ["studio", "Classification Studio"],
-    ["rules", "Rules & Mappings"],
-    ["custom", "Custom Fields & Keywords"],
-    ["history", "Config Version History"],
-  ], classTab, id => { classTab = id; render(); });
+  if(classTab==="columns")return renderGrouping(s,seq);
+  if(!wizardState)content.append(button("← My columns",()=>{classTab="columns";return render();}));
 
   if (classTab === "studio") {
     // The summary endpoint evaluates every classification across the index.
@@ -775,7 +924,7 @@ async function renderClassification(s, seq) {
           progress:summary&&data.document_count?summary.completion_pct:null,
           heading:f.include_excel===false?"Excluded":f.heading||f.name};
       }).sort((a,b)=>(a.position??100)-(b.position??100));
-      const builtins=["Source Family","Discipline","Category","Subcategory"].map(name=>({name,builtin:true}));
+
       const choices=new Map();
       function railGroup(title,fields){
         rail.append(el("h4",title));
@@ -785,18 +934,18 @@ async function renderClassification(s, seq) {
           choices.set(field,pick);rail.append(pick);
         }
       }
-      railGroup("Source fields",builtins);
+
       railGroup("Your classifications",rows);
       if(!rows.length)rail.append(el("p","Add a field to detect vessel names, work types or other values.","muted"));
-      const initialField=dashboardField;dashboardField=null;
+      const initialField=advancedColumn;advancedColumn=null;
       let ticket=0;
       async function showField(row){
         const request=++ticket;
         for(const [item,pick] of choices)pick.setAttribute("aria-pressed",String(item===row));
-        const field=row.builtin?row:st.fields.find(x=>x.id===row.id);
+        const field=st.fields.find(x=>x.id===row.id);
         workspace.replaceChildren(el("h3",field.name));
         const detail=el("div");workspace.append(detail);
-        if(!row.builtin){
+        {
           const summary=summaries.get(row.id);
           detail.append(el("span",(methods.find(m=>m[0]===field.method)?.[1]||field.method)+" · "+(field.requirement||"optional"),"muted"));
           if(summary&&data.document_count){
@@ -826,10 +975,6 @@ async function renderClassification(s, seq) {
               }));
               content.prepend(banner);
             }));
-        }else{
-          const tools=toolbar(detail);
-          tools.append(el("span","Extracted from registers · Source files stay unchanged.","muted"),
-            button("Edit rules",()=>{classTab="rules";rerender();}));
         }
         if(!data.document_count){
           workspace.append(el("p","Scan your registers to see how documents are classified.","muted"),button("Go to Files",()=>navigate("Files")));return;
@@ -837,11 +982,8 @@ async function renderClassification(s, seq) {
         if(field.enabled===false){workspace.append(el("p","This field is disabled."));return;}
         const panel=el("div","Loading document values…","studio-panel");workspace.append(panel);
         // Use the same proposal as the wizard, including before first approval.
-        // A direct projection is previewed only, never added to the user's fields.
-        const projection=row.builtin?{id:"preview-"+crypto.randomUUID(),name:"Preview "+crypto.randomUUID(),
-          method:"direct",source_field:row.name,position:0}:field;
         let result;
-        try{result=await api("/api/classification/preview",{field:projection});}
+        try{result=await api("/api/classification/preview",{field});}
         catch(e){panel.textContent=e.message;return;}
         if(request!==ticket||seq!==sequence)return;
         const docs=result.rows;
@@ -860,7 +1002,7 @@ async function renderClassification(s, seq) {
             }
             const bar=toolbar(body);
             bar.append(el("span",docs.length.toLocaleString()+" documents · Select a bar to see the matching rows.","muted"));
-            if(!row.builtin)bar.append(button("Hierarchy tree",()=>{openWizard(field,5);wizardState.previewGroup="hierarchy";}));
+            bar.append(button("Hierarchy tree",()=>{openWizard(field,5);wizardState.previewGroup="hierarchy";}));
             const chart=el("div",undefined,"studio-bars");body.append(chart);
             const ranked=[...groups].sort((a,b)=>b[1].length-a[1].length||a[0].localeCompare(b[0]));
             if(ranked.length>50)bar.append(el("span","Top 50 of "+ranked.length+" groups","muted"));
@@ -880,7 +1022,7 @@ async function renderClassification(s, seq) {
           }
           const source=filtered||(key==="fix"?missing:docs);
           if(filtered)body.append(button(title+" ×",()=>view("docs")));
-          if(key==="fix"&&!row.builtin&&source.length)body.append(button("Review unresolved values",()=>{
+          if(key==="fix"&&source.length)body.append(button("Review unresolved values",()=>{
             openWizard(field,5);wizardState.unresolvedOnly=true;
           },"primary"));
           if(!source.length){body.append(el("p","No matching documents."));return;}
@@ -905,10 +1047,10 @@ async function renderClassification(s, seq) {
           }
           draw();
         }
-        if(request===1&&initialField) view("docs",docs.filter(d=>(d.value||"UNCLASSIFIED")===initialField.value),initialField.value);
-        else view("map");
+        view("map");
       }
-      await showField(builtins.find(r=>r.name===initialField?.field)||rows.find(r=>r.review>0)||rows[0]||builtins[1]);
+      if(rows.length)await showField(rows.find(r=>r.id===initialField)||rows.find(r=>r.review>0)||rows[0]);
+      else workspace.append(el("h3","Advanced grouping"),el("p","Choose New field for search lists, multiple conditions, formulas or manual assignments."));
       if(rows.length){
         const overview=el("details");overview.append(el("summary","Compare all classifications"));content.append(overview);
         window.NmdcGrid.create(overview,{rows,rowId:r=>r.id,selectable:false,reorderable:true,label:"Classification fields",
@@ -1241,81 +1383,9 @@ async function renderClassification(s, seq) {
     return;
   }
 
-  if (classTab === "rules") {
-    const data = await api("/api/rules");
-    if (seq !== sequence) return;
-    const c = card("Classification rules");
-    c.append(el("p", "Edits affect the next scan; approved records remain unchanged."));
-    const controls = toolbar(c);
-    const wrap = el("div", undefined, "scroll");
-    const t = el("table");
-    const thead = el("thead");
-    const head = el("tr");
-    const tbody = el("tbody");
-    for (const k of data.columns) head.append(el("th", k));
-    head.append(el("th", "Action"));
-    thead.append(head);
-    t.append(thead, tbody);
-    function draw() {
-      tbody.replaceChildren();
-      data.rows.forEach((r, i) => {
-        const tr = el("tr");
-        for (const k of data.columns) {
-          const td = el("td");
-          const inp = el("input");
-          inp.value = r[k] ?? "";
-          inp.oninput = () => { r[k] = inp.value; };
-          td.append(inp);
-          tr.append(td);
-        }
-        const td = el("td");
-        td.append(button("Remove", () => { data.rows.splice(i, 1); draw(); }));
-        tr.append(td);
-        tbody.append(tr);
-      });
-    }
-    draw();
-    controls.append(
-      button("Add rule", () => { data.rows.push(Object.fromEntries(data.columns.map(k => [k, ""]))); draw(); }),
-      button("Save rules", async () => {
-        if (!confirm("Save classification rules? New scan required.")) return;
-        await api("/api/rules", data);
-        notice("Rules saved. Run a new scan.");
-      }, "primary")
-    );
-    wrap.append(t);
-    c.append(wrap);
-
-    const projects = await api("/api/project-mappings");
-    if (seq !== sequence) return;
-    const pm = card("Project identity overrides");
-    pm.append(el("p", "Use exact source paths and approved project numbers. Save requires a new scan."));
-    const pbar = editGrid(pm, projects.columns, projects.rows);
-    pbar.append(button("Save project mappings", async () => {
-      await api("/api/project-mappings", projects);
-      notice("Project mappings saved; rescan required.");
-    }, "primary"));
-    return;
-  }
-
-  if (classTab === "custom") {
-    const custom = await api("/api/custom-fields");
-    if (seq !== sequence) return;
-    const cf = card("Custom Fields & Keywords — derived Document view");
-    cf.append(el("p", "Define derived fields and keyword/results. Core extracted records are never edited. Search In accepts semicolon-separated Document columns or ALL TEXT."));
-    editGrid(cf, ["Enabled?", "Field Name", "Search In", "Match Behavior", "Separator", "Notes"], custom.fields, { "Enabled?": true, "Search In": "Document Title", "Match Behavior": "ALL UNIQUE", Separator: " | " });
-    const km = card("Keyword mappings");
-    const mbar = editGrid(km, ["Enabled?", "Field Name", "Keyword / Pattern", "Result", "Match Type", "Priority", "Notes"], custom.mappings, { "Enabled?": true, "Match Type": "CONTAINS", Priority: "10" });
-    mbar.append(button("Save and apply custom fields", async () => {
-      await api("/api/custom-fields", custom);
-      notice("Derived fields saved. Open Export → Browse Consolidated Index (Documents) to see the results.");
-    }, "primary"));
-    return;
-  }
-
-  const versions = await api("/api/config-history");
+  const versions = (await api("/api/config-history")).filter(x=>x.kind==="custom_fields");
   if (seq !== sequence) return;
-  const recovery = card("Configuration version history");
+  const recovery = card("Previous grouping columns");
   if (!versions.length) recovery.append(el("p", "No previous configuration versions yet."));
   for (const v of versions) {
     const line = toolbar(recovery);
@@ -1325,6 +1395,7 @@ async function renderClassification(s, seq) {
         if (!confirm("Restore this previous configuration version? Current configuration will be retained in history.")) return;
         await api("/api/config-restore", { id: v.id, confirm: true });
         await render();
+        registerState.run="";
         notice("Configuration restored. Rescan if required.");
       })
     );
@@ -1595,7 +1666,7 @@ async function renderReview(s, seq) {
     for(const item of items)item.cb.checked=false;
     chosen.clear();drawIssues();
   }));
-  if(classificationFiles.size)issueBar.append(button("Open Classification",()=>navigate("Classification")));
+  if(classificationFiles.size)issueBar.append(button("Open grouping columns",()=>navigate("Classification")));
   flags.append(issueList);
   function editFlag(f) {
     flagDirty = true;
@@ -2619,7 +2690,7 @@ async function renderDocuments(s,seq){
       if(seq!==sequence||req!==request)return;
       if(state.run!==data.run)return render();
       if(!facets.children.length){
-        for(const [key,label] of [["Project No.","All projects"],["Source Family","All groups"],["Discipline","All disciplines"]]){
+        for(const [key,label] of [["Project No.","All projects"],["Source Family","All groups"],["Discipline","All disciplines"],...(state.filters.Category?[["Category","All categories"]]:[]),...data.columns.map(k=>[k,"All · "+k])]){
           const options=data.facets[key];
           if(!options.length)continue;
           const pick=select([["",label],...options.map(v=>[v,v])],state.filters[key]?.[0]||"",v=>{
@@ -2646,13 +2717,13 @@ async function renderDocuments(s,seq){
       host.append(grid);host.scrollTop=0;
       for(const row of data.rows){
         const tr=body.insertRow(),cell=tr.insertCell();
-        const title=button(row["Document No."]||"No document number",()=>choose(tr,row),"doc-number");
+        const title=button(row["Document No."]||"No document number",()=>choose(tr,row,data.columns),"doc-number");
         const subtitle=el("span",row["Document Title"]||"Untitled");
         cell.append(title,subtitle);cell.title=subtitle.textContent;
         tr.insertCell().textContent=row["Project No."]||"—";
         tr.insertCell().append(el("span",row["Latest Revision"]||"—","rev"));
         tr.insertCell().textContent=row["Latest Event Date"]||"—";
-        tr.onclick=e=>{if(!title.contains(e.target))choose(tr,row);};
+        tr.onclick=e=>{if(!title.contains(e.target))choose(tr,row,data.columns);};
         title.onkeydown=e=>{
           if(["ArrowUp","ArrowDown"].includes(e.key)){
             e.preventDefault();
@@ -2662,13 +2733,13 @@ async function renderDocuments(s,seq){
         };
       }
       const index=Math.max(0,data.rows.findIndex(r=>r.Global_Document_Key===state.selected));
-      choose(body.rows[index],data.rows[index]);
+      choose(body.rows[index],data.rows[index],data.columns);
       const prev=button("Previous",()=>{prev.disabled=next.disabled=true;state.page--;fetchRows();}),next=button("Next",()=>{prev.disabled=next.disabled=true;state.page++;fetchRows();});
       prev.disabled=state.page===0;next.disabled=(state.page+1)*100>=data.count;
       pager.append(el("span",(state.page*100+1)+"–"+(state.page*100+data.rows.length)+" of "+data.count.toLocaleString()),prev,next);
     }catch(e){if(seq===sequence&&req===request){count.textContent="Register unavailable";notice(e.message);}}
   }
-  async function choose(tr,row){
+  async function choose(tr,row,groupColumns){
     const id=++ticket;
     host.querySelector(".chosen")?.classList.remove("chosen");tr.classList.add("chosen");
     state.selected=row.Global_Document_Key;
@@ -2678,6 +2749,7 @@ async function renderDocuments(s,seq){
     for(const [k,v] of [["Project",row["Project No."]],["Group",row["Source Family"]],["Discipline",row.Discipline],["Last status",row["Latest Event Status"]]]){
       if(v)meta.append(el("dt",k),el("dd",v));
     }
+    for(const k of groupColumns)meta.append(el("dt",k),el("dd",row[k]||"—"));
     detail.append(meta,el("h3","Revisions"),el("span","Select a revision to inspect its transactions.","muted"));
     const revs=el("div",undefined,"revision-list"),events=el("div");
     detail.append(revs,events);

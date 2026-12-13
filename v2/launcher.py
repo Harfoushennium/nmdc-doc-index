@@ -458,8 +458,9 @@ class App:
         if "register" not in models:
             data=self.multisheet_datasets()
             rows=data["index_rows"]
+            self.cache["group_columns"]=[k for k in data["index_fields"] if k not in excel_multisheet.INDEX_BASE_FIELDS]
             self.cache["facets"]={key:sorted({str(row[key]) for row in rows if row.get(key)})
-                for key in ("Project No.","Source Family","Discipline")}
+                for key in ("Project No.","Source Family","Discipline","Category",*self.cache["group_columns"])}
             models["register"]=ReadModel(rows,data["index_fields"])
         model=models["register"]
         query=params.get("q","").strip()
@@ -475,7 +476,7 @@ class App:
             matched=apply_filters(filter_rows(model.rows,query,"",sort,descending),filters,model.fields)
             result={"rows":matched[offset*100:offset*100+100],"count":len(matched)}
         return {"run":run,"rows":result["rows"],"count":result["count"],
-                "total":len(model.rows),"facets":self.cache["facets"]}
+                "total":len(model.rows),"facets":self.cache["facets"],"columns":self.cache["group_columns"]}
 
     def document_history(self, run, document="", revision="", selected="", page=0):
         """Use the same canonical events and chronology as the three-sheet export."""
@@ -1160,10 +1161,30 @@ class App:
         # Preserve V1/legacy presentation behavior for snapshots with no V2 pin.
         if not run or not path.is_file():return self.custom_fields()
         return custom_fields.validate(read_json(path,{}),list(OUTPUT_FIELDS)+[k for fields in CORE.values() for k in fields])
+    def validate_group_columns(self,config):
+        reserved = list(OUTPUT_FIELDS)+list(excel_multisheet.INDEX_BASE_FIELDS)+[k for fields in CORE.values() for k in fields]
+        reserved.extend(f.get("heading") or f.get("name","") for f in self.classification_studio_config()["fields"])
+        return custom_fields.validate(config,reserved)
+
+    def grouping_preview(self,body):
+        self.idle()
+        config = self.validate_group_columns(body["config"])
+        name = body["name"]
+        if name not in [f["Field Name"] for f in config["fields"]]:
+            raise ValueError("Choose a grouping column.")
+        rows = self.studio_preview_documents()
+        classification_studio.enrich_documents(rows,self.classification_studio_config())
+        custom_fields.enrich(rows,config)
+        counts = Counter(r[name] for r in rows if r[name])
+        samples = []
+        for row in rows:
+            if row[name] and len(samples)<6:
+                samples.append([row.get("Document No.",""),row.get("Document Title",""),row[name]])
+        return {"total":len(rows),"matched":sum(counts.values()),"groups":counts.most_common(12),"samples":samples}
+
     def save_custom_fields(self,body):
         self.idle();self.require_clean_review()
-        studio_cols=[f.get("heading") or f.get("name","") for f in self.classification_studio_config().get("fields",[])]
-        payload=custom_fields.validate(body,list(OUTPUT_FIELDS)+[k for fields in CORE.values() for k in fields]+studio_cols)
+        payload=self.validate_group_columns(body)
         path=self.config/"custom_fields.json"
         if path.exists():
             history=self.root/"config-history";history.mkdir(exist_ok=True)
@@ -1246,9 +1267,12 @@ class App:
                 from nmdc_profiler.project_identity import load_project_identity_overrides
                 load_project_identity_overrides(tmp)
             elif kind=="source_exclusions":read_source_exclusions(tmp)
-            else:custom_fields.validate(read_json(tmp,{}),list(OUTPUT_FIELDS)+[k for fields in CORE.values() for k in fields])
+            else:self.validate_group_columns(read_json(tmp,{}))
             if target.exists():shutil.copy2(target,history/(kind+"-"+secrets.token_hex(8)+target.suffix))
-            if kind!="custom_fields":self.settings["requires_rescan"]=True;self.save_settings()
+            run = self.approved()["run_id"]
+            if kind!="custom_fields" or (run and (self.state/"approved"/"versions"/run/"custom_fields.json").is_file()):
+                self.settings["requires_rescan"]=True
+                self.save_settings()
             os.replace(tmp,target);self.invalidate()
             _append_log(self.state,{"event":"CONFIGURATION_RESTORED","at":utc_now(),"kind":kind,"version":record["id"]})
         finally:tmp.unlink(missing_ok=True)
@@ -1720,6 +1744,11 @@ def server_for(app):
                     elif path=="/api/source-choice":result=app.source_choice(body)
                     elif path=="/api/rules":result=app.save_rules(body)
                     elif path=="/api/config-restore":result=app.restore_configuration(body)
+                    elif path=="/api/grouping-preview":result=app.grouping_preview(body)
+                    elif path=="/api/grouping-save":
+                        if app.custom_fields()!=body["original"]:
+                            raise ValueError("Columns changed in another window. Reopen the latest version before saving.")
+                        result=app.save_custom_fields(body["config"])
                     elif path=="/api/custom-fields":result=app.save_custom_fields(body)
                     elif path=="/api/classification/studio":result=app.save_classification_studio(body)
                     elif path=="/api/classification/preview":result=app.preview_classification_field(body)

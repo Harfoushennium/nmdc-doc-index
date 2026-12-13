@@ -121,11 +121,15 @@ class CustomFieldAcceptance(unittest.TestCase):
                 self.assertTrue(app.settings["requires_rescan"])
                 self.assertEqual(app.view("documents")[0]["Derived"],"First")
                 self.assertEqual(app.multisheet_datasets()["index_rows"][0]["Derived"],"First")
+                preview=app.grouping_preview({"config":app.custom_fields(),"name":"Derived"})
+                self.assertEqual(preview["groups"],[("Second",1)])
+                self.assertEqual(app.register_page({})["facets"]["Derived"],["First"])
                 first=app.approved()["run_id"]
                 scan_approve()
                 second=app.approved()["run_id"]
                 self.assertEqual(app.view("documents")[0]["Derived"],"Second")
                 self.assertEqual(app.multisheet_datasets()["index_rows"][0]["Derived"],"Second")
+                self.assertEqual(app.register_page({})["facets"]["Derived"],["Second"])
                 comparison=app.compare_snapshots(first,second)
                 self.assertEqual(comparison["configuration"]["custom_fields"]["status"],"CHANGED")
                 self.assertEqual(comparison["configuration"]["classification_studio"]["status"],"UNCHANGED")

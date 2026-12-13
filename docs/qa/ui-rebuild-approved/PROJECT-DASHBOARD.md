@@ -1,5 +1,9 @@
 # NMDC Document Index
 
+**13 December · Grouping columns**
+
+The owner clarified R10–15. Keep extraction classifications, source rules and project identity overrides out of the user editor. Preserve their engine logic. Show only user-created columns here. The main path is Add column → name → text and group pairs → Preview matches → Save column. Offer Work type, Asset and Deliverable as optional starting points. More options retains advanced user columns and previous keyword configurations. Approved snapshots keep their existing values until the next scan and approval. Check that the register filters, document details and Excel INDEX agree.
+
 **13 December · Document-first redesign** · [Review the requirements, bugs and remaining risks](DOCUMENT-FIRST.md)
 
 ![Search and inspect approved revisions](candidate/Documents.png)

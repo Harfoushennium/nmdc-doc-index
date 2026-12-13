@@ -341,3 +341,28 @@ main .revision-list button[aria-pressed=true]{background:var(--wash);color:var(-
   #sidebar nav button{padding:5px;gap:4px}
   .doc-scroll :is(th,td):nth-child(2){display:none}
 }
+.grouping{max-width:1150px;margin:16px auto}
+.group-intro,.group-item,.group-rule{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.group-intro{border-top:3px solid var(--accent);padding:22px}
+.group-intro h2,.group-intro p{margin:0 0 5px}
+.group-intro button{flex-shrink:0}
+.group-item{padding:12px 4px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.group-item:last-child{border:0}
+.column-ideas,.group-layout,.group-pair{display:grid;gap:12px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.column-ideas button{display:grid;text-align:left;gap:8px;padding:18px 14px;white-space:normal}
+.column-ideas button:hover{background:var(--wash)}
+.group-layout{grid-template-columns:minmax(410px,1.25fr) minmax(260px,1fr);align-items:start}
+.group-layout .card{margin:0;padding:21px;min-width:0}
+.group-control{display:grid;gap:5px;font-weight:600;margin:12px 0}
+.group-control input,.group-control select{font-weight:400}
+.group-pair{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 36px;gap:8px;margin:8px 0}
+.group-pair strong{font-size:13px}
+.grouping input,.grouping select{min-width:0}
+.grouping details{margin:16px 0}
+.grouping summary{margin-bottom:10px}
+.group-rule{margin-top:8px;flex-wrap:wrap}
+.group-rule input:not([type=checkbox]){width:80px}
+.group-sample{margin-bottom:12px;overflow-wrap:anywhere}
+.group-sample strong{color:var(--accent)}
+.register-filters{max-height:108px;overflow:auto}
+@media(max-width:1000px){.group-layout,.column-ideas{grid-template-columns:1fr}.group-intro{align-items:start;flex-direction:column}}

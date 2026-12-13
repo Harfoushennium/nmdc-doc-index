@@ -72,6 +72,7 @@ class StudioReviewTests(unittest.TestCase):
                 def click(name):
                     page.get_by_role("button", name=name, exact=True).click()
                 page.locator("nav [data-page=Classification]").click()
+                click("Edit Work scope")
                 expect(page.get_by_label("Work scope resolved documents")).to_have_attribute("value", "1")
                 click("Review values")
                 click("Blocking only (1)")
