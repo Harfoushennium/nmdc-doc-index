@@ -6,7 +6,7 @@ import os
 import sys
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Sequence
 
@@ -19,6 +19,9 @@ from .reporting import write_outputs
 from .rules import Rule, load_rules
 from .selection import assign_selection
 from .source_cache import prepare_local_source_cache
+from .source_scope import scope_map
+from .parser_profiles import load_profiles, select_flat_profile
+from .core import col_number
 from .source_selection import apply_source_exclusions
 from .update_engine import (
     DEFAULT_PARSER_VERSION,
@@ -99,6 +102,7 @@ class RuntimeCatalog:
     work_items: Mapping[str, Sequence[FullWorkItem]]
     initial_flags: Sequence[Mapping[str, Any]]
     owner_excluded_sources: Sequence[str]
+    coverage_scope: Mapping[str, Any] = field(default_factory=dict)
     _processor_flags: List[Dict[str, str]] = field(default_factory=list)
 
     def process(self, source_path: Path, relative_path: str) -> Sequence[Mapping[str, Any]]:
@@ -166,6 +170,7 @@ def build_runtime_catalog(
     exclusions_path: Path,
     profile_output_dir: Path,
     *, profile_cache_dir: Path | None = None, profile_cache_version: str = "", timings: dict | None = None, refresh_profiles: bool = False,
+    parser_config_dir: Path | None = None,
 ) -> RuntimeCatalog:
     data_dir = Path(data_dir).resolve()
     rules = load_rules(rules_path)
@@ -188,6 +193,26 @@ def build_runtime_catalog(
     start = time.perf_counter()
     exact_groups, version_groups = assign_selection(workbooks, rules)
     owner_excluded_sources = sorted(apply_source_exclusions(workbooks, exclusions_path), key=str.casefold)
+    from .selection import _namespace
+    # Exact selected copies across different roots are ambiguous until the
+    # owner chooses the contribution. Do not silently duplicate them.
+    selected_by_hash = {}
+    for workbook in workbooks:
+        if workbook.get("selected_excluded_status") == "SELECTED":
+            selected_by_hash.setdefault(workbook["sha256"], []).append(workbook)
+    duplicate_flags = []
+    for group in selected_by_hash.values():
+        if len({_namespace(w) for w in group}) < 2:
+            continue
+        for workbook in group:
+            workbook["selected_excluded_status"] = "REVIEW_REQUIRED"
+            workbook["selection_exclusion_reason"] = "Identical workbook bytes selected across roots; choose the intended source."
+            duplicate_flags.append({
+                "level": "REVIEW", "code": "CROSS_ROOT_EXACT_DUPLICATE",
+                "source": workbook["relative_path"],
+                "message": workbook["selection_exclusion_reason"],
+                "recommended_action": "Exclude duplicate copies in Files, then restage.",
+            })
     discovery = classification_rows(workbooks, rules)
     enrich_profiles_with_classification(workbooks, discovery)
     write_outputs(workbooks, discovery, exact_groups, version_groups, profile_output_dir)
@@ -195,12 +220,26 @@ def build_runtime_catalog(
     inventory_rows = [_inventory_row(workbook) for workbook in workbooks]
     items, selected_inventory, workbook_review = build_full_worklist(inventory_rows, discovery)
     items, _override_audit = apply_project_identity_overrides(items, _normalized_overrides(overrides_path))
+    profiles=load_profiles(parser_config_dir)
+    if any(p.layout_kind=="flat_event" for p in profiles):
+        by_sheet={(w["relative_path"],s["sheet_name"]):s for w in workbooks for s in w.get("sheets",[])}
+        routed=[]
+        for item in items:
+            sheet=by_sheet.get((item.source_file,item.worksheet),{})
+            rows={int(r["row"]):{col_number(c["ref"]):c["value"] for c in r["cells"]} for r in sheet.get("sample_rows",[])}
+            try:
+                match=select_flat_profile(profiles,item.source_family,item.worksheet,rows)
+            except ValueError as exc:
+                duplicate_flags.append({"level":"REVIEW","code":"PARSER_PROFILE_AMBIGUOUS","source":item.source_file,"source_sheet":item.worksheet,"message":str(exc),"recommended_action":"Correct overlapping parser profile signatures."})
+                continue
+            routed.append(replace(item,parser_profile=match[0]) if match else item)
+        items=routed
 
     by_source: Dict[str, List[FullWorkItem]] = {}
     for item in items:
         by_source.setdefault(item.source_file, []).append(item)
 
-    initial_flags: List[Mapping[str, Any]] = [_flag_from_review(row) for row in workbook_review]
+    initial_flags: List[Mapping[str, Any]] = [*duplicate_flags, *[_flag_from_review(row) for row in workbook_review]]
     selected_sources = {
         str(workbook.get("relative_path", ""))
         for workbook in workbooks
@@ -222,6 +261,17 @@ def build_runtime_catalog(
                 )
             )
 
+    coverage_scope={}
+    for wb in workbooks:
+        source=str(wb["relative_path"])
+        sheets=[]
+        for sh in wb.get("sheets",[]):
+            name=str(sh.get("sheet_name",""))
+            choices=[r for r in discovery if r["workbook_path"]==source and r["worksheet_name"]==name]
+            actions={r["proposed_action"] for r in choices}
+            action="INCLUDE" if "INCLUDE" in actions else ("EXCLUDE" if actions=={"EXCLUDE"} else "REVIEW_REQUIRED")
+            sheets.append({"name":name,"action":action,"reason":"; ".join(sorted({str(r.get("exclusion_reason") or r.get("warning_code") or r.get("notes") or "") for r in choices})), "profile":next((item.parser_profile.profile_id for item in by_source.get(source,[]) if item.worksheet==name and item.parser_profile),"")})
+        coverage_scope[source]={"selection_status":str(wb["selected_excluded_status"]),"selection_reason":str(wb["selection_exclusion_reason"]),"readability":str(wb.get("readability_status","UNKNOWN")),"sheets":sheets}
     if timings is not None:timings["catalog_selection_seconds"]=round(time.perf_counter()-start,3)
     return RuntimeCatalog(
         data_dir=data_dir,
@@ -234,6 +284,7 @@ def build_runtime_catalog(
         work_items=by_source,
         initial_flags=initial_flags,
         owner_excluded_sources=owner_excluded_sources,
+        coverage_scope=coverage_scope,
     )
 
 
@@ -243,7 +294,7 @@ def _config_hashes(config_dir: Path) -> Dict[str, str]:
         return {}
     return {
         path.name: sha256_file(path)
-        for path in sorted(config_dir.glob("*.csv"))
+        for path in sorted([*config_dir.glob("*.csv"), config_dir / "classification_studio.json", config_dir / "parser_profiles.json", config_dir / "custom_fields.json"])
         if path.is_file()
     }
 
@@ -307,10 +358,24 @@ def stage_runtime_update(
     verify_source_content: bool = False,
     extraction_workers: int = 1,
     finalize_stage=None,
+    new_search: bool = False,
+    additional_roots=(),
+    audit_coverage: bool = False,
 ) -> Dict[str, Any]:
+    if new_search:
+        full_rescan = True
     phase_times={}
     original_data_dir = Path(data_dir).resolve()
     state_dir = Path(state_dir).resolve()
+    active_scope = scope_map(original_data_dir, additional_roots)
+    prior_scope = {}
+    if not new_search:
+        from .update_engine import _load_approved_state
+        prior_manifest, _, _ = _load_approved_state(state_dir)
+        prior_scope = prior_manifest.get("source_roots", {})
+    # Retain locations of deferred records even when their root is no longer
+    # selected. Active roots are separately pinned for approval-time checking.
+    all_scope = {**prior_scope, **active_scope}
     rules_path = resolve_config_file(config_dir, "classification_rules.csv")
     overrides_path = resolve_config_file(config_dir, "project_identity_overrides.csv")
     exclusions_path = Path(config_dir) / "source_exclusions.csv"
@@ -325,6 +390,7 @@ def stage_runtime_update(
         original_data_dir,
         state_dir / "source_cache",
         verify_content=verify_source_content,
+        additional_roots=additional_roots,
     )
     if checkpoint is not None: checkpoint("Profile and classify", 0, 0)
     phase_times["mirror_seconds"]=round(time.perf_counter()-start,3)
@@ -339,6 +405,7 @@ def stage_runtime_update(
         profile_cache_version="raw-v1:"+parser_version,
         timings=phase_times,
         refresh_profiles=full_rescan,
+        parser_config_dir=Path(config_dir),
     )
     phase_times["catalog_seconds"]=round(time.perf_counter()-start,3)
     start=time.perf_counter()
@@ -346,6 +413,11 @@ def stage_runtime_update(
     def runtime_finalize(stage_dir: Path, summary: Mapping[str, Any]) -> Dict[str, Any]:
         run_id = str(summary.get("run_id", "") or stage_dir.name)
         _restore_original_data_path(state_dir, run_id, original_data_dir)
+        manifest_path = stage_dir / "manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["source_roots"] = all_scope
+        manifest["active_source_roots"] = active_scope
+        _write_json_atomic(manifest_path, manifest)
         _suppress_expected_owner_selection_flag(state_dir, run_id, catalog.owner_excluded_sources)
         _write_json_atomic(stage_dir / "stage_config_hashes.json", staged_config_hashes)
         updated = dict(summary)
@@ -353,6 +425,23 @@ def stage_runtime_update(
         if summary_path.exists():
             with summary_path.open(encoding="utf-8") as handle:
                 updated = json.load(handle)
+        # The V2 review workflow owns coverage findings. Preserve the existing
+        # V1 parser/exchange contract for callers that do not request the audit.
+        if audit_coverage:
+            from .coverage import stage_coverage
+            from .update_engine import _read_json
+            previous_run=str(prior_manifest.get("run_id","")) if not new_search else ""
+            prior_evidence=_read_json(state_dir/"approved"/"versions"/previous_run/"coverage-evidence.json",{}) if previous_run else {}
+            coverage,coverage_flags=stage_coverage(catalog,stage_dir,manifest,catalog.coverage_scope,prior_evidence,checkpoint)
+            _write_json_atomic(stage_dir/"coverage-evidence.json",coverage)
+            flags_path=stage_dir/"flags.json";flags=_read_json(flags_path,[])
+            flags.extend(coverage_flags)
+            _write_json_atomic(flags_path,flags)
+            updated["review_flags"]=sum(f.get("level")=="REVIEW" for f in flags)
+            updated["blocking_flags"]=sum(f.get("level")=="CONFLICT" for f in flags)
+            updated["coverage_issues"]=coverage["issues"]
+            updated["coverage_unknown_workbooks"]=sum(w["coverage_status"]=="UNKNOWN" for w in coverage["workbooks"])
+            _write_json_atomic(summary_path,updated)
         if finalize_stage is not None:
             extra = finalize_stage(stage_dir, updated)
             if isinstance(extra, Mapping):
@@ -366,7 +455,7 @@ def stage_runtime_update(
         processor=processor,
         # Owner source inclusion/exclusion is selection metadata, not parser
         # configuration. It intentionally does not invalidate extraction caches.
-        config_paths=[rules_path, overrides_path],
+        config_paths=[rules_path, overrides_path]+([Path(config_dir)/"parser_profiles.json"] if (Path(config_dir)/"parser_profiles.json").is_file() else []),
         parser_version=parser_version,
         full_rescan=full_rescan,
         selection_statuses=catalog.selection_statuses,
@@ -374,6 +463,7 @@ def stage_runtime_update(
         post_process_flags=catalog.drain_processor_flags,
         checkpoint=checkpoint,
         finalize_stage=runtime_finalize,
+        new_search=new_search,
     )
     if full_rescan and extraction_workers>1 and len(catalog.work_items)>1:
         from .parallel_extract import FullScanPool

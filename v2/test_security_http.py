@@ -73,7 +73,9 @@ class SecurityHTTPAcceptance(unittest.TestCase):
                         self.assertEqual(response.status,200)
                         self.assertEqual(body,{'status':'closing'})
                     finally:connection.close()
-                thread.join(timeout=5)
+                    # The handler deliberately sends and flushes before starting shutdown.
+                    # Keep the spy installed until the server has actually stopped.
+                    thread.join(timeout=5)
                 self.assertFalse(thread.is_alive())
                 self.assertIn(('send',200),events)
                 self.assertIn(('shutdown_start',None),events)

@@ -62,6 +62,11 @@ namespace NMDC.Desktop
             {
                 if (!File.Exists(TargetPath) || Hash(TargetPath) != originalHash)
                     throw new IOException("The destination changed while exporting; the newer file was retained.");
+                string backup = Path.Combine(Path.GetDirectoryName(TargetPath),Path.GetFileNameWithoutExtension(TargetPath)+".before-"+Guid.NewGuid().ToString("N")+Path.GetExtension(TargetPath));
+                Validate(backup,currentProtectedRoots);
+                File.Copy(TargetPath,backup,false);
+                if(Hash(backup)!=originalHash || Hash(TargetPath)!=originalHash)
+                    throw new IOException("Backup or destination changed before publication; original retained.");
                 // No delete/copy fallback: failure must retain the previously valid export.
                 File.Replace(TemporaryPath, TargetPath, null);
             }

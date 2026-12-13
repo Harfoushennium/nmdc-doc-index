@@ -190,6 +190,7 @@ class JobRecovery(unittest.TestCase):
                     if Path(path).resolve() == locked_target:
                         raise PermissionError(13, "Sharing violation: file locked")
                     return real_sha(path, *args, **kwargs)
+                real_sleep = time.sleep
                 with patch("nmdc_profiler.source_access.time.sleep", return_value=None), \
                      patch("nmdc_profiler.source_cache.time.sleep", return_value=None), \
                      patch("nmdc_profiler.update_engine.sha256_file", side_effect=locked_sha), \
@@ -197,7 +198,7 @@ class JobRecovery(unittest.TestCase):
                     app.start(False)
                     deadline = time.time() + 15
                     while app.job["status"] == "running" and time.time() < deadline:
-                        time.sleep(0.05)
+                        real_sleep(0.05)
                 self.assertEqual(app.job["status"], "error", app.job)
                 self.assertTrue(app.settings["requires_rescan"])
                 self.assertEqual(app.approved()["records"], approved_before)

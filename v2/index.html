@@ -1,1 +1,98 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NMDC Document Index V2</title><link rel="stylesheet" href="/style.css"><script src="/desktop_bridge.js" defer></script><script src="/app.js" defer></script></head><body><aside><h2>NMDC <span>V2</span></h2><p>Document Index</p><nav><button data-page="Dashboard">Dashboard</button><button data-page="Sources">Sources &amp; jobs</button><button data-page="Index">Consolidated index</button><button data-page="Review">File review &amp; flags</button><button data-page="Rules">Rules &amp; mappings</button><button data-page="History">History &amp; reports</button><button data-page="Export">Export</button><button data-page="Settings">Settings</button></nav><p class="muted">RC1 candidate — acceptance pending</p><button id="exit">Exit application</button></aside><main><header><div><h1 id="title">Dashboard</h1><p id="status" role="status">Connecting…</p></div><button id="refresh">Refresh</button></header><div id="notice" role="alert"></div><section id="content"></section><footer>Local processing · Read-only DATA · Approved records exported only</footer></main></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NMDC Document Index V2</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/desktop_bridge.js" defer>
+</script>
+<script src="/grid.js" defer>
+</script>
+<script src="/app.js" defer>
+</script>
+</head>
+<body>
+<aside id="sidebar">
+<div class="brand-row">
+<div>
+<h2>NMDC
+</h2>
+<p>Document Index</p>
+</div>
+<button id="toggle-sidebar" type="button" title="Collapse sidebar" aria-label="Collapse sidebar">«</button>
+</div>
+<nav aria-label="Workspace">
+<button data-page="Documents" aria-label="Documents" title="Documents">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 3h12v6M4 3v18h7M7 7h6M7 11h3M18 18l4 4"/><circle cx="15" cy="15" r="5"/></svg>
+<span>Documents</span></button>
+<button data-page="Files" aria-label="Update index" title="Update index">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+<path d="M3 6V4h7l3 3h8v13H3z M3 10h18"/>
+</svg>
+<span>Update index</span>
+</button><button data-page="Review" aria-label="Review" title="Review">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+<path d="M6 4H4v17h16V4h-3 M8 2h8v5H8z M8 14l3 3 5-6"/>
+</svg>
+<span>Review</span>
+</button><button data-page="Results" aria-label="Export" title="Export">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+<path d="M4 3h16v18H4z M4 9h16 M4 15h16 M10 9v12"/>
+</svg>
+<span>Export</span>
+</button>
+<p class="nav-section">MANAGE</p>
+<button data-page="Dashboard" aria-label="Source folders" title="Source folders">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+<path d="M3 3h7v9H3z M14 3h7v5h-7z M3 16h7v5H3z M14 12h7v9h-7z"/>
+</svg>
+<span>Source folders</span>
+</button><button data-page="Classification" aria-label="Grouping columns" title="Grouping columns">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+<path d="M3 3h6v6H3z M6 9v10h8 M6 12h8 M14 9h7v5h-7z M14 17h7v5h-7z"/>
+</svg>
+<span>Grouping columns</span>
+</button><button data-page="History" aria-label="History" title="History">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+<path d="M3 4v6h6 M3 10a9 9 0 1 1 1 7 M12 7v6l4 2"/>
+</svg>
+<span>History</span>
+</button></nav>
+<div class="nav-bottom"><nav aria-label="Preferences"><button data-page="Settings" aria-label="Settings" title="Settings">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+<path d="M3 6h4m4 0h10 M3 17h11m4 0h3 M7 3h4v6H7z M14 14h4v6h-4z"/>
+</svg>
+<span>Settings</span>
+</button></nav>
+<p class="muted">Test build</p>
+<p id="build-identity" class="muted" aria-label="Package build revision">Checking build…</p>
+<button id="exit" title="Exit application" aria-label="Exit application" type="button">
+<span>Exit application</span>
+</button>
+</div>
+<div id="sidebar-resizer" class="grip" title="Drag to resize. Double-click to reset."></div>
+</aside>
+<main>
+<header>
+<div>
+<h1 id="title">Dashboard</h1>
+<p id="status" role="status">Connecting…</p>
+</div>
+<div class="header-actions">
+<button id="quick-jump">Jump · Ctrl K</button>
+<button id="theme-toggle">Theme</button>
+<button id="help-report" type="button">Help / Report Issue</button>
+<button id="refresh" type="button">Refresh</button>
+</div>
+</header>
+<div id="stepper" class="stepper" aria-label="Workflow progress">
+</div>
+<div id="notice" role="alert">
+</div>
+<section id="content">
+</section>
+<footer>Local processing · Read-only DATA · Approved snapshots exported only</footer>
+</main>
+</body>
+</html>

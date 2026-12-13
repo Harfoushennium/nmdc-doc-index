@@ -26,6 +26,7 @@ REQUIRED_DESKTOP_FILES = (
     "desktop-build.json",
 )
 FORBIDDEN_TEST_TOKENS = ("nativesmoke", "shellpolicytests")
+UI_ASSETS = ("index.html", "app.js", "grid.js", "desktop_bridge.js", "style.css")
 
 
 def digest(path):
@@ -66,6 +67,24 @@ def validate_native_build(built):
     return meta
 
 
+def verify_packaged_ui(built, root):
+    """Fail packaging if any deployed UI file differs from the checked-out source.
+
+    Compare exact working-tree bytes (including Windows checkout line endings).
+    This is a provenance gate, not a claim of visual acceptance.
+    """
+    evidence = {}
+    for name in UI_ASSETS:
+        source = root / "v2" / name
+        packaged = built / "_internal" / "v2" / name
+        if not packaged.is_file() or not source.is_file():
+            raise ValueError("Missing deployed UI asset: " + name)
+        if packaged.read_bytes() != source.read_bytes():
+            raise ValueError("Packaged UI asset differs from checked-out source: " + name)
+        evidence[name] = digest(packaged)
+    return evidence
+
+
 def assemble(built, destination):
     root = Path(__file__).resolve().parents[1]
     if destination.exists():
@@ -75,6 +94,7 @@ def assemble(built, destination):
     dirty = subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=no"], cwd=root, text=True)
     if dirty.strip():
         raise ValueError("Commit tracked release changes before pinning the candidate")
+    ui_asset_hashes = verify_packaged_ui(built, root)
     shutil.copytree(built, destination)
     for name in ("Run-UAT.ps1", "UAT-GUIDE.md", "README.md"):
         shutil.copy2(root / "v2" / name, destination / name)
@@ -136,9 +156,12 @@ def assemble(built, destination):
         files.append({"path": rel, "bytes": path.stat().st_size, "sha256": digest(path)})
     manifest = {
         "schema": 2,
-        "version": "Desktop-RC1",
+        "version": "Desktop-RC1-" + commit[:12],
         "status": "candidate - owner acceptance pending",
         "commit": commit,
+        "ux_contract": "RC-NMDC-UX-001 v1.0",
+        "ui_asset_sha256": ui_asset_hashes,
+        "visual_acceptance": "NOT RUN unless supported by separate exact-build evidence",
         "desktop": {
             "host_kind": desktop_meta["host_kind"],
             "entrypoint": "Launch.exe",

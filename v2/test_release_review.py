@@ -46,7 +46,9 @@ class ReviewAcceptance(unittest.TestCase):
         self.stage();p=self.app.proposal();self.assertEqual({f["Source File"] for f in p["files"]},{"B.xlsx","C.xlsx","D.xlsx"})
     def test_accepted_removal_requires_documented_intent(self):
         self.write("A.xlsx","A");self.write("B.xlsx","B");self.stage();self.approve()
-        (self.data/"A.xlsx").unlink();self.stage();p=self.app.proposal();self.save(p)
+        (self.data/"A.xlsx").unlink();self.stage();p=self.app.proposal()
+        self.assertFalse(p["files"][0]["Accept Update?"])
+        p["files"][0]["Accept Update?"]=True;self.save(p)
         with self.assertRaisesRegex(ValueError,"document removal"):self.app.approve({"run":p["run"]})
         self.assertEqual(self.values(),{"A.xlsx":"A","B.xlsx":"B"})
         p=self.app.proposal();p["files"][0]["Owner Note"]="Intentional removal confirmed";self.save(p)

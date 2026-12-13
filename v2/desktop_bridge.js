@@ -2,7 +2,7 @@
 // Small, fixed desktop bridge; the engine remains authoritative for all validations.
 (() => {
   const bridge = window.chrome?.webview;
-  const paths = new Set(["/api/select", "/api/report-directory", "/api/migration-preview", "/api/migration-source", "/api/restore-copy"]);
+  const paths = new Set(["/api/select", "/api/report-directory", "/api/migration-preview", "/api/migration-source", "/api/restore-copy", "/api/pick-workbook"]);
   const pending = new Map();
   const pendingDownloads = new Map();
   let sequence = 0;
@@ -33,6 +33,7 @@
         status: typeof reply.status === "string" ? reply.status : "failed",
         filename: typeof reply.filename === "string" ? reply.filename : dl.filename,
         error: typeof reply.error === "string" ? reply.error : "",
+        receipt: typeof reply.receipt === "string" ? reply.receipt : "",
       });
       return;
     }
@@ -48,7 +49,8 @@
   });
 
   window.nmdcDesktopSelection = async (path, body, timeoutMs = 300000) => {
-    if (!bridge || body === undefined || !paths.has(path) || body.clear) return body;
+    const needsDialog = paths.has(path) || (path === "/api/source-roots" && body && body.action === "add" && !body.path && !body.selected_path);
+    if (!bridge || body === undefined || !needsDialog || body.clear) return body;
     if (dialogInFlight) throw Error("A selection dialog is already open. Complete or cancel it first.");
     dialogInFlight = true;
     const selected_path = await new Promise((resolve, reject) => {
@@ -68,6 +70,11 @@
       }
     });
     return { ...body, selected_path };
+  };
+
+  window.nmdcDesktopOpenDelivered = (receipt,action) => {
+    if(!bridge||!receipt)return false;
+    bridge.postMessage({type:"open-delivered-export",id:"open-"+(++sequence),receipt,action});return true;
   };
 
   window.nmdcDesktopSaveDownload = async (blob, filename, timeoutMs = 300000) => {

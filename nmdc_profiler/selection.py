@@ -1,8 +1,33 @@
 from __future__ import annotations
 import hashlib
+import re
+from pathlib import PurePosixPath
 from collections import defaultdict
 from typing import Dict, List, Sequence, Tuple
 from .rules import Rule, file_exclusion
+from .source_scope import unqualified_parts
+
+
+def _namespace(wb):
+    parts = str(wb['relative_path']).split('/')
+    return parts[0] if unqualified_parts(parts) != parts else ''
+
+
+def register_version_key(relative_path: str) -> str:
+    """Only group versioned copies of one named register in the same directory.
+
+    The family/project/register type is not a unique identity. In particular,
+    UNKNOWN_REGISTER is shared by many unrelated sources in the same project.
+    Keep distinct stems and roots separate while handling dated and named copies.
+    """
+    path = PurePosixPath(relative_path)
+    stem = path.stem.casefold().strip()
+    for suffix in (
+        r"[ _-]+(?:\d{4}[-_]\d{2}[-_]\d{2}|\d{2}[-_]\d{2}[-_]\d{4})$",
+        r"[ _-]+(?:(?:rev(?:ision)?|r|v|ver|copy|final|draft)[ ._-]*\d+[a-z]*|latest|revised|new)$",
+    ):
+        stem = re.sub(suffix, "", stem).strip()
+    return f"{path.parent.as_posix().casefold()}/{stem}"
 
 
 def assign_selection(workbooks: List[Dict[str,object]], rules: Sequence[Rule]) -> Tuple[List[Dict[str,object]],List[Dict[str,object]]]:
@@ -24,7 +49,9 @@ def assign_selection(workbooks: List[Dict[str,object]], rules: Sequence[Rule]) -
         projects=list(wb.get("inferred_project_numbers",[]))
         if not projects:
             wb["selected_excluded_status"]="REVIEW_REQUIRED"; wb["selection_exclusion_reason"]="No project identity inferred from path"; wb["warnings"].append("PROJECT_ID_NOT_INFERRED"); continue
-        logical[(str(wb["source_family"]),"+".join(projects),str(wb["logical_register_identity"]))].append(wb)
+        key=(str(wb["source_family"]),"+".join(projects),str(wb["logical_register_identity"]),register_version_key(str(wb["relative_path"])))
+        namespace=_namespace(wb)
+        logical[key+(namespace,) if namespace else key].append(wb)
     groups=[]
     for key in sorted(logical):
         group=logical[key]; gid="VER-"+hashlib.sha1("|".join(key).encode()).hexdigest()[:10]

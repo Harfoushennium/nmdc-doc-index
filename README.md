@@ -1,5 +1,7 @@
 # NMDC Document Index
 
+**Controlled rebuild:** [Project dashboard, prototype download and visual evidence](docs/qa/ui-rebuild-approved/PROJECT-DASHBOARD.md). Historical product status below is retained; consult the current rebuild branch/PR before acting.
+
 ## Purpose
 
 This repository will build and maintain a consolidated, searchable index of NMDC project deliverable registers stored as Excel workbooks under `DATA/`.
