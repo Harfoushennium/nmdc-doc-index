@@ -649,7 +649,7 @@ async function renderFiles(s, seq) {
       button("Clear visible",()=>setVisible(false,false)),
       button("Invert visible",()=>grid.invertChecked()),saveSelection);
   } else {
-    dCard.append(el("p", "No workbooks found. Check your source folders on Dashboard.", "muted"));
+    dCard.append(el("p", "No workbooks found. Check the locations in Source folders.", "muted"));
   }
 
   // Coverage verification summary
@@ -1116,7 +1116,7 @@ async function renderClassification(s, seq) {
         prevBox.replaceChildren(el("p","Matched: "+res.found+" / "+res.rows.length+" · Required scope: "+(f.requirement==="optional"?0:res.applicable)+" · Missing required: "+res.missing_required+" · Valid blanks: "+res.valid_blanks+" · Conflicts: "+res.conflicts+" · Stale: "+res.stale_decisions));
         const allRows=res.rows||[];
         if(!allRows.length){
-          prevBox.append(el("p","No documents to preview. Run a scan from Files or switch to Update Existing Index to review approved records."));
+          prevBox.append(el("p","No documents to preview. Run a scan from Update index or switch to Update Existing Index to review approved records."));
           return;
         }
         const impact=res.impact_counts||{};
@@ -1308,7 +1308,7 @@ async function renderClassification(s, seq) {
     const mbar = editGrid(km, ["Enabled?", "Field Name", "Keyword / Pattern", "Result", "Match Type", "Priority", "Notes"], custom.mappings, { "Enabled?": true, "Match Type": "CONTAINS", Priority: "10" });
     mbar.append(button("Save and apply custom fields", async () => {
       await api("/api/custom-fields", custom);
-      notice("Derived fields saved. Open Results → Browse Consolidated Index (Documents) to see the results.");
+      notice("Derived fields saved. Open Export → Browse Consolidated Index (Documents) to see the results.");
     }, "primary"));
     return;
   }
@@ -1346,7 +1346,7 @@ async function renderReview(s, seq) {
   if (!r.run) {
     const done=card("No pending proposal");
     const ready=s.approved_run && s.settings.workflow_mode!=="new" && !s.settings.requires_rescan;
-    done.append(el("p",ready?"The approved index is ready. Open Results to generate Excel.":"Scan source workbooks to prepare a proposal."),
+    done.append(el("p",ready?"Your index is ready. Open Documents to check revisions or export to Excel.":"Scan source workbooks to prepare a proposal."),
       ready?button("View documents",()=>navigate("Documents"),"primary"):button("Open files",()=>navigate("Files"),"primary"));
     return;
   }
@@ -1776,7 +1776,7 @@ async function renderResults(s, seq) {
       drawColumns();
       if(profile){const changes=Object.values(schema.unselected_columns||{}).flat(),missing=Object.values(schema.missing_profile_columns||{}).flat();if(changes.length||missing.length)columnsBox.prepend(el("p","Profile review: "+changes.length+" available unselected columns; "+missing.length+" unavailable saved columns.","muted"));}
     }
-    const preview=button("2. Preview selected output",async()=>{
+    const preview=button("Preview workbook",async()=>{
       clearPlan();
       planBox.replaceChildren(el("p","Checking workbook capacity and preparing sample rows…","muted"));
       const version=planVersion;
@@ -1808,7 +1808,7 @@ async function renderResults(s, seq) {
       }
       download.disabled=latestPlan.preflight.blocked;
     });
-    const download=button("3. Generate & Save",async()=>{
+    const download=button("Save workbook",async()=>{
       if(!latestPlan)throw Error("Preview current columns before generating.");
       const p=params();p.set("run",latestPlan.run);p.set("preview",latestPlan.preview);
       let filename="NMDC_DOCUMENT_INDEX.xlsx";
@@ -1827,7 +1827,7 @@ async function renderResults(s, seq) {
       }
     },"primary");
     expCheck.onchange=()=>{if(preview.disabled)loadSchema(profileSelect.value).catch(e=>notice(e.message));else clearPlan();};download.disabled=true;
-    profileBar.append(el("span","1. Select information"),profileSelect,button("Save profile",async()=>{
+    profileBar.append(el("span","Select information"),profileSelect,button("Save profile",async()=>{
       if(preview.disabled)throw Error("Wait until the selected profile has loaded.");
       const name=prompt("Multi-sheet export profile name",profileSelect.value);if(!name)return;
       await api("/api/multisheet-profile",{name,columns:selected,explorer:expCheck.checked});notice("Profile saved.");await render();
@@ -2663,7 +2663,7 @@ async function renderDocuments(s,seq){
       }
       const index=Math.max(0,data.rows.findIndex(r=>r.Global_Document_Key===state.selected));
       choose(body.rows[index],data.rows[index]);
-      const prev=button("Previous",()=>{state.page--;fetchRows();}),next=button("Next",()=>{state.page++;fetchRows();});
+      const prev=button("Previous",()=>{prev.disabled=next.disabled=true;state.page--;fetchRows();}),next=button("Next",()=>{prev.disabled=next.disabled=true;state.page++;fetchRows();});
       prev.disabled=state.page===0;next.disabled=(state.page+1)*100>=data.count;
       pager.append(el("span",(state.page*100+1)+"–"+(state.page*100+data.rows.length)+" of "+data.count.toLocaleString()),prev,next);
     }catch(e){if(seq===sequence&&req===request){count.textContent="Register unavailable";notice(e.message);}}
@@ -2697,7 +2697,7 @@ async function renderDocuments(s,seq){
       try{
         const result=await api("/api/document-history?"+new URLSearchParams({run:state.run,document:row.Global_Document_Key,selected}));
         if(seq!==sequence||ticket!==id||version!==change)return;
-        if(!selected){
+        if(!selected&&!revs.childElementCount){
           for(const warning of result.warnings)revs.append(el("p",warning.reason,"badge warn"));
           for(const rev of result.revisions){
             const b=button(rev.Revision||"Unlabelled",()=>transactions(rev.Revision_Key));

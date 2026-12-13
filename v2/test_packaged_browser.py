@@ -236,9 +236,9 @@ def test(exe):
 
                 page.locator("nav").get_by_role("button", name="Export", exact=True).click()
                 page.get_by_role("button", name="Generate Multi-Sheet Excel & Exports", exact=True).click()
-                generate = page.get_by_role("button", name="3. Generate & Save", exact=True)
+                generate = page.get_by_role("button", name="Save workbook", exact=True)
                 expect(generate).to_be_disabled()
-                page.get_by_role("button", name="2. Preview selected output", exact=True).click()
+                page.get_by_role("button", name="Preview workbook", exact=True).click()
                 expect(generate).to_be_enabled()
                 capture("14-excel-preview")
                 with page.expect_download() as ms_dl:

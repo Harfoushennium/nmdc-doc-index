@@ -178,10 +178,10 @@ class UxBrowserE2ETests(unittest.TestCase):
                     expect(page.get_by_role("cell", name="Browser result", exact=True)).to_be_visible()
 
                     page.get_by_role("button", name="Generate Multi-Sheet Excel & Exports", exact=True).click()
-                    page.get_by_role("button", name="2. Preview selected output", exact=True).click()
+                    page.get_by_role("button", name="Preview workbook", exact=True).click()
                     expect(page.get_by_text("Documents: 1 · Revisions:", exact=False)).to_be_visible()
                     with page.expect_download() as dl:
-                        page.get_by_role("button", name="3. Generate & Save", exact=True).click()
+                        page.get_by_role("button", name="Save workbook", exact=True).click()
                     out_xlsx = root / "multisheet.xlsx"
                     dl.value.save_as(out_xlsx)
                     with zipfile.ZipFile(out_xlsx) as zf:
