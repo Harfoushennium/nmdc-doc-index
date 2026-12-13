@@ -1,5 +1,29 @@
 # NMDC Document Index
 
+**Desktop implementation candidate · 13 December 2026**
+[Windows builds and checks](https://github.com/Harfoushennium/nmdc-doc-index/actions/workflows/nmdc-v2-standalone-candidate.yml) · [Previous checkpoint](https://github.com/Harfoushennium/nmdc-doc-index/commit/259c7648d6a1663a676c341ab17c2c0c73b59ff3) · [Workflow requirements](../../architecture/RC-NMDC-UX-001-v1.0.md)
+
+Use the build matching this branch's commit. The prototype ZIP below belongs to the design archive.
+
+| Scope | Implemented and checked locally | Still to verify or complete |
+|---|---|---|
+| R01–06 | Resizable navigation, Ctrl+K, stage gating, source reset and restore, staged totals, project search | Full REV04.5 visual comparison and keyboard audit |
+| R07–09 | Workbook filters, undo/redo, measured progress, evidence for unmatched rows | 19 review flags, including 55 unidentified rows and 10 unmapped cells. One workbook has unknown coverage. |
+| R10–15 | Two-column studio, clickable values, missing-value review, decision retention and ordering | Custom hierarchy depth, alias suggestions and persistent undo |
+| R16–18 | Group-level change impact, explicit deferral, issue evidence and save-before-approval | Review outstanding source exceptions and verify targeted repair navigation |
+| R19–23 | Revision explorer, three-table workbook, export previews, large-output checks and native workbook selection code | Physical Excel links, update fidelity, high-volume splits and both Windows PCs |
+| R24–28 | Filtered history export with delivery tracking, settings, recovery and local report workflows | Full maintenance rollback and owner acceptance |
+
+**Local evidence** — 286 engine checks passed, 129 V2 checks passed and two Windows-only checks skipped. The read-only benchmark covered 56 workbooks and 40,494 unique events. Full and incremental results matched. Source hashes were unchanged. Structural Excel validation passed. These checks do not establish complete semantic extraction. Independent source review covered the earlier checkpoint's workflow, CSV tracking and browser exports. Final native acceptance remains open.
+
+**Real application in Chromium, synthetic fixtures**
+
+![Dashboard](candidate/Dashboard.jpg)
+
+[Dark mode](candidate/Dark.jpg) · [Classification](candidate/Classification.jpg) · [Review](candidate/04-review-detail.png) · [Document history](candidate/Explorer.jpg) · [Excel preview](candidate/14-excel-preview.png)
+
+## Design archive
+
 **Reconstructed prototype · Design review**
 
 Evidence checked 3 December 2026.

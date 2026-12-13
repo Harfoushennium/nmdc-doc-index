@@ -34,6 +34,7 @@ let indexColumns = [];
 let rowRequest = 0;
 let resultsTab = "generate";
 let settingsTab = "general";
+let dashboardField=null;
 let classTab = "studio";
 let reviewTab = "decisions";
 let wizardState = null;
@@ -226,7 +227,9 @@ async function status() {
   $("status").textContent = "Job: " + currentStatus.job.status + " · Approved events: " + currentStatus.events.toLocaleString();
   const identity=currentStatus.package||{};
   const build=$("build-identity");if(build){build.textContent=identity.revision?"Build "+identity.revision.slice(0,12):identity.kind||"Unidentified build";build.title=(identity.contract||"Unspecified UX contract")+(identity.revision?" · "+identity.revision:"");}
-  document.body.classList.toggle("dark", currentStatus.settings.theme === "dark");
+  const dark=currentStatus.settings.theme==="dark";
+  document.body.classList.toggle("dark",dark);
+  $("theme-toggle").textContent=dark?"Light mode":"Dark mode";
   document.body.classList.toggle("compact", currentStatus.settings.density === "compact");
   return currentStatus;
 }
@@ -507,7 +510,12 @@ async function renderDashboard(s, seq) {
     for(const [field,rows] of Object.entries(metrics.groups)){
       const chart=card("Documents by "+field,charts);
       for(const row of rows){
-        const line=el("div",undefined,"distribution");
+        const line=button("",()=>{
+          dashboardField={field,value:row.value};classTab="studio";wizardState=null;
+          return navigate("Classification");
+        },"distribution");
+        line.disabled=mode==="new"||Boolean(metrics.proposed.run)||Boolean(wizardState);
+        line.title=line.disabled?"Chart shows the previous approved snapshot":"Inspect matching documents";
         const meter=el("progress");
         meter.max=Math.max(1,metrics.documents);
         meter.value=row.count;
@@ -592,7 +600,7 @@ async function renderFiles(s, seq) {
       else if($("notice").textContent==="Save the file selection before scanning.")notice("");
     };
     const grid=window.NmdcGrid.create(host, {
-      label:"discovered workbooks",rows:disc.files,rowId:r=>r.id,canCheck:eligible,initialChecked:[...initial],reorderable:true,
+      label:"discovered workbooks",facets:["status","group"],rows:disc.files,rowId:r=>r.id,canCheck:eligible,initialChecked:[...initial],reorderable:true,
       columns:[
         {key:"filename",label:"Workbook"},{key:"project",label:"Project"},{key:"group",label:"Main group"},
         {key:"modified",label:"Modified date"},{key:"status",label:"Status"},{key:"approved_rows",label:"Approved events"},{key:"relative_path",label:"Relative path"}
@@ -602,7 +610,11 @@ async function renderFiles(s, seq) {
         const visible=new Set(g.visibleRows().map(row=>row.id));
         g.setChecked([...g.getChecked()].filter(id=>!visible.has(id)||!ids.has(id)));
       },
-      renderDetail:(detail,r)=>detail.append(el("p",r.source_root+" / "+r.relative_path),el("p",r.reason||"Ready"))
+      renderDetail:(detail,r)=>detail.append(el("p",r.source_root+" / "+r.relative_path),el("p",r.reason||"Ready"),
+        button("Inspect workbook",()=>openDrawer(r.filename,[
+          el("h3",r.status),el("p",r.reason||"Ready"),el("p",r.source_root+" / "+r.relative_path),
+          el("p","Project "+r.project+" · "+r.group),el("p","Modified "+r.modified),
+          el("p",r.approved_rows+" approved events")])) )
     });
     saveSelection=button("Save file selection",async()=>{
       const checked=grid.getChecked();
@@ -731,14 +743,21 @@ async function renderClassification(s, seq) {
       }).map(other=>other.name);
     }
     if (!wizardState) {
-      const c = card("Dynamic classifications (" + (st.fields?.length || 0) + ")");
-      const bar = toolbar(c);
-      bar.append(button("+ Add Classification (6-stage wizard)", () => openWizard(null), "primary"),
-        el("span",data.document_count+" documents · Changes take effect after a new scan and approval.","muted"));
-      if (!st.fields?.length) {
-        c.append(el("p","Add a column such as Vessel Name or Work Type. Choose how to find values, review matches and decide what to export."));
-        return;
+      const layout=el("div",undefined,"studio-layout");content.append(layout);
+      const rail=card("Fields",layout), workspace=card("",layout);
+      rail.classList.add("studio-rail");workspace.classList.add("studio-work");
+      const add=button("+ New field",()=>openWizard(null),"primary");
+      add.setAttribute("aria-label","+ Add Classification (6-stage wizard)");
+      add.title="Add classification in six steps";
+      rail.append(add);
+      const lists=el("details");lists.append(el("summary","Search lists ("+(st.search_lists?.length||0)+")"));
+      for(const list of st.search_lists||[]){
+        lists.append(button(list.name+" · "+list.items.length,()=>{
+          openWizard(null);wizardState.field.method="search_list";wizardState.field.search_list_id=list.id;
+        }));
       }
+      lists.append(button("Use a new list",()=>{openWizard(null);wizardState.field.method="search_list";}));
+      rail.append(lists);
       const summaries = new Map((data.summaries || []).map(x => [x.field_id,x]));
       const rows = st.fields.map(f => {
         const summary=summaries.get(f.id);
@@ -747,21 +766,35 @@ async function renderClassification(s, seq) {
           progress:summary&&data.document_count?summary.completion_pct:null,
           heading:f.include_excel===false?"Excluded":f.heading||f.name};
       }).sort((a,b)=>(a.position??100)-(b.position??100));
-      const host=el("div"); c.append(host);
-      window.NmdcGrid.create(host,{rows,rowId:r=>r.id,selectable:false,reorderable:true,
-        label:"Classification fields",initialActiveId:(rows.find(r=>r.review>0)||rows[0]).id,
-        columns:[{key:"name",label:"Classification"},{key:"progress",label:"Resolved",render:r=>r.progress===null?"—":r.progress+"%"},
-          {key:"found",label:"Found"},{key:"review",label:"Blocking"},{key:"conflicts",label:"Conflicts"},
-          {key:"blanks",label:"Valid blanks"},{key:"heading",label:"Excel heading"}],
-        renderDetail:(detail,row)=>{
-          const field=st.fields.find(x=>x.id===row.id), summary=summaries.get(row.id);
-          detail.append(el("strong",field.name),el("span","  ·  "+(methods.find(m=>m[0]===field.method)?.[1]||field.method)+"  ·  "+(field.requirement||"optional"),"muted"));
+      const builtins=["Source Family","Discipline","Category","Subcategory"].map(name=>({name,builtin:true}));
+      const choices=new Map();
+      function railGroup(title,fields){
+        rail.append(el("h4",title));
+        for(const field of fields){
+          const pick=button(field.name,()=>showField(field));
+          if(field.review>0)pick.append(el("span",field.review+" blocking","studio-issue"));
+          choices.set(field,pick);rail.append(pick);
+        }
+      }
+      railGroup("Source fields",builtins);
+      railGroup("Your classifications",rows);
+      if(!rows.length)rail.append(el("p","Add a field to detect vessel names, work types or other values.","muted"));
+      const initialField=dashboardField;dashboardField=null;
+      let ticket=0;
+      async function showField(row){
+        const request=++ticket;
+        for(const [item,pick] of choices)pick.setAttribute("aria-pressed",String(item===row));
+        const field=row.builtin?row:st.fields.find(x=>x.id===row.id);
+        workspace.replaceChildren(el("h3",field.name));
+        const detail=el("div");workspace.append(detail);
+        if(!row.builtin){
+          const summary=summaries.get(row.id);
+          detail.append(el("span",(methods.find(m=>m[0]===field.method)?.[1]||field.method)+" · "+(field.requirement||"optional"),"muted"));
           if(summary&&data.document_count){
             const line=toolbar(detail), progress=el("progress");
             progress.max=data.document_count;progress.value=summary.found+summary.valid_blanks;
             progress.setAttribute("aria-label",field.name+" resolved documents");
-            line.append(progress,el("span",progress.value+" / "+progress.max+" resolved · "+summary.missing_required+" missing required · "+summary.stale_decisions+" stale decisions"));
-            if(summary.distribution?.length)detail.append(el("p","Most frequent values · "+summary.distribution.slice(0,5).map(x=>x.value+" ("+x.count+")").join(" · "),"muted"));
+            line.append(progress,el("span",progress.value+" / "+progress.max+" resolved · "+summary.missing_required+" missing required · "+summary.conflicts+" conflicts · "+summary.stale_decisions+" stale decisions"));
           }
           const actions=toolbar(detail);
           actions.append(button("Review values",()=>openWizard(field,5),"primary"),
@@ -784,7 +817,97 @@ async function renderClassification(s, seq) {
               }));
               content.prepend(banner);
             }));
-        }});
+        }else{
+          const tools=toolbar(detail);
+          tools.append(el("span","Extracted from registers · Source files stay unchanged.","muted"),
+            button("Edit rules",()=>{classTab="rules";rerender();}));
+        }
+        if(!data.document_count){
+          workspace.append(el("p","Scan your registers to see how documents are classified.","muted"),button("Go to Files",()=>navigate("Files")));return;
+        }
+        if(field.enabled===false){workspace.append(el("p","This field is disabled."));return;}
+        const panel=el("div","Loading document values…","studio-panel");workspace.append(panel);
+        // Use the same proposal as the wizard, including before first approval.
+        // A direct projection is previewed only, never added to the user's fields.
+        const projection=row.builtin?{id:"preview-"+crypto.randomUUID(),name:"Preview "+crypto.randomUUID(),
+          method:"direct",source_field:row.name,position:0}:field;
+        let result;
+        try{result=await api("/api/classification/preview",{field:projection});}
+        catch(e){panel.textContent=e.message;return;}
+        if(request!==ticket||seq!==sequence)return;
+        const docs=result.rows;
+        const missing=docs.filter(r=>r.blocking||r.status==="BLANK"||r.status==="FOUND"&&String(r.value).toUpperCase()==="UNCLASSIFIED");
+        const views=[["map","Visual map"],["fix","Fix missing ("+missing.length+")"],["docs","All documents"],["excel","Excel preview"]];
+        const body=el("div");
+        function view(key,filtered=null,title=""){
+          panel.replaceChildren();body.replaceChildren();
+          tabsBar(panel,views,key,v=>view(v));panel.append(body);
+          if(key==="map"){
+            const groups=new Map();
+            for(const doc of docs){
+              const value=doc.status==="VALID_BLANK"?"Valid blank":doc.value||"Unassigned";
+              if(!groups.has(value))groups.set(value,[]);
+              groups.get(value).push(doc);
+            }
+            const bar=toolbar(body);
+            bar.append(el("span",docs.length.toLocaleString()+" documents · Select a bar to see the matching rows.","muted"));
+            if(!row.builtin)bar.append(button("Hierarchy tree",()=>{openWizard(field,5);wizardState.previewGroup="hierarchy";}));
+            const chart=el("div",undefined,"studio-bars");body.append(chart);
+            const ranked=[...groups].sort((a,b)=>b[1].length-a[1].length||a[0].localeCompare(b[0]));
+            if(ranked.length>50)bar.append(el("span","Top 50 of "+ranked.length+" groups","muted"));
+            for(const [value,members] of ranked.slice(0,50)){
+              const item=button("",()=>view("docs",members,value),"studio-bar");
+              const meter=el("progress");meter.max=docs.length;meter.value=members.length;
+              meter.setAttribute("aria-hidden","true");
+              item.append(el("span",value),meter,el("span",members.length.toLocaleString()+" · "+(100*members.length/docs.length).toFixed(1)+"%"));
+              chart.append(item);
+            }
+            return;
+          }
+          const excel=key==="excel";
+          if(excel){
+            if(field.include_excel===false){body.append(el("p","Excluded from standard Excel output. Use Edit Excel output to include this column."));return;}
+            body.append(el("p","Column preview · "+(field.heading||field.name)+" · Export uses approved values only.","muted"));
+          }
+          const source=filtered||(key==="fix"?missing:docs);
+          if(filtered)body.append(button(title+" ×",()=>view("docs")));
+          if(key==="fix"&&!row.builtin&&source.length)body.append(button("Review unresolved values",()=>{
+            openWizard(field,5);wizardState.unresolvedOnly=true;
+          },"primary"));
+          if(!source.length){body.append(el("p","No matching documents."));return;}
+          const tools=toolbar(body), search=el("input"), count=el("span","","muted"), grid=el("div");
+          search.type="search";search.placeholder="Search documents…";search.setAttribute("aria-label","Search classified documents");
+          let offset=0,matches=source;
+          const prev=button("Previous",()=>{offset-=50;draw();}),next=button("Next",()=>{offset+=50;draw();});
+          tools.append(search,count,prev,next);body.append(grid);
+          search.oninput=()=>{
+            const term=search.value.trim().toLowerCase();
+            matches=term?source.filter(r=>[r.document_no,r.document_title,r.project_no,r.value].some(v=>String(v).toLowerCase().includes(term))):source;
+            offset=0;draw();
+          };
+          function draw(){
+            grid.replaceChildren();
+            count.textContent=matches.length?(offset+1)+"–"+Math.min(offset+50,matches.length)+" of "+matches.length:"No matches";
+            prev.disabled=!offset;next.disabled=offset+50>=matches.length;
+            const col=excel?(field.heading||field.name):"Value";
+            const records=matches.slice(offset,offset+50).map(r=>({"Project No.":r.project_no,"Document No.":r.document_no,
+              "Document Title":r.document_title,[col]:r.value,...(excel?{}:{"Status":r.status.replaceAll("_"," ")})}));
+            table(grid,records,["Project No.","Document No.","Document Title",col,...(excel?[]:["Status"])]);
+          }
+          draw();
+        }
+        if(request===1&&initialField) view("docs",docs.filter(d=>(d.value||"UNCLASSIFIED")===initialField.value),initialField.value);
+        else view("map");
+      }
+      await showField(builtins.find(r=>r.name===initialField?.field)||rows.find(r=>r.review>0)||rows[0]||builtins[1]);
+      if(rows.length){
+        const overview=el("details");overview.append(el("summary","Compare all classifications"));content.append(overview);
+        window.NmdcGrid.create(overview,{rows,rowId:r=>r.id,selectable:false,reorderable:true,label:"Classification fields",
+          columns:[{key:"name",label:"Classification"},{key:"progress",label:"Resolved",render:r=>r.progress===null?"—":r.progress+"%"},
+            {key:"found",label:"Found"},{key:"review",label:"Blocking"},{key:"conflicts",label:"Conflicts"},
+            {key:"blanks",label:"Valid blanks"},{key:"heading",label:"Excel heading"}],
+          onRowSelect:r=>showField(r)});
+      }
       return;
     }
 
@@ -996,9 +1119,9 @@ async function renderClassification(s, seq) {
         let visibleRows=allRows,groupKey=state.previewGroup||"status",groupValue=state.previewValue??null,groupPath=state.previewPath||[];
         let dragging=null;
         const groupSelect=select([["hierarchy","Classification hierarchy"],...groupFields],groupKey,v=>{groupKey=v;groupValue=null;groupPath=[];state.previewGroup=v;state.previewValue=null;state.previewPath=[];drawGroups();applyFilter();});
-        groupBar.append(el("label","Group by"),groupSelect,button("Show all",()=>{state.blockingOnly=false;updateBlockers();grid.setFilter("");groupValue=null;groupPath=[];state.previewValue=null;state.previewPath=[];drawGroups();applyFilter();}));
+        groupBar.append(el("label","Group by"),groupSelect,button("Show all",()=>{state.blockingOnly=false;state.unresolvedOnly=false;updateBlockers();grid.setFilter("");groupValue=null;groupPath=[];state.previewValue=null;state.previewPath=[];drawGroups();applyFilter();}));
         const blockers=button("Blocking only ("+res.blocking_count+")",()=>{
-          state.blockingOnly=!state.blockingOnly;
+          state.unresolvedOnly=false;state.blockingOnly=!state.blockingOnly;
           updateBlockers();applyFilter();
         });
         function updateBlockers(){
@@ -1051,9 +1174,10 @@ async function renderClassification(s, seq) {
         }
         function applyFilter(){
           visibleRows=groupKey==="hierarchy"?allRows.filter(r=>groupPath.every((v,i)=>String(r[hierarchy[i]]??"")===v)):groupValue===null?allRows:allRows.filter(r=>String(r[groupKey]??"")===groupValue);
+          if(state.unresolvedOnly)visibleRows=visibleRows.filter(r=>r.blocking||r.status==="BLANK"||r.status==="FOUND"&&String(r.value).toUpperCase()==="UNCLASSIFIED");
           if(state.blockingOnly)visibleRows=visibleRows.filter(row=>row.blocking);
           grid.setRows(visibleRows);grid.setChecked([]);
-          count.textContent=visibleRows.length+" of "+allRows.length+" documents";
+          count.textContent=visibleRows.length+" of "+allRows.length+" documents"+(state.unresolvedOnly?" · unresolved only":"");
         }
         const count=el("span","","muted");groupBar.append(count);drawGroups();applyFilter();
         const actions=toolbar(prevBox);
@@ -2349,4 +2473,59 @@ const poll = setInterval(async () => {
   } catch (e) { notice(e.message); }
 }, 3000);
 
+function resizeGrip(handle,key,start,min,max){
+  const apply=value=>{
+    const width=Math.min(max(),Math.max(min,value));
+    document.documentElement.style.setProperty("--"+key,width+"px");
+    localStorage.setItem(key,String(width));
+  };
+  apply(Number(localStorage.getItem(key))||start);
+  handle.ondblclick=()=>apply(start);
+  handle.onpointerdown=e=>handle.setPointerCapture(e.pointerId);
+  handle.onpointermove=e=>{
+    if(handle.hasPointerCapture(e.pointerId))apply(key==="sidebar-w"?e.clientX:innerWidth-e.clientX);
+  };
+}
+resizeGrip($("sidebar-resizer"),"sidebar-w",224,175,()=>360);
+function openDrawer(title,nodes){
+  const dialog=el("dialog",undefined,"inspector");
+  dialog.setAttribute("aria-label",title);
+  const grip=el("div",undefined,"grip");
+  dialog.append(grip,button("Close",()=>dialog.close()),el("h2",title),...nodes);
+  document.body.append(dialog);
+  resizeGrip(grip,"drawer-w",460,340,()=>innerWidth*.85);
+  dialog.onclose=()=>dialog.remove();
+  dialog.showModal();
+}
+$("theme-toggle").onclick=async()=>{
+  try{
+    const prefs=currentStatus.settings;
+    await api("/api/preferences",{theme:prefs.theme==="dark"?"light":"dark",density:prefs.density||"comfortable"});
+    await status();
+    if(page==="Settings")await render();
+  }catch(e){notice(e.message);}
+};
+$("quick-jump").onclick=()=>{
+  const dialog=el("dialog",undefined,"jump");
+  dialog.setAttribute("aria-label","Quick jump");
+  const input=el("input");input.type="search";input.placeholder="Find a workspace…";
+  const list=el("div");
+  dialog.append(input,list,button("Close",()=>dialog.close()));
+  input.oninput=()=>{
+    list.replaceChildren();
+    for(const nav of document.querySelectorAll("nav button[data-page]")){
+      if(!nav.dataset.page.toLowerCase().includes(input.value.trim().toLowerCase()))continue;
+      const pick=button(nav.dataset.page,()=>{dialog.close();nav.click();});
+      pick.disabled=nav.disabled;pick.title=nav.title;list.append(pick);
+    }
+  };
+  input.onkeydown=e=>{if(e.key==="Enter")list.querySelector("button:enabled")?.click();};
+  input.oninput();dialog.onclose=()=>dialog.remove();
+  document.body.append(dialog);dialog.showModal();
+};
+document.addEventListener("keydown",e=>{
+  if(e.ctrlKey&&e.key.toLowerCase()==="k"&&!document.querySelector("dialog[open]")){
+    e.preventDefault();$("quick-jump").click();
+  }
+});
 navigate("Dashboard").catch(e => notice(e.message));

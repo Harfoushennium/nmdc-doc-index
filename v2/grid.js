@@ -14,7 +14,8 @@
     let activeId = opts.initialActiveId ?? null;
     let highlighted = new Set(activeId === null ? [] : [activeId]);
     let anchorIndex = allRows.findIndex((r,i)=>rowId(r,i)===activeId);
-    const undoStack = [];
+    const undoStack = [], redoStack = [];
+    const facets = new Map();
 
     const root = document.createElement("div");
     root.className = "nmdc-grid";
@@ -34,6 +35,44 @@
     bulkWrap.className = "nmdc-grid-bulk";
     topBar.append(search, countLabel, bulkWrap);
 
+    for(const key of opts.facets||[]){
+      const values=new Set();facets.set(key,values);
+      const toggle=document.createElement("button"), menu=document.createElement("div");
+      const title=columns.find(c=>c.key===key).label;
+      menu.id="filter-"+key;menu.popover="auto";menu.className="facet";
+      toggle.popoverTargetElement=menu;
+      toggle.textContent=title+" · All ▾";
+      for(const value of [...new Set(allRows.map(r=>r[key]))].sort()){
+        const label=document.createElement("label"),check=document.createElement("input");
+        check.type="checkbox";
+        check.onchange=()=>{
+          if(check.checked)values.add(value);else values.delete(value);
+          toggle.textContent=title+" · "+([...values].join(", ")||"All")+" ▾";
+          draw();
+        };
+        label.append(check,value||"Unspecified");menu.append(label);
+      }
+      menu.addEventListener("beforetoggle",e=>{
+        toggle.setAttribute("aria-expanded",String(e.newState==="open"));
+        const rect=toggle.getBoundingClientRect();
+        menu.style.top=Math.max(8,Math.min(rect.bottom+4,innerHeight-260))+"px";
+        menu.style.left=Math.max(8,Math.min(rect.left,innerWidth-250))+"px";
+      });
+      topBar.append(toggle,menu);
+    }
+    if(facets.size){
+      const clear=document.createElement("button");
+      clear.textContent="Reset filters";
+      clear.onclick=()=>{
+        for(const values of facets.values())values.clear();
+        topBar.querySelectorAll(".facet input").forEach(i=>i.checked=false);
+        topBar.querySelectorAll(".facet").forEach(menu=>{
+          const b=menu.previousElementSibling;b.textContent=b.textContent.split(" · ")[0]+" · All ▾";
+        });
+        search.value=filterText="";draw();
+      };
+      topBar.append(clear);
+    }
     const wrap = document.createElement("div");
     wrap.className = "scroll";
     const table = document.createElement("table");
@@ -49,6 +88,7 @@
 
     function visibleRows() {
       let rows = allRows;
+      for(const [key,values] of facets) if(values.size) rows=rows.filter(row=>values.has(row[key]));
       if (filterText) {
         const needle = filterText.toLowerCase();
         rows = rows.filter(r =>
@@ -69,6 +109,7 @@
     }
 
     function pushUndo() {
+      redoStack.length=0;
       undoStack.push(new Set(checked));
       if (undoStack.length > 30) undoStack.shift();
     }
@@ -102,11 +143,17 @@
         undoBtn.disabled = undoStack.length === 0;
         undoBtn.onclick = () => {
           if (!undoStack.length) return;
-          checked = undoStack.pop();
+          redoStack.push(new Set(checked)); checked = undoStack.pop();
           notifySelection();
           draw();
         };
-        bulkWrap.append(undoBtn);
+        const redo=document.createElement("button");
+        redo.textContent="Redo";redo.disabled=!redoStack.length;
+        redo.onclick=()=>{
+          if(!redoStack.length)return;
+          undoStack.push(new Set(checked));checked=redoStack.pop();notifySelection();draw();
+        };
+        bulkWrap.append(undoBtn,redo);
       }
       for (const act of (opts.bulkActions || [])) {
         const btn = document.createElement("button");
@@ -312,7 +359,7 @@
       },
       undo() {
         if (!undoStack.length) return false;
-        checked = undoStack.pop();
+        redoStack.push(new Set(checked)); checked = undoStack.pop();
         notifySelection();
         draw();
         return true;

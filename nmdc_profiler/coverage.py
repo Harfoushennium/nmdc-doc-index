@@ -19,7 +19,7 @@ from . import extractor
 from .parser_profiles import adapt_flat_model
 from .update_engine import _read_json, _read_jsonl, _write_json_atomic
 
-AUDIT_VERSION="mapped-coverage-v3"
+AUDIT_VERSION="mapped-coverage-v4"
 
 
 def _stable(value):
@@ -30,33 +30,122 @@ def _identity(value):
     return str(value or "").strip()
 
 
-def _serial_only_placeholder(model,layout,row,values):
-    """An ordinal in an otherwise empty, explicitly labelled serial column.
-
-    Never infer a structural row from a numeric cell alone. An effective merged
-    value, formula, hyperlink, document/title/revision/event or unknown header
-    makes the row unresolved.
-    """
-    if len(values)!=1:
-        return False
-    col,value=next(iter(values.items()))
-    if not re.fullmatch(r"[1-9][0-9]*(?:[.]0+)?",value):
-        return False
+def _serial_column(model,layout,col):
     identity={c for c in (layout.document_col,layout.company_document_col,layout.title_col,layout.revision_col) if c}
-    if col in identity or not identity or col>=min(identity):
+    if not identity or col>=min(identity):
         return False
     path=extractor._header_path(model,col,layout.header_start,layout.header_end)
+    # Some multi-section sheets append a single section letter to the header.
+    if len(path)==2 and re.fullmatch(r"[A-Z][.]?",path[-1].strip()):
+        path=path[:1]
     if not path:
         return False
     label=path[-1]
-    known=label.strip()=="#" or extractor.norm_text(label) in {"sr no","serial no","serial number","s no","sl no","s/n","item no","item number","sequence no"}
-    if not known:
+    return label.strip()=="#" or extractor.norm_text(label) in {"sr no","serial no","serial number","s no","sl no","s/n","item no","item number","sequence no"}
+
+
+def _empty_except(model,row,allowed):
+    return not any(model.hyperlink(row,c) or (c not in allowed and
+                   (str(model.value(row,c)).strip() or (row,c) in model.formulas))
+                   for c in range(1,model.max_col+1))
+
+
+def _serial_only_placeholder(model,layout,row,values):
+    """Allow verified serial increments only, never an arbitrary numeric formula."""
+    if len(values)!=1:
         return False
-    if any(r==row for r,_ in model.formulas) or any(r==row for r,_ in model.hyperlinks):
+    col,value=next(iter(values.items()))
+    if not re.fullmatch(r"[1-9][0-9]*(?:[.]0+)?",value) or not _serial_column(model,layout,col):
         return False
-    if any(c!=col and (str(model.value(row,c)).strip() or model.hyperlink(row,c)) for c in range(1,model.max_col+1)):
+    if not _empty_except(model,row,{col}):
         return False
+    if (row,col) in model.formulas:
+        # Verify the cached increment against its actual predecessor without
+        # executing formulas. For merged rows the anchor can be several rows up.
+        match=re.fullmatch(extractor._col_letter(col)+r"([1-9][0-9]{0,6})[+]1",model.formulas[row,col])
+        if not match or not layout.data_start<=int(match[1])<row:
+            return False
+        prior=str(model.value(int(match[1]),col)).strip()
+        if not re.fullmatch(r"[1-9][0-9]{0,6}",prior) or value!=str(int(prior)+1):
+            return False
     return True
+
+
+def _trailing_project_slots(model,layout,raw_rows):
+    """A contiguous run of pre-numbered blank slots following a real project row."""
+    end=max(raw_rows,default=0)
+    if set(raw_rows.get(end,{}))!={1,2} or not _serial_column(model,layout,1):
+        return set()
+    if any(c and c<=2 for c in (layout.document_col,layout.company_document_col,layout.title_col,layout.revision_col)):
+        return set()
+    if extractor._header_path(model,2,layout.header_start,layout.header_end)!=("PROJECT",):
+        return set()
+    project=raw_rows[end][2]
+    if not re.fullmatch(r"[1-9][0-9]{3}",project):
+        return set()
+    row=end
+    while row>layout.data_start and set(raw_rows.get(row,{}))=={1,2}:
+        prior=raw_rows.get(row-1,{})
+        if (prior.get(2)!=project or not re.fullmatch(r"[1-9][0-9]{0,6}",prior.get(1,""))
+                or raw_rows[row][1]!=str(int(prior[1])+1)
+                or (row,1) in model.formulas or (row,2) in model.formulas
+                or not _empty_except(model,row,{1,2})):
+            return set()
+        row-=1
+    document=_identity(model.value(row,layout.document_col)) if layout.document_col else ""
+    if not extractor._looks_identifier(document) or not re.search(r"(?<![0-9])"+project+r"(?![0-9])",document):
+        return set()
+    return set(range(row+1,end+1))
+
+
+def _approval_legend(model,layout,raw_rows):
+    """Identify complete register footers, never generic single-cell notes.
+
+    Match only a terminal class legend and approval-code definitions in one
+    serial column. Restrict terms to known definitions so appended operational
+    notes, identifiers, event cells, links or formulas remain reviewable.
+    """
+    end=max(raw_rows,default=0)
+    class_lines={
+        "1 issued for approval 2 issued for review and comments 3 issued for information",
+        "1 issued for approval 2 issued for review and comments 3 issued for information 4 rejected",
+        "approval review information as built",
+        "1 issued for comments and approval 2 issued for construction 3 issued for information",
+    }
+    code_lines={
+        "1 accepted 2 accepted with comments 2a accepted with minor comments",
+        "3 not accepted revise and resubmit 4 for information",
+        "1 rejected 2 commented work may proceed 3 approved 4 for information",
+        "a accepted without comments b accepted subject to comments c not accepted d information only",
+        "a approved b approved with comments c revise and re submit d rejected e retained for information",
+        "a approved b generally acceptable incorporate comments and re submit c not acceptable d for information",
+        "1 rejected 2 comments as noted 3 no comments 4 information only",
+        "1 the comment has been satisfactorily closed 2 the comment requires action 3 an observation that requires no action",
+    }
+    for start in (end-2,end-1):
+        if start<layout.data_start or len(raw_rows.get(start,{}))!=1:
+            continue
+        col=next(iter(raw_rows[start]))
+        if not _serial_column(model,layout,col):
+            continue
+        rows=range(start,end+1)
+        if any(set(raw_rows.get(r,{}))!={col} or (r,col) in model.formulas or not _empty_except(model,r,{col}) for r in rows):
+            continue
+        lines=[extractor.norm_text(raw_rows[r][col]) for r in rows]
+        if not lines[0].startswith("document class ") or lines[0][15:] not in class_lines:
+            continue
+        codes=[]
+        for line in lines[1:]:
+            match=re.fullmatch(r"[a-z]+(?: [a-z]+)?(?: approval)? code (.+)",line)
+            if match and match[1] in code_lines:
+                codes.append(match[1])
+            elif codes and codes[-1].startswith("1 accepted 2 ") and line=="3 not accepted revise and resubmit 4 for information":
+                codes.append(line)
+            else:
+                break
+        if len(codes)==len(lines)-1:
+            return set(rows)
+    return set()
 
 
 def audit_model(model,layout,records):
@@ -80,6 +169,8 @@ def audit_model(model,layout,records):
     def issue(code,row,col,expected,actual):
         issues.append({"code":code,"row":row,"cell":extractor._col_letter(col or 1)+str(row),"expected":expected,"actual":actual})
     data_rows=sorted(set(r for r in raw_rows if r>=layout.data_start)|set(observed))
+    legend_rows=_approval_legend(model,layout,raw_rows)
+    project_slots=_trailing_project_slots(model,layout,raw_rows)
     for row in data_rows:
         values=raw_rows.get(row,{})
         get=lambda c:_identity(model.value(row,c)) if c else ""
@@ -91,9 +182,10 @@ def audit_model(model,layout,records):
             section=len(values)==1 and labels<={"documents","document","drawings","drawing"}
             placeholders=bool(values) and labels<={"-","--","n/a","na","nil","none","tbd","to be advised","to be confirmed"}
             serial_only=_serial_only_placeholder(model,layout,row,values)
-            if not values or repeat or section or placeholders or serial_only:
+            if not values or repeat or section or placeholders or serial_only or row in legend_rows or row in project_slots:
                 structural+=1
-                reason=("SERIAL_ONLY_EMPTY_REGISTER_ROW" if serial_only else "REPEATED_HEADER" if repeat else "SECTION_MARKER" if section else "PLACEHOLDER_ONLY" if placeholders else "BLANK")
+                reason=("APPROVAL_CODE_LEGEND" if row in legend_rows else "SERIAL_PROJECT_EMPTY_SLOT" if row in project_slots else
+                        "SERIAL_ONLY_EMPTY_REGISTER_ROW" if serial_only else "REPEATED_HEADER" if repeat else "SECTION_MARKER" if section else "PLACEHOLDER_ONLY" if placeholders else "BLANK")
                 structural_evidence.append({"row":row,"cell":extractor._col_letter(min(values)) + str(row) if values else "","reason":reason})
             else:
                 issue("COVERAGE_UNKNOWN_ROW",row,min(values),"Recognized data or explicit structural/exclusion reason","Unmapped nonempty source row")
