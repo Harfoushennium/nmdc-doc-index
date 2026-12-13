@@ -109,6 +109,19 @@ def _sample_events():
 
 
 class UxT05ExcelMultisheetTests(unittest.TestCase):
+    def test_unlabelled_revision_and_zero_keep_both_histories(self):
+        for token in ("0", "00", 0, "A"):
+            with self.subTest(revision=token):
+                base = _sample_events()[0]
+                blank = dict(base, Revision="", Revision_Key="blank", Event_Key="prior", **{"Event Date": "2026-02-10"})
+                labelled = dict(base, Revision=token, **{"Event Date": "2026-01-10"})
+                for events in ([blank, labelled], [labelled, blank]):
+                    data = excel_multisheet.normalize_multisheet_datasets(events)
+                    self.assertEqual(data["index_rows"][0]["Latest Revision"], token)
+                    self.assertEqual(len(data["revision_rows"]), 2)
+                    self.assertEqual(len(data["transaction_rows"]), 2)
+                    self.assertEqual(data["ambiguity_flags"][0]["code"], "AMBIGUOUS_REVISION_ORDER")
+
     def test_multisheet_tables_explorer_zero_rows_and_revision_semantics(self):
         ds = excel_multisheet.normalize_multisheet_datasets(_sample_events())
         self.assertEqual(len(ds["index_rows"]), 2)

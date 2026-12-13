@@ -194,6 +194,20 @@ def resolve_latest_revision(revisions: list[dict[str, Any]]) -> tuple[dict[str, 
         parsed.append((idx, fam, token_key, date_str, rev))
 
     flags: list[dict[str, Any]] = []
+    # An unlabelled transaction has no semantic rank. In particular, its
+    # sentinel must never be compared with the numeric token for 0 or 00.
+    labelled = [p for p in parsed if p[1] != "empty"]
+    if labelled and len(labelled) < len(parsed):
+        best, flags = resolve_latest_revision([p[4] for p in labelled])
+        flags.append({
+            "code": "AMBIGUOUS_REVISION_ORDER",
+            "Global_Document_Key": _canonical_doc_key(best),
+            "Document No.": best.get("Document No.", ""),
+            "revisions": [str(r.get("Revision", "")) for r in revisions],
+            "selected": str(best.get("Revision", "")),
+            "reason": "Unlabelled revision retained in history. Verify the latest labelled revision.",
+        })
+        return best, flags
     non_empty_dates = [p[3] for p in parsed if re.fullmatch(r"\d{4}-\d{2}-\d{2}", p[3])]
     all_dated = len(non_empty_dates) == len(parsed) and len(set(non_empty_dates)) == len(parsed)
 
